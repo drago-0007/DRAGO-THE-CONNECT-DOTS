@@ -1,0 +1,404 @@
+export type GameId =
+  | 'tictactoe'
+  | 'sixdigit'
+  | 'memory'
+  | '2048'
+  | 'rps'
+  | 'dotsandboxes'
+  | 'movies'
+  | 'bingo';
+
+export type DotBotDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
+export type DotsSize = 50 | 100 | 200;
+
+export type DotBotMood =
+  | 'idle'
+  | 'thinking'
+  | 'happy'
+  | 'surprised'
+  | 'smug'
+  | 'focused'
+  | 'gg';
+
+export interface GameMetadata {
+  id: GameId;
+  title: string;
+  subtitle: string;
+  category: string;
+  rules: string[];
+  supportsBot: boolean;
+  accent: 'cyan' | 'blue' | 'violet';
+}
+
+export const GAME_CATALOG: GameMetadata[] = [
+  {
+    id: 'dotsandboxes',
+    title: 'Dots and Boxes',
+    subtitle: 'Hand-drawn colored pencil strategy on 50, 100, or 200 dots with DotBot AI',
+    category: 'Signature Strategy',
+    rules: [
+      'Connect two adjacent horizontal or vertical dots on your turn.',
+      'Completing the fourth side of a 1x1 box claims it and grants an extra turn.',
+      'Choose 50 (10x5), 100 (10x10), or 200 (20x10) dot grids against a friend or DotBot AI.',
+    ],
+    supportsBot: true,
+    accent: 'cyan',
+  },
+  {
+    id: 'tictactoe',
+    title: 'Tic-Tac-Toe',
+    subtitle: 'Classic 3x3 live tactical duel with instant rematch',
+    category: 'Quick Duel',
+    rules: [
+      'Players alternate placing X and O marks on a 3x3 board.',
+      'First player to align three marks horizontally, vertically, or diagonally wins.',
+    ],
+    supportsBot: true,
+    accent: 'blue',
+  },
+  {
+    id: 'sixdigit',
+    title: 'Six-Digit Number Battle',
+    subtitle: 'Crack your opponent’s hidden 6-digit code with zero-leak security',
+    category: 'Logic Deduction',
+    rules: [
+      'Choose a secret 6-digit number (100000–999999). Leading zero is prohibited; repeated digits are allowed.',
+      'Take turns guessing your opponent’s code with no timer pressure.',
+      'Each guess reveals Correct Digits (multiset matches) and Correct Positions (exact index matches).',
+    ],
+    supportsBot: true,
+    accent: 'violet',
+  },
+  {
+    id: 'memory',
+    title: 'Memory Challenge',
+    subtitle: 'Alternating pair-matching showdown on a synchronized grid',
+    category: 'Recall',
+    rules: [
+      'Flip two cards on your turn to reveal matching geometric emblems.',
+      'Matching a pair scores 1 point and grants another turn; mismatches return control.',
+    ],
+    supportsBot: true,
+    accent: 'cyan',
+  },
+  {
+    id: '2048',
+    title: '2048 Battle',
+    subtitle: 'Identical starting boards, separate grids, live score race',
+    category: 'Tile Puzzle',
+    rules: [
+      'Both players begin with the exact same starting board state.',
+      'Slide tiles to merge equal values up to 2048. Reaching 2048 or outscoring when both finish wins.',
+    ],
+    supportsBot: false,
+    accent: 'blue',
+  },
+  {
+    id: 'rps',
+    title: 'Rock Paper Scissors',
+    subtitle: 'Simultaneous hidden picks with synchronized reveal — Best of 5',
+    category: 'Mind Game',
+    rules: [
+      'Select Rock, Paper, or Scissors secretly; choices stay hidden on the server until both lock in.',
+      'First player to win 3 rounds takes the match.',
+    ],
+    supportsBot: true,
+    accent: 'violet',
+  },
+  {
+    id: 'movies',
+    title: 'Hollywood Movie Battle',
+    subtitle: 'Race to name the film from hero, heroine, and first-letter clues',
+    category: 'Cinema Trivia',
+    rules: [
+      'Both players receive identical hero, heroine, and masked title clues simultaneously.',
+      'First correct answer wins the round; ties and skips are handled cleanly across 5 rounds.',
+    ],
+    supportsBot: false,
+    accent: 'cyan',
+  },
+  {
+    id: 'bingo',
+    title: 'Bingo',
+    subtitle: 'Random 5x5 cards, synced caller, auto-marking & server validation',
+    category: 'Classic Luck',
+    rules: [
+      'Each player receives a unique server-generated 5x5 Bingo card with a center FREE space.',
+      'Numbers are called in sync and marked automatically; hit Call Bingo as soon as you complete a line.',
+    ],
+    supportsBot: true,
+    accent: 'blue',
+  },
+];
+
+export type AccountAuthProvider = 'guest' | 'email' | 'google' | 'token';
+export type FriendRelationStatus = 'pending_incoming' | 'pending_outgoing' | 'accepted' | 'blocked';
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  avatarColor: string;
+  wins: number;
+  losses: number;
+  draws: number;
+  matchesPlayed: number;
+  createdAt: number;
+  // Prepared optional fields for future account system phase
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  authProvider?: AccountAuthProvider;
+  isGuest?: boolean;
+  updatedAt?: number;
+}
+
+export interface FriendRelation {
+  id: string;
+  playerId: string;
+  friendId: string;
+  friendUsername: string | null;
+  friendDisplayName: string;
+  friendAvatarColor: string;
+  friendAvatarUrl: string | null;
+  status: FriendRelationStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PlayerGameStats {
+  playerId: string;
+  gameId: GameId;
+  wins: number;
+  losses: number;
+  draws: number;
+  matchesPlayed: number;
+  bestScore: number;
+  lastPlayedAt: number;
+}
+
+export interface MatchRecord {
+  id: string;
+  roomCode: string;
+  gameId: GameId;
+  player1Id: string;
+  player1Name: string;
+  player2Id: string;
+  player2Name: string;
+  player1Score: number;
+  player2Score: number;
+  winnerId: string | null;
+  winnerName: string | null;
+  isDraw: boolean;
+  isBotMatch: boolean;
+  summary: string;
+  createdAt: number;
+}
+
+export interface RoomOptions {
+  dotsSize?: DotsSize;
+  botDifficulty?: DotBotDifficulty;
+  vsBot?: boolean;
+  memorySize?: 16 | 24;
+}
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  avatarColor: string;
+  isBot: boolean;
+  connected: boolean;
+  seat: 0 | 1;
+}
+
+export interface RoomSummary {
+  code: string;
+  gameId: GameId;
+  hostName: string;
+  playerCount: number;
+  status: 'waiting' | 'playing' | 'finished';
+  options: RoomOptions;
+  createdAt: number;
+}
+
+export interface OnlinePlayerSummary {
+  id: string;
+  name: string;
+  avatarColor: string;
+  inRoomCode: string | null;
+}
+
+export interface RoomInvitePayload {
+  roomCode: string;
+  gameId: GameId;
+  fromPlayerId: string;
+  fromPlayerName: string;
+}
+
+export interface UserSettings {
+  soundEnabled: boolean;
+  soundVolume: number;
+  animationsEnabled: boolean;
+  pencilSoundEnabled: boolean;
+  dotsPaperTheme: 'cream' | 'obsidian';
+}
+
+// Per-game public/player-scoped client state interfaces
+
+export interface TicTacToeViewState {
+  board: Array<'X' | 'O' | null>;
+  turnSeat: 0 | 1;
+  winnerSeat: 0 | 1 | null;
+  winningLine: number[] | null;
+  isDraw: boolean;
+}
+
+export interface SixDigitGuess {
+  seat: 0 | 1;
+  guess: string;
+  correctDigits: number;
+  correctPositions: number;
+  timestamp: number;
+}
+
+export interface SixDigitViewState {
+  phase: 'setup' | 'playing' | 'finished';
+  mySecretSet: boolean;
+  opponentSecretSet: boolean;
+  mySecret: string | null;
+  revealedSecrets: [string | null, string | null];
+  turnSeat: 0 | 1;
+  guesses: SixDigitGuess[];
+  winnerSeat: 0 | 1 | null;
+  isDraw: boolean;
+}
+
+export interface MemoryCardView {
+  index: number;
+  symbol: string | null;
+  matchedBySeat: 0 | 1 | null;
+  isFlipped: boolean;
+}
+
+export interface MemoryViewState {
+  cards: MemoryCardView[];
+  totalCards: number;
+  turnSeat: 0 | 1;
+  scores: [number, number];
+  locked: boolean;
+  winnerSeat: 0 | 1 | null;
+  isDraw: boolean;
+}
+
+export interface Board2048PlayerState {
+  grid: number[][];
+  score: number;
+  highestTile: number;
+  gameOver: boolean;
+  won2048: boolean;
+  moves: number;
+}
+
+export interface Battle2048ViewState {
+  players: [Board2048PlayerState, Board2048PlayerState];
+  finished: boolean;
+  winnerSeat: 0 | 1 | null;
+  isDraw: boolean;
+}
+
+export type RpsChoice = 'rock' | 'paper' | 'scissors';
+
+export interface RpsRoundResult {
+  round: number;
+  choices: [RpsChoice, RpsChoice];
+  winnerSeat: 0 | 1 | null;
+}
+
+export interface RpsViewState {
+  round: number;
+  targetWins: number;
+  scores: [number, number];
+  myChoice: RpsChoice | null;
+  opponentLocked: boolean;
+  lastReveal: RpsRoundResult | null;
+  history: RpsRoundResult[];
+  winnerSeat: 0 | 1 | null;
+}
+
+export interface DotsAndBoxesViewState {
+  dotCount: DotsSize;
+  cols: number;
+  rows: number;
+  hEdges: Array<0 | 1 | null>;
+  vEdges: Array<0 | 1 | null>;
+  boxes: Array<0 | 1 | null>;
+  scores: [number, number];
+  turnSeat: 0 | 1;
+  lastEdge: { type: 'h' | 'v'; index: number; seat: 0 | 1 } | null;
+  lastClaimedBoxes: number[];
+  winnerSeat: 0 | 1 | null;
+  isDraw: boolean;
+  botDifficulty?: DotBotDifficulty;
+  botMood: DotBotMood;
+  botMessage: string;
+}
+
+export interface MovieRoundView {
+  round: number;
+  totalRounds: number;
+  hero: string;
+  heroine: string;
+  year: number;
+  genre: string;
+  maskedTitle: string;
+  wordLengths: number[];
+  roundWinnerSeat: 0 | 1 | null;
+  revealedTitle: string | null;
+  skipVotes: [boolean, boolean];
+  lastFeedback: { seat: 0 | 1; message: string; correct: boolean } | null;
+}
+
+export interface MovieBattleViewState {
+  scores: [number, number];
+  currentRound: MovieRoundView;
+  history: Array<{
+    round: number;
+    title: string;
+    winnerSeat: 0 | 1 | null;
+  }>;
+  finished: boolean;
+  winnerSeat: 0 | 1 | null;
+  isDraw: boolean;
+}
+
+export interface BingoViewState {
+  myCard: number[][];
+  calledNumbers: number[];
+  lastCalled: number | null;
+  markedCells: boolean[][];
+  opponentMarkedCount: number;
+  falseClaimCooldownUntil: number;
+  winnerSeat: 0 | 1 | null;
+  winningLine: Array<[number, number]> | null;
+  falseClaimMessage: string | null;
+}
+
+export type GameViewState =
+  | { gameId: 'tictactoe'; data: TicTacToeViewState }
+  | { gameId: 'sixdigit'; data: SixDigitViewState }
+  | { gameId: 'memory'; data: MemoryViewState }
+  | { gameId: '2048'; data: Battle2048ViewState }
+  | { gameId: 'rps'; data: RpsViewState }
+  | { gameId: 'dotsandboxes'; data: DotsAndBoxesViewState }
+  | { gameId: 'movies'; data: MovieBattleViewState }
+  | { gameId: 'bingo'; data: BingoViewState };
+
+export interface RoomViewState {
+  code: string;
+  gameId: GameId;
+  status: 'waiting' | 'playing' | 'finished';
+  options: RoomOptions;
+  players: RoomPlayer[];
+  mySeat: 0 | 1 | null;
+  rematchVotes: [boolean, boolean];
+  game: GameViewState | null;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "THE CONNECT DOTS",
+  "description": "A cinematic multiplayer game collection featuring Dots and Boxes with DotBot AI, Tic-Tac-Toe, Six-Digit Number Battle, Memory Challenge, 2048 Battle, Rock Paper Scissors, Hollywood Movie Battle, and Bingo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

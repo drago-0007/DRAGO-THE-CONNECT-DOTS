@@ -1,0 +1,372 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Patrick Hand', 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-signature: 'Caveat', 'Patrick Hand', cursive;
+    --font-crest: 'Cinzel', Georgia, serif;
+    --paper-cream: #FBF6EC;
+    --paper-sheet: #FFFDF9;
+    --paper-kraft: #F1E8D5;
+    --ink: #1E242B;
+    --ink-soft: #4F5965;
+    --pencil-blue: #1D63B8;
+    --pencil-crimson: #BE123C;
+    --pencil-sage: #1E7F6B;
+    --pencil-amber: #B4690E;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--paper-cream);
+    color: var(--ink);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.01em;
+  }
+
+  .font-hand {
+    font-family: var(--font-display);
+  }
+
+  .font-signature {
+    font-family: var(--font-signature);
+  }
+
+  .font-crest {
+    font-family: var(--font-crest);
+    letter-spacing: 0.09em;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Warm notebook and graph paper backgrounds */
+.bg-paper-canvas {
+  background-color: #FBF6EC;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(29, 99, 184, 0.035), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(190, 18, 60, 0.03), transparent 45%),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 28px;
+}
+
+.bg-notebook-sheet {
+  background-color: #FFFDF9;
+  background-image:
+    linear-gradient(90deg, transparent 34px, rgba(225, 29, 72, 0.14) 34px, rgba(225, 29, 72, 0.14) 35.5px, transparent 35.5px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.09) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 28px;
+}
+
+.bg-graph-sheet {
+  background-color: #FFFDF9;
+  background-image:
+    linear-gradient(to right, rgba(30, 127, 107, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 127, 107, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Subtle paper grain overlay */
+.paper-grain::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.035;
+  background-image: radial-gradient(#1E242B 0.7px, transparent 0.7px);
+  background-size: 6px 6px;
+}
+
+/* Hand-drawn paper cards and buttons (compositor-friendly transform lift) */
+.paper-card {
+  background-color: #FFFDF9;
+  border: 1.5px solid #2C3440;
+  border-radius: 14px;
+  box-shadow: 3px 4px 0px rgba(30, 36, 43, 0.14), 0 8px 20px rgba(84, 66, 40, 0.06);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+
+.paper-card-interactive {
+  will-change: transform;
+}
+
+.paper-card-interactive:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+.paper-card-soft {
+  background-color: #F7F0E1;
+  border: 1.5px solid rgba(44, 52, 64, 0.45);
+  border-radius: 12px;
+  box-shadow: 2px 3px 0px rgba(30, 36, 43, 0.09);
+}
+
+.paper-btn {
+  border: 1.5px solid #1E242B;
+  border-radius: 11px;
+  box-shadow: 2px 3px 0px rgba(30, 36, 43, 0.18);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.paper-btn:hover:not(:disabled) {
+  transform: translate3d(-1px, -1.5px, 0);
+}
+
+.paper-btn:active:not(:disabled) {
+  transform: translate3d(1px, 2px, 0);
+}
+
+/* True normalized SVG path drawing (requires pathLength="100" on SVG geometry) */
+@keyframes pencil-path-draw {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Natural notebook page turn & settle */
+@keyframes page-turn-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(12px, 4px, 0) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Smooth 2D card flip with perspective */
+@keyframes card-paper-flip {
+  0% {
+    transform: perspective(650px) rotateY(88deg) scale(0.96);
+    opacity: 0.72;
+  }
+  100% {
+    transform: perspective(650px) rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* 2048 Tile spawn & merge natural pop */
+@keyframes tile-pop {
+  0% {
+    transform: scale(0.84);
+    opacity: 0.65;
+  }
+  65% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes tile-merge {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.13);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Progressive nav pencil underline */
+@keyframes underline-sketch {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* Game card illustration loops (clean normalized 0..100 strokes) */
+@keyframes card-draw-loop {
+  0%, 8% {
+    stroke-dashoffset: 100;
+  }
+  52%, 86% {
+    stroke-dashoffset: 0;
+  }
+  96%, 100% {
+    stroke-dashoffset: 100;
+  }
+}
+
+@keyframes card-dot-pop {
+  0%, 6% {
+    transform: scale(0.4);
+    opacity: 0.3;
+  }
+  20%, 86% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  96%, 100% {
+    transform: scale(0.4);
+    opacity: 0.3;
+  }
+}
+
+@keyframes card-flip-loop {
+  0%, 15% {
+    transform: perspective(400px) rotateY(0deg);
+  }
+  35%, 78% {
+    transform: perspective(400px) rotateY(12deg) translateY(-2px);
+  }
+  92%, 100% {
+    transform: perspective(400px) rotateY(0deg);
+  }
+}
+
+@keyframes card-2048-slide {
+  0%, 18% {
+    transform: translate3d(0, 0, 0);
+  }
+  40%, 75% {
+    transform: translate3d(14px, 0, 0);
+  }
+  90%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-stroke-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: pencil-path-draw 0.42s cubic-bezier(0.32, 0.04, 0.22, 1) forwards;
+}
+
+.animate-paper-settle {
+  animation: page-turn-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-paper-flip {
+  animation: card-paper-flip 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tile-pop {
+  animation: tile-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tile-merge {
+  animation: tile-merge 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-underline-sketch {
+  transform-origin: left center;
+  animation: underline-sketch 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.card-sketch-stroke {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+
+.group:hover .card-sketch-stroke,
+.card-sketch-active .card-sketch-stroke {
+  animation: card-draw-loop 3.6s cubic-bezier(0.35, 0.05, 0.25, 1) infinite;
+}
+
+.group:hover .card-dot-anim,
+.card-sketch-active .card-dot-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-dot-pop 3.6s ease-out infinite;
+}
+
+.group:hover .card-flip-anim,
+.card-sketch-active .card-flip-anim {
+  animation: card-flip-loop 3.2s ease-in-out infinite;
+}
+
+.group:hover .card-slide-anim,
+.card-sketch-active .card-slide-anim {
+  animation: card-2048-slide 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Fullscreen Mobile Game Lock */
+html.game-fullscreen-lock,
+body.game-fullscreen-lock {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+  height: 100dvh !important;
+  width: 100dvw !important;
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stroke-draw,
+  .animate-paper-settle,
+  .animate-paper-flip,
+  .animate-tile-pop,
+  .animate-tile-merge,
+  .animate-underline-sketch,
+  .card-sketch-stroke,
+  .card-dot-anim,
+  .card-flip-anim,
+  .card-slide-anim {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
+
+/* Custom paper scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1E8D5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #B8AD99;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8D816C;
+}

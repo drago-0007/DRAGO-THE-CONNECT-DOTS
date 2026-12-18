@@ -1,0 +1,22 @@
+# Render Free Web Service + Turso Free Persistent libSQL (SQLite-compatible)
+# Note: Render's Free Web Service filesystem is ephemeral and wipes local SQLite files
+# on sleep/restart/redeploy. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN below
+# (free 5 GB persistent SQLite database at https://turso.tech) for $0/month durability.
+services:
+  - type: web
+    name: the-connect-dots-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

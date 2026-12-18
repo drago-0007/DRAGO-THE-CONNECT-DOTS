@@ -1,0 +1,103 @@
+import { History, Home, Info, Play, Settings, User, Users } from 'lucide-react';
+import { LogoConnectDotsMark } from './PaperIllustrations.tsx';
+
+export type NavTab = 'dashboard' | 'rooms' | 'history' | 'profile' | 'about' | 'settings';
+
+interface TopBarProps {
+  activeTab: NavTab;
+  inActiveMatch: boolean;
+  onSelectTab: (tab: NavTab) => void;
+  onQuickMatch: () => void;
+}
+
+const NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon: typeof Home }[] = [
+  { id: 'dashboard', label: 'Games', mobileLabel: 'Games', icon: Home },
+  { id: 'rooms', label: 'Rooms', mobileLabel: 'Rooms', icon: Users },
+  { id: 'history', label: 'History', mobileLabel: 'Log', icon: History },
+  { id: 'profile', label: 'Profile', mobileLabel: 'Me', icon: User },
+  { id: 'about', label: 'About', mobileLabel: 'About', icon: Info },
+  { id: 'settings', label: 'Settings', mobileLabel: 'Prefs', icon: Settings },
+];
+
+export function TopBar({ activeTab, inActiveMatch, onSelectTab, onQuickMatch }: TopBarProps) {
+  return (
+    <>
+      <header className="sticky top-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-sm border-b-2 border-[#1E242B]/80 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => onSelectTab('dashboard')}
+            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 group cursor-pointer"
+          >
+            <LogoConnectDotsMark className="w-9 h-9 transition-transform group-hover:-rotate-3" />
+            <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#1E242B] leading-none">
+              THE CONNECT DOTS
+            </span>
+          </button>
+
+          <nav className="hidden md:flex items-center gap-1" aria-label="Primary Navigation">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = !inActiveMatch && activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  className={`relative px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer min-h-[40px] ${
+                    active
+                      ? 'bg-[#F1E8D5] text-[#1D63B8]'
+                      : 'text-[#4F5965] hover:text-[#1E242B] hover:bg-[#FBF6EC]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="animate-underline-sketch absolute left-2.5 right-2.5 -bottom-[2px] h-[2.5px] bg-[#1D63B8] rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onQuickMatch}
+              className="paper-btn inline-flex items-center gap-2 px-4 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[42px]"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Quick Match</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/98 border-t-2 border-[#1E242B] px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
+        aria-label="Mobile Navigation"
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = !inActiveMatch && activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              className={`flex-1 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg text-[10px] font-semibold min-h-[44px] min-w-0 whitespace-nowrap cursor-pointer ${
+                active ? 'text-[#1D63B8] bg-[#F1E8D5] border border-[#1E242B]/70' : 'text-[#5B6472]'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate">{item.mobileLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </>
+  );
+}
