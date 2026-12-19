@@ -40,10 +40,23 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
   const [heartVisible, setHeartVisible] = useState(() => !animationsEnabled);
   const [brandRevealed, setBrandRevealed] = useState(() => !animationsEnabled);
   const [handleVisible, setHandleVisible] = useState(() => !animationsEnabled);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   const pencilGroupRef = useRef<SVGGElement>(null);
   const pathRefs = useRef<Record<string, SVGPathElement | null>>({});
   const dragoStrokeRef = useRef<SVGPathElement>(null);
+
+  const triggerFinish = () => {
+    if (isLeaving) return;
+    if (!animationsEnabled) {
+      onFinish();
+      return;
+    }
+    setIsLeaving(true);
+    window.setTimeout(() => {
+      onFinish();
+    }, 260);
+  };
 
   useEffect(() => {
     if (!animationsEnabled || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
@@ -214,19 +227,52 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
   const createdLabel = 'CREATED BY'.slice(0, createdByChars);
 
   return (
-    <div className="fixed inset-0 z-50 bg-paper-canvas paper-grain flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto">
-      <div className="w-full max-w-2xl flex justify-end mb-3">
+    <div
+      className={`fixed inset-0 z-50 bg-paper-canvas paper-grain flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-opacity duration-300 ${
+        isLeaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
+    >
+      {/* Fantasy aura & rising magical embers */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
+      >
+        <div
+          className="fantasy-orb absolute top-1/4 left-1/2 -translate-x-1/2 w-[36rem] h-[24rem] rounded-full opacity-45"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(245, 158, 11, 0.22) 0%, rgba(109, 40, 217, 0.16) 45%, transparent 72%)',
+          }}
+        />
+        {['16%', '34%', '52%', '68%', '84%'].map((left, idx) => (
+          <span
+            key={left}
+            className="fantasy-ember absolute bottom-0 rounded-full"
+            style={{
+              left,
+              width: idx % 2 === 0 ? '6px' : '4px',
+              height: idx % 2 === 0 ? '6px' : '4px',
+              backgroundColor: idx % 2 === 0 ? '#F59E0B' : '#7C3AED',
+              boxShadow: `0 0 10px ${idx % 2 === 0 ? '#F59E0B' : '#7C3AED'}`,
+              animationDelay: `${-idx * 2.1}s`,
+              animationDuration: `${9 + idx}s`,
+            }}
+          />
+        ))}
+      </div>
+
+      <div className="relative z-10 w-full max-w-2xl flex justify-end mb-3">
         <button
           type="button"
-          onClick={onFinish}
-          className="paper-btn px-4 py-2 bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#1E242B] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[44px]"
+          onClick={triggerFinish}
+          className="paper-btn px-4 py-2 bg-[#FFFDF9]/90 hover:bg-[#F7F0E1] text-[#1E242B] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[44px]"
         >
           <SkipForward className="w-4 h-4 text-[#1D63B8]" />
           <span>Skip Intro</span>
         </button>
       </div>
 
-      <div className="paper-card bg-notebook-sheet w-full max-w-2xl p-5 sm:p-8 relative overflow-hidden">
+      <div className="relative z-10 paper-card bg-notebook-sheet fantasy-glow-border w-full max-w-2xl p-5 sm:p-8 overflow-hidden">
         {/* Binder margin holes */}
         <div className="hidden sm:flex flex-col justify-between absolute left-3 top-10 bottom-10 pointer-events-none">
           {[0, 1, 2].map((hole) => (
@@ -377,6 +423,7 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
                 fontSize="30"
                 fontWeight="800"
                 letterSpacing="3.5"
+                className="fantasy-title-glow"
               >
                 DEMON CASTLE
               </text>
@@ -439,7 +486,7 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
             </svg>
 
             <a
-              href="https://www.instagram.com/itzzzz_me_drago_game_lover_7"
+              href="https://www.instagram.com/itzzzz_me_drago_game_lover_7/"
               target="_blank"
               rel="noopener noreferrer"
               className={`inline-flex items-center gap-1.5 font-display text-base sm:text-xl font-bold text-[#1D63B8] hover:text-[#BE123C] underline decoration-2 underline-offset-4 break-all transition-all duration-300 ${
@@ -453,11 +500,11 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
 
           <div className="pt-6 mt-4 border-t border-[#1E242B]/15 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#5B6472]">
-              THE CONNECT DOTS · Paper &amp; Pencil Multiplayer Collection
+              THE CONNECT DOTS · Demon Castle Fantasy Multiplayer Collection
             </span>
             <button
               type="button"
-              onClick={onFinish}
+              onClick={triggerFinish}
               className="paper-btn px-5 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer min-h-[44px]"
             >
               <span>{stage === 'done' ? 'Open Notebook Hub' : 'Enter Arena'}</span>

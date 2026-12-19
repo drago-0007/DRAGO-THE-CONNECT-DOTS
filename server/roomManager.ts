@@ -110,17 +110,14 @@ interface OnlineSession {
   roomCode: string | null;
 }
 
-const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const SIX_DIGIT_CODE_RE = /^\d{6}$/;
 
-function generateRoomCode(existing: Set<string>): string {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    let code = '';
-    for (let i = 0; i < 6; i++) {
-      code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
-    }
+export function generateRoomCode(existing: Set<string>): string {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const code = String(crypto.randomInt(100000, 1000000));
     if (!existing.has(code)) return code;
   }
-  return crypto.randomBytes(3).toString('hex').toUpperCase();
+  return String(100000 + ((Date.now() + crypto.randomInt(0, 9999)) % 900000));
 }
 
 function isValidGameId(value: unknown): value is GameId {
@@ -695,9 +692,12 @@ export class RoomManager {
       const session = this.online.get(playerId);
       if (!session) return cb?.({ ok: false, error: 'Session not found.' });
 
-      const code = String(payload?.code || '').trim().toUpperCase();
+      const code = String(payload?.code || '').trim();
+      if (!SIX_DIGIT_CODE_RE.test(code)) {
+        return cb?.({ ok: false, error: 'Room code must be exactly 6 numeric digits (000000–999999).' });
+      }
       const room = this.rooms.get(code);
-      if (!room) return cb?.({ ok: false, error: `Room "${code}" was not found.` });
+      if (!room) return cb?.({ ok: false, error: `Room "${code}" was not found or has expired.` });
 
       const existingPlayer = room.players.find((p) => p.id === playerId);
       if (existingPlayer) {
@@ -773,6 +773,61 @@ export class RoomManager {
       }
       cb?.({ ok: true });
     });
+
+    socket.on(
+      'p2p:signal',
+      (payload: { roomCode?: string; kind?: string; data?: unknown }, cb?: Function) => {
+        const playerId = this.socketToPlayer.get(socket.id);
+        if (!playerId) return cb?.({ ok: false, error: 'Register profile first.' });
+        if (!this.checkRateLimit(playerId)) {
+          return cb?.({ ok: false, error: 'Signaling rate limit exceeded. Wait a moment.' });
+        }
+        const roomCode = String(payload?.roomCode || '').trim();
+        if (!SIX_DIGIT_CODE_RE.test(roomCode)) {
+          return cb?.({ ok: false, error: 'Invalid 6-digit room code.' });
+        }
+        const kind = payload?.kind;
+        if (kind !== 'offer' && kind !== 'answer' && kind !== 'ice') {
+          return cb?.({ ok: false, error: 'Invalid signaling message kind.' });
+        }
+        let serializedLength = 0;
+        try {
+          serializedLength = JSON.stringify(payload?.data ?? null).length;
+        } catch {
+          return cb?.({ ok: false, error: 'Malformed signaling payload.' });
+        }
+        if (serializedLength > 24_000) {
+          return cb?.({ ok: false, error: 'Signaling payload exceeds size limit.' });
+        }
+
+        const room = this.rooms.get(roomCode);
+        if (!room) {
+          return cb?.({ ok: false, error: `Room "${roomCode}" was not found.` });
+        }
+        const senderInRoom = room.players.some((p) => p.id === playerId && !p.isBot);
+        if (!senderInRoom) {
+          return cb?.({ ok: false, error: 'You are not seated in this room.' });
+        }
+
+        const peers = room.players.filter((p) => p.id !== playerId && !p.isBot);
+        if (peers.length === 0) {
+          return cb?.({ ok: false, error: 'Waiting for opponent to join room.' });
+        }
+        for (const peer of peers) {
+          const peerSession = this.online.get(peer.id);
+          if (!peerSession) continue;
+          for (const sid of peerSession.socketIds) {
+            this.io.to(sid).emit('p2p:signal', {
+              roomCode,
+              kind,
+              data: payload?.data,
+              fromPlayerId: playerId,
+            });
+          }
+        }
+        cb?.({ ok: true });
+      }
+    );
 
     socket.on('matchmaking:join', (payload: { gameId?: GameId | 'any' }, cb?: Function) => {
       const playerId = this.socketToPlayer.get(socket.id);

@@ -22,6 +22,12 @@ import type {
   UserSettings,
 } from '../../../shared/types.ts';
 import type { P2PConnectionState } from '../../utils/p2pTransport.ts';
+import {
+  DEFAULT_GAME_COLORS,
+  hexToRgba,
+  isDarkColor,
+  sanitizeGameColors,
+} from '../../utils/gameColors.ts';
 import { DotBotFace } from '../DotBotFace.tsx';
 import { FounderBadge } from '../FounderBadge.tsx';
 import { soundEngine } from '../../utils/sound.ts';
@@ -74,6 +80,15 @@ interface BoxPopAnimation {
   startedAt: number;
 }
 
+interface SparkleBurst {
+  x: number;
+  y: number;
+  color: string;
+  secondary: string;
+  startedAt: number;
+  isFounder: boolean;
+}
+
 interface SeatPalette {
   stroke: string;
   box: string;
@@ -81,38 +96,42 @@ interface SeatPalette {
   activeBorder: string;
 }
 
-function getPalette(theme: UserSettings['dotsPaperTheme']) {
-  if (theme === 'obsidian') {
-    const seats: SeatPalette[] = [
-      { stroke: '#7DD3FC', box: 'rgba(125, 211, 252, 0.17)', activeBg: 'bg-[#1E3A5F]', activeBorder: 'border-[#7DD3FC]' },
-      { stroke: '#FDA4AF', box: 'rgba(253, 164, 175, 0.17)', activeBg: 'bg-[#5A1E2D]', activeBorder: 'border-[#FDA4AF]' },
-      { stroke: '#6EE7B7', box: 'rgba(110, 231, 183, 0.17)', activeBg: 'bg-[#164E3B]', activeBorder: 'border-[#6EE7B7]' },
-      { stroke: '#FCD34D', box: 'rgba(252, 211, 77, 0.17)', activeBg: 'bg-[#5A4212]', activeBorder: 'border-[#FCD34D]' },
-    ];
-    return {
-      paperBg: '#2A2E37',
-      paperTint: '#232730',
-      gridInk: 'rgba(255, 250, 240, 0.06)',
-      dotFill: '#F7F0E1',
-      dotRing: 'rgba(247, 240, 225, 0.28)',
-      seats,
-      guideInk: 'rgba(247, 240, 225, 0.35)',
-    };
-  }
+function getPalette(theme: UserSettings['dotsPaperTheme'], rawColors?: UserSettings['gameColors']) {
+  const c = sanitizeGameColors(rawColors ?? DEFAULT_GAME_COLORS);
+  const usingDefaultBg = c.boardBackgroundColor.toUpperCase() === DEFAULT_GAME_COLORS.boardBackgroundColor.toUpperCase();
+  const usingDefaultDot = c.dotColor.toUpperCase() === DEFAULT_GAME_COLORS.dotColor.toUpperCase();
+  const useObsidianFallback = theme === 'obsidian' && usingDefaultBg;
+
+  const paperBg = useObsidianFallback ? '#2A2E37' : c.boardBackgroundColor;
+  const darkSurface = isDarkColor(paperBg);
+  const paperTint = darkSurface ? 'rgba(255, 255, 255, 0.04)' : 'rgba(30, 36, 43, 0.035)';
+  const dotFill = useObsidianFallback && usingDefaultDot ? '#F7F0E1' : c.dotColor;
+  const dotRing = hexToRgba(dotFill, darkSurface ? 0.28 : 0.18);
+  const p1Stroke = c.player1LineColor;
+  const p2Stroke = c.player2LineColor;
+  const p3Stroke = darkSurface ? '#6EE7B7' : '#059669';
+  const p4Stroke = darkSurface ? '#FCD34D' : '#D97706';
+
   const seats: SeatPalette[] = [
-    { stroke: '#1D63B8', box: 'rgba(29, 99, 184, 0.14)', activeBg: 'bg-[#DBEAFE]', activeBorder: 'border-[#1D63B8]' },
-    { stroke: '#BE123C', box: 'rgba(190, 18, 60, 0.13)', activeBg: 'bg-[#FCE7F3]', activeBorder: 'border-[#BE123C]' },
-    { stroke: '#059669', box: 'rgba(5, 150, 105, 0.14)', activeBg: 'bg-[#ECFDF5]', activeBorder: 'border-[#059669]' },
-    { stroke: '#D97706', box: 'rgba(217, 119, 6, 0.14)', activeBg: 'bg-[#FEF3C7]', activeBorder: 'border-[#D97706]' },
+    { stroke: p1Stroke, box: hexToRgba(p1Stroke, 0.16), activeBg: '', activeBorder: '' },
+    { stroke: p2Stroke, box: hexToRgba(p2Stroke, 0.16), activeBg: '', activeBorder: '' },
+    { stroke: p3Stroke, box: hexToRgba(p3Stroke, 0.16), activeBg: '', activeBorder: '' },
+    { stroke: p4Stroke, box: hexToRgba(p4Stroke, 0.16), activeBg: '', activeBorder: '' },
   ];
+
   return {
-    paperBg: '#F7F0DF',
-    paperTint: '#EFE4CC',
-    gridInk: 'rgba(59, 130, 246, 0.11)',
-    dotFill: '#1E242B',
-    dotRing: 'rgba(30, 36, 43, 0.18)',
+    paperBg,
+    paperTint,
+    gridInk: hexToRgba(c.normalLineColor, darkSurface ? 0.18 : 0.16),
+    dotFill,
+    dotRing,
     seats,
-    guideInk: 'rgba(30, 36, 43, 0.22)',
+    guideInk: hexToRgba(c.normalLineColor, darkSurface ? 0.55 : 0.45),
+    selectedLineColor: c.selectedLineColor,
+    completedBoxOutlineColor: c.completedBoxOutlineColor,
+    boardBorderColor: c.boardBorderColor,
+    winningColor: c.winningColor,
+    darkSurface,
   };
 }
 
@@ -239,6 +258,7 @@ export function DotsAndBoxesGame({
 
   const strokeAnimsRef = useRef<Map<string, StrokeAnimation>>(new Map());
   const boxAnimsRef = useRef<Map<number, BoxPopAnimation>>(new Map());
+  const sparkleBurstsRef = useRef<SparkleBurst[]>([]);
   const prevEdgesRef = useRef<Set<string>>(new Set());
   const prevBoxesRef = useRef<Set<number>>(new Set());
   const boardInitializedRef = useRef(false);
@@ -277,7 +297,10 @@ export function DotsAndBoxesGame({
   const activeSeat: DotsPlayerSeat = (isLocalPassAndPlay ? state.turnSeat : ownSeat) as DotsPlayerSeat;
   const isMyTurn = room.status === 'playing' && (isLocalPassAndPlay || state.turnSeat === ownSeat) && !pauseOpen;
   const canDrawOnCanvas = isMyTurn && (!panMode || zoom === 1);
-  const palette = useMemo(() => getPalette(settings.dotsPaperTheme), [settings.dotsPaperTheme]);
+  const palette = useMemo(
+    () => getPalette(settings.dotsPaperTheme, settings.gameColors),
+    [settings.dotsPaperTheme, settings.gameColors]
+  );
   const getSeatPalette = useCallback(
     (seat: DotsPlayerSeat) => palette.seats[seat % palette.seats.length] ?? palette.seats[0],
     [palette.seats]
@@ -481,6 +504,13 @@ export function DotsAndBoxesGame({
       ctx.fillRect(bx + 2, by + 2, metrics.step - 4, metrics.step - 4);
 
       ctx.save();
+      ctx.strokeStyle = palette.completedBoxOutlineColor;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = Math.max(1.2, metrics.lineWidth * 0.42);
+      ctx.strokeRect(bx + 2.5, by + 2.5, metrics.step - 5, metrics.step - 5);
+      ctx.restore();
+
+      ctx.save();
       ctx.strokeStyle = strokeColor;
       ctx.globalAlpha = 0.2;
       ctx.lineWidth = 1.2;
@@ -516,8 +546,8 @@ export function DotsAndBoxesGame({
         const [d1, d2] = canonicalEdgeToDisplayDots(type, idx, state.cols, metrics.rotated);
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
-        const color = getSeatPalette(seat).stroke;
         const isLast = state.lastEdge?.type === type && state.lastEdge.index === idx;
+        const color = isLast ? palette.selectedLineColor : getSeatPalette(seat).stroke;
         drawColoredPencilSegment(ctx, pA.x, pA.y, pB.x, pB.y, color, 1, hashEdgeSeed(key), metrics.lineWidth, isLast);
       });
     };
@@ -591,21 +621,115 @@ export function DotsAndBoxesGame({
 
       for (const [key, anim] of strokeAnimsRef.current.entries()) {
         const elapsed = now - anim.startedAt;
-        const duration = settings.animationsEnabled ? 210 : 1;
+        const duration = settings.animationsEnabled ? 280 : 1;
         const progress = Math.min(1, elapsed / duration);
         const [d1, d2] = canonicalEdgeToDisplayDots(anim.type, anim.index, state.cols, metrics.rotated);
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
         const color = getSeatPalette(anim.seat).stroke;
+        const animPlayer = players.find((pl) => pl.seat === anim.seat);
+        const isFounderStroke = Boolean(
+          animPlayer?.isFounder &&
+            animPlayer.founderEffectsEnabled !== false &&
+            (animPlayer.seat !== ownSeat || settings.founderEffectsEnabled !== false)
+        );
+
+        // Founder-only magical glowing aura underneath the drawn pencil line
+        if (isFounderStroke && settings.animationsEnabled) {
+          const curX = pA.x + (pB.x - pA.x) * progress;
+          const curY = pA.y + (pB.y - pA.y) * progress;
+          ctx.save();
+          ctx.strokeStyle = '#F59E0B';
+          ctx.globalAlpha = 0.42;
+          ctx.lineWidth = metrics.lineWidth + 7;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(curX, curY);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#A855F7';
+          ctx.globalAlpha = 0.3;
+          ctx.lineWidth = metrics.lineWidth + 12;
+          ctx.beginPath();
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(curX, curY);
+          ctx.stroke();
+          ctx.restore();
+        }
 
         drawColoredPencilSegment(ctx, pA.x, pA.y, pB.x, pB.y, color, progress, hashEdgeSeed(key), metrics.lineWidth, true);
 
+        // Animated coloured-pencil tip gliding from Dot A -> Dot B
+        if (settings.animationsEnabled && progress > 0 && progress < 1) {
+          const tipX = pA.x + (pB.x - pA.x) * progress;
+          const tipY = pA.y + (pB.y - pA.y) * progress;
+          ctx.save();
+          ctx.translate(tipX, tipY);
+          ctx.rotate(-Math.PI / 4);
+          // Soft ink glow dot at contact point
+          ctx.fillStyle = isFounderStroke ? '#FBBF24' : color;
+          ctx.globalAlpha = isFounderStroke ? 0.72 : 0.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, isFounderStroke ? 7.5 : 4.8, 0, Math.PI * 2);
+          ctx.fill();
+          // Tiny angled coloured-pencil nib graphic
+          ctx.globalAlpha = 0.96;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(10, -3.5);
+          ctx.lineTo(10, 3.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#F5DEB3';
+          ctx.fillRect(10, -3.5, 4, 7);
+          ctx.fillStyle = isFounderStroke ? '#F59E0B' : '#1E242B';
+          ctx.fillRect(14, -3.5, 7, 7);
+          ctx.restore();
+        }
+
         if (progress >= 1) {
+          if (settings.animationsEnabled) {
+            sparkleBurstsRef.current.push({
+              x: pB.x,
+              y: pB.y,
+              color: isFounderStroke ? '#F59E0B' : color,
+              secondary: isFounderStroke ? '#A855F7' : palette.selectedLineColor,
+              startedAt: now,
+              isFounder: isFounderStroke,
+            });
+          }
           strokeAnimsRef.current.delete(key);
           settledAnyStroke = true;
         } else {
           hasActiveAnimations = true;
         }
+      }
+
+      // Render subtle ink/sparkle finish bursts (stronger golden/violet embers for Founder)
+      if (sparkleBurstsRef.current.length > 0) {
+        sparkleBurstsRef.current = sparkleBurstsRef.current.filter((burst) => {
+          const t = (now - burst.startedAt) / (burst.isFounder ? 560 : 320);
+          if (t >= 1) return false;
+          const count = burst.isFounder ? 10 : 5;
+          const maxR = burst.isFounder ? 26 : 14;
+          ctx.save();
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + t * (burst.isFounder ? 0.9 : 0.3);
+            const dist = maxR * (1 - Math.pow(1 - t, 2.4));
+            const px = burst.x + Math.cos(angle) * dist;
+            const py = burst.y + Math.sin(angle) * dist - (burst.isFounder ? t * 10 : 0);
+            ctx.globalAlpha = (1 - t) * (burst.isFounder ? 0.92 : 0.65);
+            ctx.fillStyle = i % 2 === 0 ? burst.color : burst.secondary;
+            ctx.beginPath();
+            ctx.arc(px, py, (burst.isFounder ? 2.9 : 1.9) * (1 - t * 0.45), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          hasActiveAnimations = true;
+          return true;
+        });
       }
 
       if (settledAnyStroke) {
@@ -625,7 +749,6 @@ export function DotsAndBoxesGame({
         const cx = metrics.originX + (dc + 0.5) * metrics.step;
         const cy = metrics.originY + (dr + 0.5) * metrics.step;
         const seatPal = getSeatPalette(anim.seat);
-        const color = seatPal.stroke;
         const boxFill = seatPal.box;
 
         ctx.save();
@@ -634,9 +757,9 @@ export function DotsAndBoxesGame({
         const innerR = metrics.step * 0.44 * easeOut;
         ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
 
-        ctx.strokeStyle = color;
-        ctx.globalAlpha = (1 - t) * 0.72;
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = palette.completedBoxOutlineColor;
+        ctx.globalAlpha = (1 - t) * 0.82;
+        ctx.lineWidth = 2.4;
         const r = metrics.step * (0.28 + easeOut * 0.34);
         ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
         ctx.restore();
@@ -685,7 +808,18 @@ export function DotsAndBoxesGame({
 
         if (drag.snapTarget) {
           const endPt = displayDotToCanvasPoint(drag.snapTarget, metrics);
-          drawColoredPencilSegment(ctx, startPt.x, startPt.y, endPt.x, endPt.y, myColor, 1, 1337, metrics.lineWidth + 0.6, true);
+          drawColoredPencilSegment(
+            ctx,
+            startPt.x,
+            startPt.y,
+            endPt.x,
+            endPt.y,
+            palette.selectedLineColor,
+            1,
+            1337,
+            metrics.lineWidth + 0.8,
+            true
+          );
         } else {
           const vx = drag.pointerX - startPt.x;
           const vy = drag.pointerY - startPt.y;
@@ -735,9 +869,12 @@ export function DotsAndBoxesGame({
     getSeatPalette,
     isDisplayEdgeAvailable,
     metrics,
+    ownSeat,
     palette,
+    players,
     rebuildStaticLayer,
     settings.animationsEnabled,
+    settings.founderEffectsEnabled,
     stageSize.height,
     stageSize.width,
     state.cols,
@@ -982,11 +1119,18 @@ export function DotsAndBoxesGame({
             return (
               <div
                 key={p.id}
-                className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border-2 transition-colors min-w-0 ${
+                className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border-2 transition-colors min-w-0"
+                style={
                   isActive
-                    ? `${seatPal.activeBg} ${seatPal.activeBorder}`
-                    : 'bg-[#FBF6EC] border-[#1E242B]/30'
-                }`}
+                    ? {
+                        backgroundColor: hexToRgba(seatPal.stroke, 0.14),
+                        borderColor: seatPal.stroke,
+                      }
+                    : {
+                        backgroundColor: '#FBF6EC',
+                        borderColor: 'rgba(30, 36, 43, 0.25)',
+                      }
+                }
               >
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -1048,7 +1192,11 @@ export function DotsAndBoxesGame({
           onPointerMove={handlePointerMove}
           onPointerUp={(e) => finishDrag(e, false)}
           onPointerCancel={(e) => finishDrag(e, true)}
-          style={{ width: stageSize.width, height: stageSize.height }}
+          style={{
+            width: stageSize.width,
+            height: stageSize.height,
+            boxShadow: `inset 0 0 0 3px ${hexToRgba(palette.boardBorderColor, 0.75)}`,
+          }}
           className={`block select-none ${
             panMode && zoom > 1
               ? 'touch-pan-x touch-pan-y cursor-grab'
@@ -1206,7 +1354,14 @@ export function DotsAndBoxesGame({
             style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
             className="w-full max-w-sm rounded-2xl border border-slate-700/80 shadow-2xl p-6 text-center space-y-4 text-slate-100 animate-paper-settle"
           >
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-amber-300">
+            <div
+              className="w-14 h-14 mx-auto rounded-2xl border flex items-center justify-center"
+              style={{
+                backgroundColor: hexToRgba(palette.winningColor, 0.2),
+                borderColor: palette.winningColor,
+                color: palette.winningColor,
+              }}
+            >
               <Trophy className="w-7 h-7" />
             </div>
             {state.isDraw || state.winnerSeat === null ? (

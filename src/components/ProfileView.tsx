@@ -4,21 +4,32 @@ import {
   Check,
   Crown,
   Flame,
+  ImagePlus,
   Instagram,
   KeyRound,
   Loader2,
   LogIn,
   LogOut,
+  Palette,
   Pencil,
   ShieldCheck,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import {
   GAME_CATALOG,
+  VIP_BADGE_LABEL,
   type MatchRecord,
   type PlayerProfile,
   type PublicFounderProfile,
 } from '../../shared/types.ts';
+import {
+  compressAvatarImageFile,
+  loadProfileMedia,
+  PROFILE_ACCENT_SWATCHES,
+  saveProfileMedia,
+} from '../utils/profileMedia.ts';
+import { normalizeHex } from '../utils/gameColors.ts';
 import { soundEngine } from '../utils/sound.ts';
 import { FounderBadge } from './FounderBadge.tsx';
 import { FounderProfileCard } from './FounderProfileCard.tsx';
@@ -27,6 +38,7 @@ import { AVATAR_PRESET_OPTIONS, PlayerAvatar } from './PlayerAvatar.tsx';
 export interface AccountProfilePatch {
   displayName?: string;
   avatarUrl?: string | null;
+  profileAccentColor?: string | null;
   instagramUsername?: string | null;
   instagramUrl?: string | null;
   instagramVisible?: boolean;
@@ -36,6 +48,7 @@ interface ProfileViewProps {
   profile: PlayerProfile | null;
   recentMatches: MatchRecord[];
   isAuthenticated?: boolean;
+  isLocalOnlyAccount?: boolean;
   publicFounder?: PublicFounderProfile | null;
   founderBootstrap?: { founderClaimed: boolean; requiresClaimSecret: boolean };
   onUpdateName: (name: string) => void;
@@ -55,12 +68,14 @@ interface ProfileViewProps {
     claimSecret?: string;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onLogout?: () => void;
+  onOpenVault?: () => void;
 }
 
 export function ProfileView({
   profile,
   recentMatches,
   isAuthenticated = false,
+  isLocalOnlyAccount = false,
   publicFounder = null,
   founderBootstrap = { founderClaimed: false, requiresClaimSecret: false },
   onUpdateName,
@@ -69,9 +84,19 @@ export function ProfileView({
   onRegisterAccount,
   onClaimFounder,
   onLogout,
+  onOpenVault,
 }: ProfileViewProps) {
   const [nameInput, setNameInput] = useState(profile?.name || '');
-  const [avatarUrlInput, setAvatarUrlInput] = useState(profile?.avatarUrl || '');
+  const [avatarUrlInput, setAvatarUrlInput] = useState(
+    () => profile?.avatarUrl || loadProfileMedia().avatarUrl || ''
+  );
+  const [accentColorInput, setAccentColorInput] = useState(
+    () => profile?.profileAccentColor || loadProfileMedia().profileAccentColor
+  );
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [mediaNotice, setMediaNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [igHandleInput, setIgHandleInput] = useState(profile?.instagramUsername || '');
   const [igUrlInput, setIgUrlInput] = useState(profile?.instagramUrl || '');
   const [igVisibleInput, setIgVisibleInput] = useState(profile?.instagramVisible !== false);
@@ -106,7 +131,12 @@ export function ProfileView({
 
   useEffect(() => {
     if (profile?.name) setNameInput(profile.name);
-    setAvatarUrlInput(profile?.avatarUrl || '');
+    if (profile?.avatarUrl !== undefined) {
+      setAvatarUrlInput(profile.avatarUrl || loadProfileMedia().avatarUrl || '');
+    }
+    if (profile?.profileAccentColor) {
+      setAccentColorInput(profile.profileAccentColor);
+    }
     setIgHandleInput(profile?.instagramUsername || '');
     setIgUrlInput(profile?.instagramUrl || '');
     setIgVisibleInput(profile?.instagramVisible !== false);
@@ -116,7 +146,60 @@ export function ProfileView({
     profile?.instagramUsername,
     profile?.instagramVisible,
     profile?.name,
+    profile?.profileAccentColor,
   ]);
+
+  const handleGalleryPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoBusy(true);
+    setMediaNotice(null);
+    const res = await compressAvatarImageFile(file);
+    if (!mountedRef.current) return;
+    setPhotoBusy(false);
+    if (!res.ok) {
+      soundEngine.playSoftFail();
+      setMediaNotice({ type: 'err', text: res.error });
+      return;
+    }
+    setAvatarUrlInput(res.dataUrl);
+    soundEngine.playConfirm();
+    setMediaNotice({
+      type: 'ok',
+      text: `Photo ready (${Math.round(res.byteLength / 1024)} KB compressed). Tap Save Photo & Colour to apply.`,
+    });
+  };
+
+  const handleSaveLocalMedia = () => {
+    const safeAccent = normalizeHex(accentColorInput, '#1D63B8');
+    setAccentColorInput(safeAccent);
+    const saved = saveProfileMedia({
+      avatarUrl: avatarUrlInput || null,
+      profileAccentColor: safeAccent,
+    });
+    if (onUpdateAccountProfile) {
+      void onUpdateAccountProfile({
+        avatarUrl: saved.avatarUrl,
+        profileAccentColor: saved.profileAccentColor,
+      });
+    }
+    soundEngine.playSuccess();
+    setMediaNotice({
+      type: 'ok',
+      text: 'Profile photo and accent colour saved locally and ready for P2P matches.',
+    });
+  };
+
+  const handleRemovePhoto = () => {
+    setAvatarUrlInput('');
+    saveProfileMedia({ avatarUrl: null });
+    if (onUpdateAccountProfile) {
+      void onUpdateAccountProfile({ avatarUrl: null });
+    }
+    soundEngine.playOptionSelect();
+    setMediaNotice({ type: 'ok', text: 'Profile photo removed.' });
+  };
 
   useEffect(() => {
     if (founderBootstrap.founderClaimed && authTab === 'claim') {
@@ -255,7 +338,7 @@ export function ProfileView({
           text:
             authTab === 'claim'
               ? 'Founder ownership verified and permanent badge assigned.'
-              : 'Signed in securely.',
+              : 'Account ready — signed in.',
         });
       } else {
         soundEngine.playSoftFail();
@@ -297,29 +380,41 @@ export function ProfileView({
             <div className="flex items-center gap-3.5 min-w-0">
               <PlayerAvatar
                 name={profile.name}
-                avatarUrl={profile.avatarUrl}
+                avatarUrl={avatarUrlInput || profile.avatarUrl}
                 avatarColor={profile.avatarColor}
+                profileAccentColor={accentColorInput}
                 isFounder={Boolean(profile.isFounder)}
+                isVip={Boolean(profile.isVip)}
                 size="md"
               />
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="font-display text-3xl font-bold text-[#1E242B] truncate">
+                  <h1
+                    className="font-display text-3xl font-bold truncate"
+                    style={{ color: normalizeHex(accentColorInput, '#1E242B') }}
+                  >
                     {profile.name}
                   </h1>
                   {profile.isFounder && (
                     <FounderBadge label={profile.founderBadge} size="md" />
                   )}
+                  {profile.isVip && !profile.isFounder && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#B4690E]/55 bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#92400E]">
+                      {profile.vipBadge || VIP_BADGE_LABEL}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs font-mono text-[#5B6472] flex flex-wrap items-center gap-2">
                   <span>User ID · {(profile.userId || profile.id).slice(0, 14)}</span>
                   <span>·</span>
-                  <span className={profile.isFounder ? 'text-[#6D28D9] font-bold' : ''}>
+                  <span className={profile.isFounder ? 'text-[#6D28D9] font-bold' : isLocalOnlyAccount ? 'text-[#B4690E] font-bold' : ''}>
                     {profile.isFounder
                       ? 'Verified Founder Account'
-                      : isAuthenticated
-                        ? 'Verified Player Account'
-                        : 'Guest Session'}
+                      : isLocalOnlyAccount
+                        ? 'Local-Only Account (This Device Only)'
+                        : isAuthenticated
+                          ? 'Verified Player Account'
+                          : 'Guest Session'}
                   </span>
                 </p>
               </div>
@@ -356,6 +451,20 @@ export function ProfileView({
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
+                </button>
+              )}
+
+              {onOpenVault && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playMenuOpen();
+                    onOpenVault();
+                  }}
+                  className="paper-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#EDE9FE]/80 hover:bg-[#DDD6FE] text-[#4C1D95] text-sm font-semibold cursor-pointer min-h-[44px]"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>Founder &amp; VIP</span>
                 </button>
               )}
             </div>
@@ -404,6 +513,152 @@ export function ProfileView({
         </div>
       </section>
 
+      {/* Profile Photo Upload & Profile Accent Colour Customization */}
+      <section className="paper-card p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#1E242B]/15">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-[#1E242B] flex items-center gap-2">
+              <Palette className="w-5 h-5 text-[#6D28D9]" />
+              <span>Profile Photo &amp; Accent Colour</span>
+            </h2>
+            <p className="text-xs text-[#4F5965]">
+              Choose a photo from your gallery (auto-compressed &amp; saved on this device) and pick your profile accent colour. Your display name stays separate from verified Founder/VIP badges.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 rounded-2xl border border-[#1E242B]/15 bg-[#FFFDF9]/55 p-4">
+          <PlayerAvatar
+            name={profile.name}
+            avatarUrl={avatarUrlInput || profile.avatarUrl}
+            profileAccentColor={accentColorInput}
+            isFounder={Boolean(profile.isFounder)}
+            isVip={Boolean(profile.isVip)}
+            size="lg"
+          />
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="font-display text-xl font-bold truncate"
+                style={{ color: normalizeHex(accentColorInput, '#1E242B') }}
+              >
+                {nameInput || profile.name}
+              </span>
+              {profile.isFounder && <FounderBadge label={profile.founderBadge} size="xs" />}
+              {profile.isVip && !profile.isFounder && (
+                <span className="inline-flex items-center rounded-md border border-[#B4690E]/55 bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
+                  {VIP_BADGE_LABEL}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleGalleryPhotoSelect}
+                className="hidden"
+                aria-label="Choose profile photo from gallery"
+              />
+              <button
+                type="button"
+                disabled={photoBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="paper-btn inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs font-bold cursor-pointer min-h-[40px]"
+              >
+                {photoBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                <span>{avatarUrlInput ? 'Change Photo' : 'Choose Photo from Gallery'}</span>
+              </button>
+              {avatarUrlInput && (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="paper-btn inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FFFDF9] hover:bg-[#FCE7F3] text-[#BE123C] text-xs font-bold cursor-pointer min-h-[40px]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+              Profile Accent Colour
+            </span>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label="Custom profile accent colour"
+                value={normalizeHex(accentColorInput, '#1D63B8')}
+                onChange={(e) => setAccentColorInput(e.target.value.toUpperCase())}
+                className="h-8 w-8 rounded-md border border-[#1E242B]/25 cursor-pointer bg-transparent"
+              />
+              <input
+                type="text"
+                aria-label="Profile accent colour hex"
+                maxLength={7}
+                value={accentColorInput}
+                onChange={(e) => {
+                  const raw = e.target.value.toUpperCase();
+                  setAccentColorInput(raw.startsWith('#') ? raw : `#${raw}`);
+                }}
+                onBlur={() => setAccentColorInput(normalizeHex(accentColorInput, '#1D63B8'))}
+                className="w-[82px] rounded-lg border border-[#1E242B]/25 bg-[#FFFDF9] px-2 py-1 font-mono text-xs font-bold text-[#1E242B]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {PROFILE_ACCENT_SWATCHES.map((swatch) => {
+              const active = normalizeHex(accentColorInput, '#1D63B8') === swatch.hex;
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  title={swatch.label}
+                  onClick={() => {
+                    soundEngine.playOptionSelect();
+                    setAccentColorInput(swatch.hex);
+                  }}
+                  style={{ backgroundColor: swatch.hex }}
+                  className={`h-8 w-8 rounded-full border-2 cursor-pointer transition-transform ${
+                    active ? 'scale-110 border-[#1E242B] ring-2 ring-white' : 'border-white/80'
+                  }`}
+                  aria-label={`Select ${swatch.label}`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#1E242B]/12">
+          {mediaNotice ? (
+            <span
+              className={`text-xs font-semibold ${
+                mediaNotice.type === 'ok' ? 'text-[#1E7F6B]' : 'text-[#BE123C]'
+              }`}
+            >
+              {mediaNotice.text}
+            </span>
+          ) : (
+            <span className="text-xs text-[#5B6472]">
+              Only safe public profile info (photo thumbnail, accent colour, badge) is shared in P2P matches.
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleSaveLocalMedia}
+            className="paper-btn inline-flex items-center gap-1.5 px-4 py-2 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#FFFDF9] text-xs font-bold cursor-pointer min-h-[42px]"
+          >
+            <Check className="w-4 h-4" />
+            <span>Save Photo &amp; Colour</span>
+          </button>
+        </div>
+      </section>
+
       {/* Authenticated Account Customization OR Sign-In / Claim Panel */}
       {isAuthenticated ? (
         <section className="paper-card p-6 space-y-5">
@@ -413,7 +668,9 @@ export function ProfileView({
                 Account Avatar &amp; Social Sharing
               </h2>
               <p className="text-xs text-[#4F5965]">
-                Changes sync across devices. Your role and exclusive badge stay bound to your permanent User ID.
+                {isLocalOnlyAccount
+                  ? 'Local-Only Mode: Your password is stored as a salted PBKDF2-SHA256 hash on this device only. Local accounts cannot verify your identity across other devices without a trusted authentication server.'
+                  : 'Changes sync across devices. Your role and exclusive badge stay bound to your permanent User ID.'}
               </p>
             </div>
           </div>
@@ -544,7 +801,7 @@ export function ProfileView({
                 Account Sign-In &amp; Founder Verification
               </h2>
               <p className="text-xs text-[#4F5965]">
-                Verified sessions run in memory only and sync your identity and badges securely across devices.
+                Sign in with an existing account or create a player account. When no authentication server is reachable, accounts are saved securely in local-only mode on this device using PBKDF2-SHA256 hashing (no plaintext passwords; cannot sync across devices).
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

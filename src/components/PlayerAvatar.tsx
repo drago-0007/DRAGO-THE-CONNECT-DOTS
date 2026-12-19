@@ -1,4 +1,5 @@
-import { BookOpen, Crown, Leaf, Pencil, Shield, Star, User } from 'lucide-react';
+import { BookOpen, Crown, Gem, Leaf, Pencil, Shield, Star, User } from 'lucide-react';
+import { isValidAvatarDataUrl } from '../utils/profileMedia.ts';
 
 export const AVATAR_PRESET_OPTIONS: Array<{
   id: string;
@@ -18,7 +19,9 @@ interface PlayerAvatarProps {
   name: string;
   avatarUrl?: string | null;
   avatarColor?: string;
+  profileAccentColor?: string | null;
   isFounder?: boolean;
+  isVip?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -26,7 +29,9 @@ interface PlayerAvatarProps {
 export function PlayerAvatar({
   name,
   avatarUrl,
+  profileAccentColor,
   isFounder = false,
+  isVip = false,
   size = 'md',
   className = '',
 }: PlayerAvatarProps) {
@@ -42,23 +47,52 @@ export function PlayerAvatar({
   const iconSize =
     size === 'xs' ? 'w-3.5 h-3.5' : size === 'sm' ? 'w-4 h-4' : size === 'lg' ? 'w-8 h-8' : 'w-6 h-6';
 
-  const borderClass = isFounder
-    ? 'border-2 border-[#D97706] shadow-[0_0_12px_rgba(245,158,11,0.35)]'
-    : 'border-2 border-[#1E242B]';
+  const accentHex =
+    profileAccentColor && /^#[0-9a-fA-F]{6}$/.test(profileAccentColor) ? profileAccentColor : null;
 
-  if (avatarUrl && avatarUrl.startsWith('https://')) {
+  const borderClass = isFounder
+    ? 'border-2 border-[#D97706] shadow-[0_0_14px_rgba(245,158,11,0.42)]'
+    : isVip
+      ? 'border-2 border-[#B4690E] shadow-[0_0_12px_rgba(217,119,6,0.3)]'
+      : 'border-2 border-[#1E242B]';
+
+  const accentStyle =
+    accentHex && !isFounder && !isVip
+      ? { borderColor: accentHex, boxShadow: `0 0 0 2px ${accentHex}26` }
+      : accentHex
+        ? { boxShadow: `0 0 14px ${accentHex}55` }
+        : undefined;
+
+  const canRenderImg =
+    Boolean(avatarUrl) &&
+    (avatarUrl!.startsWith('https://') || isValidAvatarDataUrl(avatarUrl));
+
+  if (canRenderImg && avatarUrl) {
     return (
       <img
         src={avatarUrl}
         alt={`${name} avatar`}
+        style={accentStyle}
         className={`${sizeBox} ${borderClass} object-cover shrink-0 bg-[#FFFDF9] ${className}`}
       />
     );
   }
 
   const preset = AVATAR_PRESET_OPTIONS.find((p) => p.id === avatarUrl);
-  const bg = preset ? preset.bg : isFounder ? 'bg-[#EDE9FE]' : 'bg-[#DBEAFE]';
-  const fg = preset ? preset.fg : isFounder ? 'text-[#6D28D9]' : 'text-[#1D63B8]';
+  const bg = preset
+    ? preset.bg
+    : isFounder
+      ? 'bg-[#EDE9FE]'
+      : isVip
+        ? 'bg-[#FEF3C7]'
+        : 'bg-[#DBEAFE]';
+  const fg = preset
+    ? preset.fg
+    : isFounder
+      ? 'text-[#6D28D9]'
+      : isVip
+        ? 'text-[#B4690E]'
+        : 'text-[#1D63B8]';
 
   const renderPresetIcon = () => {
     switch (avatarUrl) {
@@ -77,6 +111,8 @@ export function PlayerAvatar({
       default:
         return isFounder ? (
           <Crown className={`${iconSize} text-[#B45309] fill-[#FBBF24]`} />
+        ) : isVip ? (
+          <Gem className={`${iconSize} text-[#B4690E]`} />
         ) : (
           <User className={iconSize} />
         );
@@ -85,6 +121,7 @@ export function PlayerAvatar({
 
   return (
     <div
+      style={accentStyle}
       className={`${sizeBox} ${bg} ${fg} ${borderClass} flex items-center justify-center shrink-0 font-display font-bold ${className}`}
       aria-label={`${name} avatar`}
     >

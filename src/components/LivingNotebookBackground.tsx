@@ -27,6 +27,13 @@ const SPARKLES = [
   { id: 's8', top: '64%', left: '84%', delay: '-1.3s', color: '#B4690E', kind: 'star' as const },
 ];
 
+const FANTASY_EMBERS = [
+  { id: 'e1', left: '14%', delay: '0s', duration: '14s', color: '#F59E0B', size: '5px' },
+  { id: 'e2', left: '38%', delay: '-4s', duration: '16s', color: '#7C3AED', size: '4px' },
+  { id: 'e3', left: '62%', delay: '-8s', duration: '13s', color: '#BE123C', size: '5px' },
+  { id: 'e4', left: '84%', delay: '-2s', duration: '15s', color: '#1D63B8', size: '4px' },
+];
+
 export const FloatingInstagramBadge = memo(function FloatingInstagramBadge({
   animationsEnabled = true,
   paused = false,
@@ -38,17 +45,17 @@ export const FloatingInstagramBadge = memo(function FloatingInstagramBadge({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Open Instagram profile @${FLOATING_INSTAGRAM_USERNAME}`}
-      className={`living-float-gentle hidden md:inline-flex fixed z-20 bottom-4 right-5 pointer-events-auto items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FFFDF9]/18 backdrop-blur-[4px] border border-white/45 text-[#1E242B] hover:text-[#BE123C] shadow-[0_3px_14px_rgba(190,18,60,0.12)] transition-colors ${
+      className={`living-float-gentle inline-flex fixed z-30 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-3 md:bottom-4 md:right-5 pointer-events-auto items-center gap-1.5 p-2.5 md:px-3 md:py-1.5 rounded-full md:rounded-xl bg-[#FFFDF9]/82 md:bg-[#FFFDF9]/32 backdrop-blur-[5px] border border-[#BE123C]/40 md:border-white/55 text-[#1E242B] hover:text-[#BE123C] shadow-[0_4px_16px_rgba(190,18,60,0.22)] transition-colors ${
         isPaused ? 'living-bg-paused' : ''
       }`}
       style={{ animationDelay: '-1.4s' }}
     >
-      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0 text-[#BE123C]" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 text-[#BE123C]" fill="none" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" strokeWidth="2" />
         <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.9" />
         <circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" />
       </svg>
-      <span className="font-signature text-base font-bold leading-none tracking-wide drop-shadow-[0_0_8px_rgba(190,18,60,0.22)]">
+      <span className="hidden md:inline font-signature text-base font-bold leading-none tracking-wide drop-shadow-[0_0_8px_rgba(190,18,60,0.22)]">
         @{FLOATING_INSTAGRAM_USERNAME}
       </span>
     </a>
@@ -78,6 +85,34 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         isPaused ? 'living-bg-paused' : ''
       }`}
     >
+      {/* Subtle mystical fantasy ambient light orbs */}
+      <div
+        className="fantasy-orb absolute -top-24 -left-24 w-72 h-72 rounded-full opacity-40"
+        style={{ background: 'radial-gradient(circle, rgba(29,99,184,0.16) 0%, transparent 72%)' }}
+      />
+      <div
+        className="fantasy-orb absolute -bottom-24 right-0 w-80 h-80 rounded-full opacity-35"
+        style={{
+          animationDelay: '-4s',
+          background: 'radial-gradient(circle, rgba(109, 40, 217, 0.14) 0%, transparent 70%)',
+        }}
+      />
+      {/* Gentle rising fantasy embers */}
+      {FANTASY_EMBERS.map((ember) => (
+        <span
+          key={ember.id}
+          className="fantasy-ember absolute bottom-0 rounded-full"
+          style={{
+            left: ember.left,
+            width: ember.size,
+            height: ember.size,
+            backgroundColor: ember.color,
+            boxShadow: `0 0 8px ${ember.color}`,
+            animationDelay: ember.delay,
+            animationDuration: ember.duration,
+          }}
+        />
+      ))}
       {/* Gentle drifting pastel clouds */}
       <svg
         viewBox="0 0 96 46"

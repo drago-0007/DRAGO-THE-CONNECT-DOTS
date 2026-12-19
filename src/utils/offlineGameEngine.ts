@@ -89,8 +89,12 @@ export interface OfflineGameSessionOptions {
   playerId: string;
   playerName: string;
   avatarUrl?: string | null;
+  profileAccentColor?: string | null;
   isFounder?: boolean;
   founderBadge?: string | null;
+  founderEffectsEnabled?: boolean;
+  isVip?: boolean;
+  vipBadge?: string | null;
   options?: RoomOptions;
   onStateChange?: (room: RoomViewState) => void;
   onMatchFinished?: (record: MatchRecord) => void;
@@ -154,11 +158,15 @@ export class OfflineGameSession {
       name: opts.playerName || 'Player 1',
       avatarColor: opts.isFounder ? '#6D28D9' : SEAT_COLORS[0],
       avatarUrl: opts.avatarUrl ?? null,
+      profileAccentColor: opts.profileAccentColor ?? null,
       isBot: false,
       connected: true,
       seat: 0,
       isFounder: Boolean(opts.isFounder),
       founderBadge: opts.isFounder ? opts.founderBadge ?? null : null,
+      founderEffectsEnabled: opts.isFounder ? opts.founderEffectsEnabled !== false : false,
+      isVip: Boolean(opts.isVip),
+      vipBadge: opts.isVip ? opts.vipBadge ?? null : null,
     };
 
     const players: RoomPlayer[] = [p1];
@@ -223,15 +231,27 @@ export class OfflineGameSession {
   public updatePlayerIdentity(patch: {
     name?: string;
     avatarUrl?: string | null;
+    profileAccentColor?: string | null;
     isFounder?: boolean;
     founderBadge?: string | null;
+    founderEffectsEnabled?: boolean;
+    isVip?: boolean;
+    vipBadge?: string | null;
   }): void {
     this.players[0] = {
       ...this.players[0],
       ...(patch.name ? { name: patch.name } : {}),
       ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+      ...(patch.profileAccentColor !== undefined
+        ? { profileAccentColor: patch.profileAccentColor }
+        : {}),
       ...(patch.isFounder !== undefined ? { isFounder: patch.isFounder } : {}),
       ...(patch.founderBadge !== undefined ? { founderBadge: patch.founderBadge } : {}),
+      ...(patch.founderEffectsEnabled !== undefined
+        ? { founderEffectsEnabled: patch.founderEffectsEnabled }
+        : {}),
+      ...(patch.isVip !== undefined ? { isVip: patch.isVip } : {}),
+      ...(patch.vipBadge !== undefined ? { vipBadge: patch.vipBadge } : {}),
     };
     this.onStateChange?.(this.buildView());
   }

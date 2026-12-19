@@ -133,23 +133,35 @@ export class P2PHostEngine {
         id: opts.hostPlayer.id,
         name: opts.hostPlayer.name,
         avatarColor: opts.hostPlayer.avatarColor,
+        avatarUrl: opts.hostPlayer.avatarUrl ?? null,
+        profileAccentColor: opts.hostPlayer.profileAccentColor ?? null,
         isBot: false,
         connected: true,
         seat: 0,
-        // Local host founder badge is only displayed locally if already verified on the host device.
+        // Local host founder badge is only displayed if already verified on the host device.
         isFounder: Boolean(opts.hostPlayer.isFounder),
         founderBadge: opts.hostPlayer.isFounder ? opts.hostPlayer.founderBadge ?? null : null,
+        founderEffectsEnabled: opts.hostPlayer.isFounder
+          ? opts.hostPlayer.founderEffectsEnabled !== false
+          : false,
+        isVip: Boolean(opts.hostPlayer.isVip),
+        vipBadge: opts.hostPlayer.isVip ? opts.hostPlayer.vipBadge ?? null : null,
       },
       {
         id: opts.guestPlayer.id,
         name: opts.guestPlayer.name,
         avatarColor: opts.guestPlayer.avatarColor,
+        avatarUrl: opts.guestPlayer.avatarUrl ?? null,
+        profileAccentColor: opts.guestPlayer.profileAccentColor ?? null,
         isBot: false,
         connected: true,
         seat: 1,
         // Never accept unverified founder claims from a remote P2P peer.
         isFounder: false,
         founderBadge: null,
+        founderEffectsEnabled: false,
+        isVip: Boolean(opts.guestPlayer.isVip),
+        vipBadge: opts.guestPlayer.isVip ? opts.guestPlayer.vipBadge ?? null : null,
       },
     ];
     this.onStateChange = opts.onStateChange;
@@ -191,9 +203,18 @@ export class P2PHostEngine {
       id: guest.id || this.players[1].id,
       name: guest.name || this.players[1].name,
       avatarColor: guest.avatarColor || this.players[1].avatarColor,
+      avatarUrl: guest.avatarUrl !== undefined ? guest.avatarUrl : this.players[1].avatarUrl ?? null,
+      profileAccentColor:
+        guest.profileAccentColor !== undefined
+          ? guest.profileAccentColor
+          : this.players[1].profileAccentColor ?? null,
       connected: true,
+      // Remote guests cannot self-promote to Founder over WebRTC P2P.
       isFounder: false,
       founderBadge: null,
+      founderEffectsEnabled: false,
+      isVip: guest.isVip === true,
+      vipBadge: guest.isVip === true ? guest.vipBadge ?? null : null,
     };
     this.emitState();
   }

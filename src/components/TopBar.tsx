@@ -1,8 +1,8 @@
-import { History, Home, Info, Play, Settings, User, Users } from 'lucide-react';
+import { Crown, History, Home, Info, Play, Settings, User, Users } from 'lucide-react';
 import { FounderBadge } from './FounderBadge.tsx';
 import { LogoConnectDotsMark } from './PaperIllustrations.tsx';
 
-export type NavTab = 'dashboard' | 'rooms' | 'history' | 'profile' | 'about' | 'settings';
+export type NavTab = 'dashboard' | 'rooms' | 'history' | 'profile' | 'founder' | 'about' | 'settings';
 
 interface TopBarProps {
   activeTab: NavTab;
@@ -18,6 +18,7 @@ const NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon: typeof 
   { id: 'rooms', label: 'Rooms', mobileLabel: 'Rooms', icon: Users },
   { id: 'history', label: 'History', mobileLabel: 'Log', icon: History },
   { id: 'profile', label: 'Profile', mobileLabel: 'Me', icon: User },
+  { id: 'founder', label: 'Vault', mobileLabel: 'VIP', icon: Crown },
   { id: 'about', label: 'About', mobileLabel: 'About', icon: Info },
   { id: 'settings', label: 'Settings', mobileLabel: 'Prefs', icon: Settings },
 ];
@@ -32,7 +33,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#FFFDF9]/18 backdrop-blur-[5px] border-b border-white/40 shadow-[0_2px_12px_rgba(30,36,43,0.04)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <header className="sticky top-0 z-40 bg-[#FFFDF9]/26 backdrop-blur-[5px] border-b border-white/45 shadow-[0_2px_14px_rgba(30,36,43,0.06)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
           <button
             type="button"
@@ -54,10 +55,10 @@ export function TopBar({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer min-h-[40px] ${
+                  className={`relative px-2.5 lg:px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer min-h-[40px] ${
                     active
-                      ? 'bg-[#FFFDF9]/26 text-[#1D63B8] border border-white/50 shadow-[0_0_10px_rgba(29,99,184,0.10)]'
-                      : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/20 border border-transparent'
+                      ? 'bg-[#FFFDF9]/38 text-[#1D63B8] border border-[#1D63B8]/45 shadow-[0_0_12px_rgba(29,99,184,0.12)]'
+                      : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/25 border border-transparent'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -77,9 +78,9 @@ export function TopBar({
             {isFounder && (
               <button
                 type="button"
-                onClick={() => onSelectTab('profile')}
+                onClick={() => onSelectTab('founder')}
                 className="hidden sm:inline-flex cursor-pointer"
-                title="Verified Founder Account"
+                title="Open Private Founder Vault"
               >
                 <FounderBadge label={founderBadge} size="xs" compact />
               </button>
@@ -98,7 +99,7 @@ export function TopBar({
 
       {!inActiveMatch && (
         <nav
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/90 backdrop-blur-md border-t border-[#1E242B]/15 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/92 backdrop-blur-md border-t border-[#1E242B]/15 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
           aria-label="Mobile Navigation"
         >
           {NAV_ITEMS.map((item) => {
@@ -109,7 +110,7 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`flex-1 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg text-[10px] font-semibold min-h-[44px] min-w-0 whitespace-nowrap cursor-pointer ${
+                className={`flex-1 flex flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 rounded-lg text-[10px] font-semibold min-h-[44px] min-w-0 whitespace-nowrap cursor-pointer ${
                   active
                     ? 'text-[#1D63B8] bg-[#DBEAFE]/65 border border-[#1D63B8]/40'
                     : 'text-[#3B4452]'

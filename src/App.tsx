@@ -16,6 +16,7 @@ import { DashboardView } from './components/DashboardView.tsx';
 import { RoomsView } from './components/RoomsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
 import { ProfileView, type AccountProfilePatch } from './components/ProfileView.tsx';
+import { FounderVipView } from './components/FounderVipView.tsx';
 import { AboutView } from './components/AboutView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { GameArena, type ArenaP2PStatus } from './components/GameArena.tsx';
@@ -42,6 +43,8 @@ import {
   subscribeAppLifecycle,
   type WebBackGuardHandle,
 } from './utils/nativeAndroid.ts';
+import { loadProfileMedia, saveProfileMedia, type StoredProfileMedia } from './utils/profileMedia.ts';
+import { loadActiveVipSession, type StoredVipSession } from './utils/vipAuth.ts';
 import { Capacitor } from '@capacitor/core';
 import {
   authFetchJson,
@@ -62,6 +65,13 @@ import type { IceCandidateType, P2PIceDiagnostics, P2PNetworkMode } from './util
 import type { P2POfferPayload, P2PPeerInfo } from './utils/p2pSignal.ts';
 import { P2PHostEngine } from './utils/p2pHostEngine.ts';
 import { P2PPeerTransport, type P2PConnectionState } from './utils/p2pTransport.ts';
+import { loadGameColors } from './utils/gameColors.ts';
+import {
+  isLocalAccountId,
+  loginLocalAccount,
+  registerLocalAccount,
+  updateLocalAccountProfile,
+} from './utils/localAuth.ts';
 
 const PLAYER_ID_KEY = 'connect_dots_player_id';
 const PLAYER_NAME_KEY = 'connect_dots_player_name';
@@ -75,6 +85,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   animationsEnabled: true,
   pencilSoundEnabled: true,
   dotsPaperTheme: 'cream',
+  founderEffectsEnabled: true,
 };
 
 function getOrCreatePlayerId(): string {
@@ -97,12 +108,18 @@ function getOrCreatePlayerName(): string {
 }
 
 function loadSettings(): UserSettings {
+  const gameColors = loadGameColors();
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (!raw) return { ...DEFAULT_SETTINGS, gameColors };
+    const parsed = JSON.parse(raw) as Partial<UserSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      gameColors: parsed.gameColors ?? gameColors,
+    };
   } catch {
-    return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, gameColors };
   }
 }
 
@@ -263,19 +280,46 @@ export default function App() {
 
   const playerId = authAccount ? authAccount.id : guestPlayerId;
   const displayedRoom = p2pRoom ?? offlineRoom;
+  const isLocalOnlyAccount = isLocalAccountId(authAccount?.id);
 
-  const effectiveProfile = useMemo(
-    () => buildEffectiveProfile(authAccount ?? profile, playerId, playerName, localStats),
-    [authAccount, profile, playerId, playerName, localStats]
-  );
+  const [profileMedia, setProfileMedia] = useState<StoredProfileMedia>(() => loadProfileMedia());
+  const [vipSession, setVipSession] = useState<StoredVipSession | null>(() => loadActiveVipSession());
+
+  const effectiveProfile = useMemo(() => {
+    const base = buildEffectiveProfile(authAccount ?? profile, playerId, playerName, localStats);
+    return {
+      ...base,
+      avatarUrl: profileMedia.avatarUrl ?? base.avatarUrl ?? null,
+      profileAccentColor: profileMedia.profileAccentColor || base.profileAccentColor || '#1D63B8',
+      isVip: Boolean(base.isFounder || vipSession),
+      vipId: vipSession?.vipId ?? base.vipId ?? null,
+      vipBadge: vipSession?.badge ?? base.vipBadge ?? null,
+      founderEffectsEnabled: base.isFounder ? settings.founderEffectsEnabled !== false : false,
+    };
+  }, [authAccount, profile, playerId, playerName, localStats, profileMedia, vipSession, settings.founderEffectsEnabled]);
 
   const localP2PPeer: P2PPeerInfo = useMemo(
     () => ({
       id: playerId,
       name: effectiveProfile.name,
       avatarColor: effectiveProfile.avatarColor || '#1D63B8',
+      avatarUrl: effectiveProfile.avatarUrl ?? null,
+      profileAccentColor: effectiveProfile.profileAccentColor ?? null,
+      isVip: Boolean(effectiveProfile.isVip),
+      vipBadge: effectiveProfile.vipBadge ?? null,
+      founderEffectsEnabled: Boolean(effectiveProfile.isFounder && settings.founderEffectsEnabled !== false),
     }),
-    [playerId, effectiveProfile.name, effectiveProfile.avatarColor]
+    [
+      playerId,
+      effectiveProfile.name,
+      effectiveProfile.avatarColor,
+      effectiveProfile.avatarUrl,
+      effectiveProfile.profileAccentColor,
+      effectiveProfile.isVip,
+      effectiveProfile.vipBadge,
+      effectiveProfile.isFounder,
+      settings.founderEffectsEnabled,
+    ]
   );
 
   const effectiveMatches = useMemo(
@@ -297,9 +341,14 @@ export default function App() {
     guestPeer: P2PPeerInfo | null;
   } | null>(null);
   const p2pLocalPeerRef = useRef(localP2PPeer);
-  const p2pHostFounderRef = useRef<{ isFounder: boolean; founderBadge: string | null }>({
+  const p2pHostFounderRef = useRef<{
+    isFounder: boolean;
+    founderBadge: string | null;
+    founderEffectsEnabled: boolean;
+  }>({
     isFounder: Boolean(effectiveProfile.isFounder),
     founderBadge: effectiveProfile.founderBadge ?? null,
+    founderEffectsEnabled: settings.founderEffectsEnabled !== false,
   });
   const backStateRef = useRef({
     showIntro,
@@ -327,8 +376,9 @@ export default function App() {
     p2pHostFounderRef.current = {
       isFounder: Boolean(effectiveProfile.isFounder),
       founderBadge: effectiveProfile.founderBadge ?? null,
+      founderEffectsEnabled: settings.founderEffectsEnabled !== false,
     };
-  }, [effectiveProfile.isFounder, effectiveProfile.founderBadge]);
+  }, [effectiveProfile.isFounder, effectiveProfile.founderBadge, settings.founderEffectsEnabled]);
 
   const isAnyModalOpen =
     Boolean(setupGameId) ||
@@ -718,11 +768,11 @@ export default function App() {
         if (options?.requireFounder && res.status === 409) {
           void refreshFounderMeta();
         }
-        return { ok: false as const, error: res.error };
+        return { ok: false as const, error: res.error, status: res.status };
       }
       const validated = validateAuthSessionPayload(res.data, options);
       if (!validated.ok) {
-        return { ok: false as const, error: validated.error };
+        return { ok: false as const, error: validated.error, status: 500 };
       }
       applyAuthenticatedSession(validated.token, validated.account);
       return { ok: true as const };
@@ -734,8 +784,41 @@ export default function App() {
     }
   };
 
+  const shouldFallbackToLocalAuth = (status: number) => {
+    return status === 0 || status === 404 || status >= 500;
+  };
+
+  const applyLocalAccountSession = (account: PlayerProfile) => {
+    setAuthToken(null);
+    setAuthAccount(account);
+    setProfile(account);
+    setPlayerName(account.name);
+    localStorage.setItem(PLAYER_NAME_KEY, account.name);
+    offlineSessionRef.current?.updatePlayerIdentity({
+      name: account.name,
+      avatarUrl: account.avatarUrl ?? null,
+      isFounder: false,
+      founderBadge: null,
+    });
+  };
+
   const handleLogin = async (input: { email: string; password: string }) => {
-    return runAuthMutation('/api/auth/login', input);
+    if (Capacitor.isNativePlatform() && !import.meta.env.VITE_API_BASE_URL) {
+      const localRes = await loginLocalAccount(input);
+      if (localRes.ok) applyLocalAccountSession(localRes.account);
+      return localRes.ok ? { ok: true as const } : { ok: false as const, error: localRes.error };
+    }
+    const res = await runAuthMutation('/api/auth/login', input);
+    if (res.ok) return res;
+    if (shouldFallbackToLocalAuth(res.status ?? 0)) {
+      const localRes = await loginLocalAccount(input);
+      if (localRes.ok) {
+        applyLocalAccountSession(localRes.account);
+        return { ok: true as const };
+      }
+      return { ok: false as const, error: localRes.error };
+    }
+    return { ok: false as const, error: res.error };
   };
 
   const handleRegisterAccount = async (input: {
@@ -743,7 +826,22 @@ export default function App() {
     password: string;
     displayName: string;
   }) => {
-    return runAuthMutation('/api/auth/register', { ...input, linkPlayerId: guestPlayerId });
+    if (Capacitor.isNativePlatform() && !import.meta.env.VITE_API_BASE_URL) {
+      const localRes = await registerLocalAccount(input);
+      if (localRes.ok) applyLocalAccountSession(localRes.account);
+      return localRes.ok ? { ok: true as const } : { ok: false as const, error: localRes.error };
+    }
+    const res = await runAuthMutation('/api/auth/register', { ...input, linkPlayerId: guestPlayerId });
+    if (res.ok) return res;
+    if (shouldFallbackToLocalAuth(res.status ?? 0)) {
+      const localRes = await registerLocalAccount(input);
+      if (localRes.ok) {
+        applyLocalAccountSession(localRes.account);
+        return { ok: true as const };
+      }
+      return { ok: false as const, error: localRes.error };
+    }
+    return { ok: false as const, error: res.error };
   };
 
   const handleClaimFounder = async (input: {
@@ -752,15 +850,48 @@ export default function App() {
     displayName: string;
     claimSecret?: string;
   }) => {
-    return runAuthMutation(
+    const res = await runAuthMutation(
       '/api/auth/claim-founder',
       { ...input, linkPlayerId: guestPlayerId },
       { requireFounder: true }
     );
+    if (!res.ok && shouldFallbackToLocalAuth(res.status ?? 0)) {
+      return {
+        ok: false as const,
+        error:
+          'Founder verification requires a live trusted authentication server. Local-only device mode cannot verify Founder ownership.',
+      };
+    }
+    return res.ok ? { ok: true as const } : { ok: false as const, error: res.error };
   };
 
   const handleUpdateAccountProfile = async (patch: AccountProfilePatch) => {
+    if (authAccount && isLocalAccountId(authAccount.id)) {
+      const localRes = updateLocalAccountProfile(authAccount.id, patch);
+      if (!localRes.ok) {
+        return { ok: false as const, error: localRes.error };
+      }
+      if (patch.avatarUrl !== undefined || patch.profileAccentColor !== undefined) {
+        setProfileMedia(
+          saveProfileMedia({
+            avatarUrl: patch.avatarUrl,
+            profileAccentColor: patch.profileAccentColor ?? undefined,
+          })
+        );
+      }
+      applyLocalAccountSession(localRes.account);
+      return { ok: true as const };
+    }
     if (!authToken) {
+      if (patch.avatarUrl !== undefined || patch.profileAccentColor !== undefined) {
+        setProfileMedia(
+          saveProfileMedia({
+            avatarUrl: patch.avatarUrl,
+            profileAccentColor: patch.profileAccentColor ?? undefined,
+          })
+        );
+        return { ok: true as const };
+      }
       return { ok: false as const, error: 'Sign in first to update account settings.' };
     }
     const res = await authFetchJson<{ account?: PlayerProfile }>('/api/account/profile', {
@@ -883,6 +1014,7 @@ export default function App() {
                   ...p2pLocalPeerRef.current,
                   isFounder: p2pHostFounderRef.current.isFounder,
                   founderBadge: p2pHostFounderRef.current.founderBadge,
+                  founderEffectsEnabled: p2pHostFounderRef.current.founderEffectsEnabled,
                 },
                 guestPlayer: session.guestPeer ?? {
                   id: 'p2p-guest',
@@ -1111,8 +1243,12 @@ export default function App() {
         playerId,
         playerName: effectiveProfile.name,
         avatarUrl: effectiveProfile.avatarUrl,
+        profileAccentColor: effectiveProfile.profileAccentColor,
         isFounder: Boolean(effectiveProfile.isFounder),
         founderBadge: effectiveProfile.founderBadge,
+        founderEffectsEnabled: settings.founderEffectsEnabled !== false,
+        isVip: Boolean(effectiveProfile.isVip),
+        vipBadge: effectiveProfile.vipBadge,
         options: {
           ...options,
           playMode: mode,
@@ -1139,9 +1275,13 @@ export default function App() {
       effectiveProfile.avatarUrl,
       effectiveProfile.founderBadge,
       effectiveProfile.isFounder,
+      effectiveProfile.isVip,
       effectiveProfile.name,
+      effectiveProfile.profileAccentColor,
+      effectiveProfile.vipBadge,
       persistOfflineFinish,
       playerId,
+      settings.founderEffectsEnabled,
     ]
   );
 
@@ -1395,7 +1535,8 @@ export default function App() {
                 <ProfileView
                   profile={effectiveProfile}
                   recentMatches={effectiveMatches}
-                  isAuthenticated={Boolean(authToken && authAccount)}
+                  isAuthenticated={Boolean(authAccount)}
+                  isLocalOnlyAccount={isLocalOnlyAccount}
                   publicFounder={publicFounder}
                   founderBootstrap={founderBootstrap}
                   onUpdateName={handleUpdateName}
@@ -1404,6 +1545,21 @@ export default function App() {
                   onRegisterAccount={handleRegisterAccount}
                   onClaimFounder={handleClaimFounder}
                   onLogout={handleLogout}
+                  onOpenVault={() => {
+                    soundEngine.playTabSwitch();
+                    setActiveTab('founder');
+                  }}
+                />
+              ) : activeTab === 'founder' ? (
+                <FounderVipView
+                  authToken={authToken}
+                  profile={effectiveProfile}
+                  publicFounder={publicFounder}
+                  onVipSessionChange={setVipSession}
+                  onGoToProfile={() => {
+                    soundEngine.playTabSwitch();
+                    setActiveTab('profile');
+                  }}
                 />
               ) : activeTab === 'about' ? (
                 <AboutView

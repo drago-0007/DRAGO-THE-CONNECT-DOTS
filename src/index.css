@@ -1021,3 +1021,135 @@ body.game-fullscreen-lock {
   animation: exit-dialog-pulse 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Demon Castle Subtle Fantasy Atmosphere (compositor-only, mobile-friendly) */
+@keyframes fantasy-ember-rise {
+  0% {
+    transform: translate3d(0, 14px, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  80% {
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate3d(14px, -74vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes fantasy-orb-pulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.36;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.62;
+  }
+}
+
+@keyframes fantasy-title-shimmer {
+  0%, 100% {
+    filter: drop-shadow(0 0 8px rgba(29, 99, 184, 0.34)) drop-shadow(0 0 18px rgba(245, 158, 11, 0.24));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(29, 99, 184, 0.34)) drop-shadow(0 0 28px rgba(109, 40, 217, 0.34));
+  }
+}
+
+@keyframes fantasy-border-glow {
+  0%, 100% {
+    box-shadow:
+      0 6px 24px rgba(30, 36, 43, 0.08),
+      0 0 16px rgba(29, 99, 184, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 8px 28px rgba(30, 36, 43, 0.1),
+      0 0 24px rgba(29, 99, 184, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  }
+}
+
+.fantasy-glow-border {
+  border-color: rgba(29, 99, 184, 0.48);
+  animation: fantasy-border-glow 6s ease-in-out infinite;
+}
+
+.fantasy-ember {
+  will-change: transform, opacity;
+  animation: fantasy-ember-rise 12s linear infinite;
+}
+
+.fantasy-orb {
+  will-change: transform, opacity;
+  animation: fantasy-orb-pulse 8.5s ease-in-out infinite;
+}
+
+.fantasy-title-glow {
+  animation: fantasy-title-shimmer 4.4s ease-in-out infinite;
+}
+
+.reduced-motion .fantasy-glow-border,
+.reduced-motion .fantasy-ember,
+.reduced-motion .fantasy-orb,
+.reduced-motion .fantasy-title-glow,
+.reduced-motion .founder-aura-frame,
+.reduced-motion .founder-symbol-glow {
+  animation: none !important;
+}
+
+@keyframes founder-aura-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1.5px rgba(217, 119, 6, 0.55),
+      0 0 18px rgba(109, 40, 217, 0.24),
+      0 0 32px rgba(245, 158, 11, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(245, 158, 11, 0.8),
+      0 0 26px rgba(109, 40, 217, 0.36),
+      0 0 42px rgba(245, 158, 11, 0.26);
+  }
+}
+
+@keyframes founder-symbol-spark {
+  0% {
+    transform: scale(0.86);
+    filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.4));
+  }
+  45% {
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.95)) drop-shadow(0 0 18px rgba(109, 40, 217, 0.72));
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
+  }
+}
+
+.founder-aura-frame {
+  border-color: rgba(217, 119, 6, 0.72) !important;
+  animation: founder-aura-pulse 3.6s ease-in-out infinite;
+}
+
+.founder-symbol-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: founder-symbol-spark 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fantasy-glow-border,
+  .fantasy-ember,
+  .fantasy-orb,
+  .fantasy-title-glow,
+  .founder-aura-frame,
+  .founder-symbol-glow {
+    animation: none !important;
+  }
+}

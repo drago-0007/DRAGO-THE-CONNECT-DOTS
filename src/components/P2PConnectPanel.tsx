@@ -18,10 +18,36 @@ import {
 } from 'lucide-react';
 import { GAME_CATALOG, type DotsSize, type GameId, type RoomOptions } from '../../shared/types.ts';
 import type { P2PIceDiagnostics, P2PNetworkMode } from '../utils/p2pIce.ts';
-import { decodeOfferCode, generateP2PRoomCode, generateReconnectKey, type P2POfferPayload, type P2PPeerInfo } from '../utils/p2pSignal.ts';
+import {
+  decodeOfferCode,
+  generateP2PRoomCode,
+  generateReconnectKey,
+  type P2POfferPayload,
+  type P2PPeerInfo,
+} from '../utils/p2pSignal.ts';
 import type { P2PConnectionState } from '../utils/p2pTransport.ts';
 import { soundEngine } from '../utils/sound.ts';
 import { QrScannerModal } from './QrScannerModal.tsx';
+
+export function formatP2PConnectionLabel(state: P2PConnectionState): string {
+  switch (state) {
+    case 'gathering':
+      return 'Creating Room';
+    case 'waiting-answer':
+      return 'Waiting for Player';
+    case 'connecting':
+      return 'Connecting';
+    case 'connected':
+      return 'Connected';
+    case 'reconnecting':
+      return 'Reconnecting';
+    case 'failed':
+    case 'disconnected':
+      return 'Connection Failed';
+    default:
+      return 'Ready — Create or Join Room';
+  }
+}
 
 export interface P2PHostOfferRequest {
   gameId: GameId;
@@ -96,7 +122,9 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copiedField, setCopiedField] = useState<'offer' | 'answer' | null>(null);
+  const [copiedField, setCopiedField] = useState<'offer' | 'answer' | 'roomCode' | null>(null);
+  const [guestCodeInput, setGuestCodeInput] = useState('');
+  const [guestCodeNotice, setGuestCodeNotice] = useState<string | null>(null);
   const [scannerTarget, setScannerTarget] = useState<'offer' | 'answer' | null>(null);
   const [showNetworkOptions, setShowNetworkOptions] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -178,7 +206,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
     };
   }, [replyAnswerCode, renderQr]);
 
-  const handleCopy = async (value: string, field: 'offer' | 'answer') => {
+  const handleCopy = async (value: string, field: 'offer' | 'answer' | 'roomCode') => {
     if (!value) return;
     try {
       await navigator.clipboard.writeText(value);
@@ -191,7 +219,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
     }
   };
 
-  const handleShare = async (value: string, label: string) => {
+  const handleShare = async (value: string, label: string, field: 'offer' | 'answer' | 'roomCode' = 'offer') => {
     if (!value) return;
     soundEngine.playUiClick();
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -206,7 +234,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
         return;
       }
     }
-    await handleCopy(value, label.includes('Answer') ? 'answer' : 'offer');
+    await handleCopy(value, field);
   };
 
   const handleGenerateOffer = async () => {
@@ -318,26 +346,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
           ? 'border-amber-400/55 bg-amber-950/90 text-amber-100'
           : 'border-sky-400/45 bg-sky-950/85 text-sky-100';
 
-  const statusLabel = (() => {
-    switch (connectionState) {
-      case 'gathering':
-        return 'Checking network routes…';
-      case 'waiting-answer':
-        return 'Waiting for Guest Reply Answer';
-      case 'connecting':
-        return 'Connecting directly peer-to-peer…';
-      case 'connected':
-        return 'Direct P2P Connected!';
-      case 'reconnecting':
-        return 'Recovering direct connection…';
-      case 'disconnected':
-        return 'Disconnected';
-      case 'failed':
-        return 'Direct connection failed';
-      default:
-        return 'Ready — Serverless P2P (No Server Required)';
-    }
-  })();
+  const statusLabel = formatP2PConnectionLabel(connectionState);
 
   const renderDiagnosticsBanner = (diag: P2PIceDiagnostics | null) => {
     if (!diag) return null;
@@ -426,7 +435,10 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
           <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
         )}
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-white">{statusLabel}</div>
+          <div className="font-semibold text-white">
+            {statusLabel}
+            {role === 'host' && connectionState === 'connected' ? ' — Guest Joined' : ''}
+          </div>
           {connectionDetail && <p className="mt-0.5 text-[11px] text-slate-200">{connectionDetail}</p>}
         </div>
       </div>
@@ -662,6 +674,48 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
 
           {offerCode && (
             <div className="space-y-4 rounded-2xl border border-white/15 bg-[#111A2E] p-3.5 sm:p-4">
+              {/* Unique 6-Digit Room Code Card */}
+              {roomCode && (
+                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-sky-400/40 bg-[#0A1326] px-3.5 py-2.5">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                      6-Digit Room Code
+                    </div>
+                    <div className="font-mono text-2xl font-bold tracking-[0.22em] text-white">
+                      {roomCode}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(roomCode, 'roomCode')}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/20 bg-[#1B2742] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#27385C] cursor-pointer"
+                    >
+                      {copiedField === 'roomCode' ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-300" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedField === 'roomCode' ? 'Copied' : 'Copy Code'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleShare(
+                          `Room Code: ${roomCode} (Direct P2P match — also scan QR or paste DCO1 invite code)`,
+                          `Room ${roomCode}`,
+                          'roomCode'
+                        )
+                      }
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/20 bg-[#1B2742] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#27385C] cursor-pointer"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Share Code
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wide text-sky-200">
@@ -682,7 +736,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleShare(offerCode, 'Invite Offer')}
+                      onClick={() => void handleShare(offerCode, 'Invite Offer', 'offer')}
                       className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/20 bg-[#1B2742] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#27385C] cursor-pointer"
                     >
                       <Share2 className="h-3.5 w-3.5" />
@@ -756,6 +810,50 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
+          {/* Honest 6-digit code lookup checker (never fakes server rendezvous) */}
+          <div className="rounded-2xl border border-white/15 bg-[#0C1426] p-3.5 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-amber-200">
+              Have a 6-Digit Room Code?
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={guestCodeInput}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setGuestCodeInput(digits);
+                  setGuestCodeNotice(null);
+                }}
+                placeholder="100000–999999"
+                aria-label="6-digit room code check"
+                className="flex-1 rounded-xl border border-white/20 bg-[#070B14] px-3 py-2 font-mono text-sm font-bold tracking-[0.18em] text-white placeholder:tracking-normal placeholder:text-slate-400 focus:border-amber-400 focus:outline-none min-h-[42px]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const valid = /^[1-9]\d{5}$/.test(guestCodeInput);
+                  if (!valid) {
+                    soundEngine.playSoftFail();
+                    setGuestCodeNotice('Enter a valid 6-digit room code between 100000 and 999999.');
+                  } else {
+                    soundEngine.playUiClick();
+                    setGuestCodeNotice(
+                      `Room ${guestCodeInput} format is valid. Because this app runs in serverless P2P mode with no signalling server, ask the Host to share their QR code or DCO1: invite code below to establish a real WebRTC connection.`
+                    );
+                  }
+                }}
+                className="rounded-xl border border-amber-400/50 bg-amber-950/90 hover:bg-amber-900 px-3.5 py-2 text-xs font-bold text-amber-100 cursor-pointer min-h-[42px]"
+              >
+                Check Code
+              </button>
+            </div>
+            {guestCodeNotice && (
+              <p className="text-[11px] leading-relaxed text-amber-200">{guestCodeNotice}</p>
+            )}
+          </div>
+
           <div className="rounded-2xl border border-white/15 bg-[#111A2E] p-3.5 sm:p-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wide text-emerald-200">
@@ -823,7 +921,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleShare(replyAnswerCode, 'Reply Answer')}
+                    onClick={() => void handleShare(replyAnswerCode, 'Reply Answer', 'answer')}
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/20 bg-[#1B2742] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#27385C] cursor-pointer"
                   >
                     <Share2 className="h-3.5 w-3.5" />
@@ -861,12 +959,26 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
         </div>
       )}
 
-      {/* Honest NAT/network limitation note */}
-      <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-white/15 bg-[#090F1D] p-3 text-[11px] leading-relaxed text-slate-300">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
-        <p>
-          <strong className="text-white">Network Reality:</strong> True serverless P2P uses zero TURN relay servers. Home Wi-Fi and most 4G/5G connections work directly, but strict corporate firewalls or Symmetric NATs may block direct internet connections. If that happens, turn on a mobile hotspot or join the same Wi-Fi and use <strong className="text-emerald-200">Wi-Fi LAN / Hotspot</strong> mode.
-        </p>
+      {/* Honest Serverless, 6-Digit Limitation, STUN & LAN Disclosures */}
+      <div className="mt-4 space-y-2 rounded-2xl border border-white/15 bg-[#090F1D] p-3.5 text-[11px] leading-relaxed text-slate-300">
+        <div className="flex items-start gap-2.5">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+          <p>
+            <strong className="text-white">Why no 6-digit internet room code?</strong> A short 6-digit code alone cannot locate another phone across the internet without a live signalling/rendezvous server. In serverless mode, use the <strong className="text-sky-200">QR code</strong> or <strong className="text-sky-200">Copy / Share Invite</strong> (<code className="text-sky-100">DCO1:</code> / <code className="text-emerald-100">DCA1:</code>).
+          </p>
+        </div>
+        <div className="flex items-start gap-2.5 border-t border-white/10 pt-2">
+          <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
+          <p>
+            <strong className="text-white">STUN Helpers &amp; NAT Reality:</strong> Internet P2P uses public STUN servers (<span className="font-mono text-slate-200">stun.l.google.com</span>, <span className="font-mono text-slate-200">stun.cloudflare.com</span>) strictly as network address helpers — not game servers — with <strong>zero TURN relays</strong>. Strict corporate Wi-Fi or Symmetric NATs may block direct connections.
+          </p>
+        </div>
+        <div className="flex items-start gap-2.5 border-t border-white/10 pt-2">
+          <Wifi className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
+          <p>
+            <strong className="text-white">Wi-Fi LAN / Hotspot:</strong> Select LAN mode when both phones share the same Wi-Fi or mobile hotspot (zero external traffic; disable AP/client isolation if blocked). Automatic LAN discovery (mDNS/NSD) is not active; share via QR or Copy/Share. Android requires standard <span className="font-mono text-slate-200">INTERNET</span> &amp; <span className="font-mono text-slate-200">ACCESS_NETWORK_STATE</span> permissions (camera optional for QR scanning).
+          </p>
+        </div>
       </div>
 
       {onCancel && (connectionState === 'waiting-answer' || connectionState === 'connecting' || connectionState === 'gathering') && (

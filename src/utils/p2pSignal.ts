@@ -14,10 +14,19 @@ export const MAX_SIGNAL_CODE_LENGTH = 24_000;
 export const MAX_PEER_NAME_LENGTH = 28;
 export const MAX_ACTION_JSON_LENGTH = 4_096;
 
+export const MAX_PEER_AVATAR_DATA_URL_LENGTH = 36_000;
+
 export interface P2PPeerInfo {
   id: string;
   name: string;
   avatarColor: string;
+  avatarUrl?: string | null;
+  profileAccentColor?: string | null;
+  isVip?: boolean;
+  vipBadge?: string | null;
+  isFounder?: boolean;
+  founderBadge?: string | null;
+  founderEffectsEnabled?: boolean;
 }
 
 export interface P2POfferPayload {
@@ -80,13 +89,19 @@ export function sanitizePeerId(raw: unknown, fallback = 'peer-unknown'): string 
   return str.length >= 4 ? str : fallback;
 }
 
+export const SIX_DIGIT_ROOM_CODE_RE = /^\d{6}$/;
+
+export function isValidSixDigitRoomCode(value: unknown): value is string {
+  return SIX_DIGIT_ROOM_CODE_RE.test(String(value ?? '').trim());
+}
+
 export function generateP2PRoomCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 6; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return String(100000 + (buf[0] % 900000));
   }
-  return out;
+  return String(100000 + Math.floor(Math.random() * 900000));
 }
 
 export function generateReconnectKey(): string {
@@ -129,14 +144,58 @@ function sanitizeRoomOptions(raw: unknown): RoomOptions {
   return opts;
 }
 
-function validatePeerInfo(raw: unknown): P2PPeerInfo | null {
+export function sanitizePeerAvatarUrl(raw: unknown, allowDataUrl = true): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('preset:') && trimmed.length <= 48) return trimmed;
+  if (trimmed.startsWith('https://') && trimmed.length <= 512) return trimmed;
+  if (
+    allowDataUrl &&
+    /^data:image\/(jpeg|jpg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(trimmed) &&
+    trimmed.length <= MAX_PEER_AVATAR_DATA_URL_LENGTH
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
+function validatePeerInfo(raw: unknown, allowDataUrl = true): P2PPeerInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   if (typeof obj.id !== 'string' || typeof obj.name !== 'string') return null;
+  const accentRaw = typeof obj.profileAccentColor === 'string' ? obj.profileAccentColor.trim() : '';
+  const profileAccentColor = HEX_COLOR_RE.test(accentRaw) ? accentRaw : null;
+  const avatarUrl = sanitizePeerAvatarUrl(obj.avatarUrl, allowDataUrl);
+  const isVip = obj.isVip === true;
+  const vipBadge =
+    isVip && typeof obj.vipBadge === 'string'
+      ? obj.vipBadge.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 48) || null
+      : null;
+  const founderEffectsEnabled =
+    typeof obj.founderEffectsEnabled === 'boolean' ? obj.founderEffectsEnabled : undefined;
   return {
     id: sanitizePeerId(obj.id),
     name: sanitizePeerName(obj.name),
     avatarColor: sanitizePeerColor(obj.avatarColor),
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(profileAccentColor ? { profileAccentColor } : {}),
+    ...(isVip ? { isVip: true, ...(vipBadge ? { vipBadge } : {}) } : {}),
+    ...(founderEffectsEnabled !== undefined ? { founderEffectsEnabled } : {}),
+  };
+}
+
+function buildCompactQrPeer(peer: P2PPeerInfo): P2PPeerInfo {
+  const avatarUrl = sanitizePeerAvatarUrl(peer.avatarUrl, false);
+  const accentRaw = typeof peer.profileAccentColor === 'string' ? peer.profileAccentColor.trim() : '';
+  const profileAccentColor = HEX_COLOR_RE.test(accentRaw) ? accentRaw : null;
+  return {
+    id: sanitizePeerId(peer.id),
+    name: sanitizePeerName(peer.name),
+    avatarColor: sanitizePeerColor(peer.avatarColor),
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(profileAccentColor ? { profileAccentColor } : {}),
+    ...(peer.isVip ? { isVip: true } : {}),
   };
 }
 
@@ -170,11 +229,7 @@ export function encodeOfferCode(payload: P2POfferPayload): string {
     g: payload.g,
     m: payload.m === 'lan' ? 'lan' : 'internet',
     o: sanitizeRoomOptions(payload.o),
-    p: {
-      id: sanitizePeerId(payload.p.id),
-      name: sanitizePeerName(payload.p.name),
-      avatarColor: sanitizePeerColor(payload.p.avatarColor),
-    },
+    p: buildCompactQrPeer(payload.p),
     ...(payload.rc ? { rc: true } : {}),
     ts: Number.isFinite(payload.ts) ? payload.ts : Date.now(),
   };
@@ -241,7 +296,7 @@ export function decodeOfferCode(
     return { ok: false, error: 'Invite code specifies an unknown game.' };
   }
   const mode: P2PNetworkMode = obj.m === 'lan' ? 'lan' : obj.m === 'internet' ? 'internet' : 'internet';
-  const peer = validatePeerInfo(obj.p);
+  const peer = validatePeerInfo(obj.p, false);
   if (!peer) {
     return { ok: false, error: 'Invite code is missing host player info.' };
   }
@@ -271,11 +326,7 @@ export function encodeAnswerCode(payload: P2PAnswerPayload): string {
     s: compactSdpForQr(payload.s),
     r: payload.r.toUpperCase(),
     k: payload.k,
-    p: {
-      id: sanitizePeerId(payload.p.id),
-      name: sanitizePeerName(payload.p.name),
-      avatarColor: sanitizePeerColor(payload.p.avatarColor),
-    },
+    p: buildCompactQrPeer(payload.p),
     ts: Number.isFinite(payload.ts) ? payload.ts : Date.now(),
   };
   const json = JSON.stringify(sanitized);
@@ -351,7 +402,7 @@ export function decodeAnswerCode(
     };
   }
 
-  const peer = validatePeerInfo(obj.p);
+  const peer = validatePeerInfo(obj.p, false);
   if (!peer) {
     return { ok: false, error: 'Answer code is missing guest player info.' };
   }

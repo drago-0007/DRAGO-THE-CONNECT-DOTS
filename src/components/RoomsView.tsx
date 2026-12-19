@@ -34,7 +34,7 @@ export function RoomsView({ p2p }: RoomsViewProps) {
       <div className="paper-card-soft px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-[#3B4452]">
         <ShieldCheck className="w-4 h-4 text-[#1E7F6B] shrink-0 mt-0.5" />
         <p className="leading-relaxed">
-          <strong className="text-[#1E242B]">Real Players Only • Zero Server Required:</strong> Create or join a direct WebRTC P2P room using QR codes or copyable invite codes over Wi-Fi LAN or the internet. For offline play or DotBot AI, open any game from the <strong>Games</strong> tab.
+          <strong className="text-[#1E242B]">Direct Serverless WebRTC • Real Players Only:</strong> Connect two devices directly with QR codes or copy/share invitation codes over Wi-Fi LAN or the internet — no private game server required. For Offline Pass &amp; Play or DotBot AI, open any game from the <strong>Games</strong> tab.
         </p>
       </div>
 

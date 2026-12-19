@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, DoorOpen, Globe, QrCode, RefreshCw, RotateCcw, Users, Wifi, WifiOff } from 'lucide-react';
-import { GAME_CATALOG, type RoomViewState, type UserSettings } from '../../shared/types.ts';
+import { GAME_CATALOG, VIP_BADGE_LABEL, type RoomViewState, type UserSettings } from '../../shared/types.ts';
 import type { IceCandidateType, P2PIceDiagnostics, P2PNetworkMode } from '../utils/p2pIce.ts';
 import type { P2PConnectionState } from '../utils/p2pTransport.ts';
 import { TicTacToeGame } from './games/TicTacToeGame.tsx';
@@ -165,6 +165,10 @@ export function GameArena({
   }
 
   const winnerSummary = resolveWinnerInfo(room);
+  const founderFxActive = Boolean(
+    settings.founderEffectsEnabled !== false &&
+      room.players.some((p) => p.isFounder && p.founderEffectsEnabled !== false)
+  );
 
   return (
     <div className="space-y-5 animate-paper-settle">
@@ -196,20 +200,62 @@ export function GameArena({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4F5965] mt-0.5">
-              <span className="inline-flex items-center gap-1 flex-wrap">
-                <strong className={p1?.connected ? 'text-[#1D63B8]' : 'text-[#5B6472]'}>
+              <span className="inline-flex items-center gap-1.5 flex-wrap">
+                {p1 && (
+                  <PlayerAvatar
+                    name={p1.name}
+                    avatarUrl={p1.avatarUrl}
+                    avatarColor={p1.avatarColor}
+                    profileAccentColor={p1.profileAccentColor}
+                    isFounder={Boolean(p1.isFounder)}
+                    isVip={Boolean(p1.isVip)}
+                    size="xs"
+                  />
+                )}
+                <strong
+                  style={
+                    p1?.profileAccentColor ? { color: p1.profileAccentColor } : undefined
+                  }
+                  className={p1?.connected ? 'text-[#1D63B8]' : 'text-[#5B6472]'}
+                >
                   {p1?.name || 'Player 1'}
                 </strong>
                 {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" />}
+                {p1?.isVip && !p1?.isFounder && (
+                  <span className="rounded border border-[#B4690E]/55 bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
+                    {p1.vipBadge || VIP_BADGE_LABEL}
+                  </span>
+                )}
               </span>
               {!isSoloMatch && (
                 <>
                   <span>vs</span>
-                  <span className="inline-flex items-center gap-1 flex-wrap">
-                    <strong className={p2 ? (p2.connected ? 'text-[#BE123C]' : 'text-[#5B6472]') : 'text-[#5B6472]'}>
+                  <span className="inline-flex items-center gap-1.5 flex-wrap">
+                    {p2 && !p2.isBot && (
+                      <PlayerAvatar
+                        name={p2.name}
+                        avatarUrl={p2.avatarUrl}
+                        avatarColor={p2.avatarColor}
+                        profileAccentColor={p2.profileAccentColor}
+                        isFounder={Boolean(p2.isFounder)}
+                        isVip={Boolean(p2.isVip)}
+                        size="xs"
+                      />
+                    )}
+                    <strong
+                      style={
+                        p2?.profileAccentColor ? { color: p2.profileAccentColor } : undefined
+                      }
+                      className={p2 ? (p2.connected ? 'text-[#BE123C]' : 'text-[#5B6472]') : 'text-[#5B6472]'}
+                    >
                       {p2 ? p2.name : 'Waiting for opponent...'}
                     </strong>
                     {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" />}
+                    {p2?.isVip && !p2?.isFounder && (
+                      <span className="rounded border border-[#B4690E]/55 bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
+                        {p2.vipBadge || VIP_BADGE_LABEL}
+                      </span>
+                    )}
                   </span>
                 </>
               )}
@@ -432,8 +478,22 @@ export function GameArena({
       {/* Active Game Sheet */}
       {room.status !== 'waiting' && room.game && (
         <div className="space-y-5">
+          {founderFxActive && (
+            <div className="founder-aura-frame rounded-xl border px-3.5 py-2 bg-gradient-to-r from-[#FEF3C7]/65 via-[#EDE9FE]/55 to-[#FEF3C7]/65 text-xs font-bold text-[#4C1D95] flex items-center justify-center gap-2">
+              <span>✨</span>
+              <span>DEMON CASTLE FOUNDER Special Effects Active</span>
+              <span>✨</span>
+            </div>
+          )}
+          <div className={founderFxActive && room.game.gameId !== 'tictactoe' ? 'founder-aura-frame rounded-2xl border p-1.5 transition-shadow' : ''}>
           {room.game.gameId === 'tictactoe' && (
-            <TicTacToeGame room={room} state={room.game.data} onAction={onAction} />
+            <TicTacToeGame
+              room={room}
+              state={room.game.data}
+              gameColors={settings.gameColors}
+              founderEffectsEnabled={settings.founderEffectsEnabled !== false}
+              onAction={onAction}
+            />
           )}
           {room.game.gameId === 'sixdigit' && (
             <SixDigitGame room={room} state={room.game.data} onAction={onAction} />
@@ -453,6 +513,7 @@ export function GameArena({
           {room.game.gameId === 'bingo' && (
             <BingoGame room={room} state={room.game.data} onAction={onAction} />
           )}
+          </div>
 
           {meta && (
             <details className="paper-card-soft px-4 py-3 text-xs sm:text-sm text-[#4F5965] leading-relaxed">

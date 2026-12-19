@@ -163,6 +163,16 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
     return res.download(apkPath, 'THE_CONNECT_DOTS-debug.apk');
   });
 
+  app.get('/api/package-lock/download', (_req, res) => {
+    const lockPath = path.resolve(process.cwd(), 'package-lock.json');
+    if (!fs.existsSync(lockPath)) {
+      return res.status(404).json({ error: 'package-lock.json not found in project root.' });
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.download(lockPath, 'package-lock.json');
+  });
+
   app.get('/api/auth/bootstrap-status', async (_req, res) => {
     try {
       const founderClaimed = await isFounderAccountClaimed();

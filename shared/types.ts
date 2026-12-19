@@ -139,12 +139,14 @@ export type AccountRole = 'player' | 'founder';
 export type FriendRelationStatus = 'pending_incoming' | 'pending_outgoing' | 'accepted' | 'blocked';
 
 export const FOUNDER_BADGE_LABEL = '👑 DEMON CASTLE FOUNDER';
+export const VIP_BADGE_LABEL = '💎 DEMON CASTLE VIP';
 
 export interface PlayerProfile {
   id: string;
   userId?: string;
   name: string;
   avatarColor: string;
+  profileAccentColor?: string | null;
   wins: number;
   losses: number;
   draws: number;
@@ -160,6 +162,10 @@ export interface PlayerProfile {
   isFounder?: boolean;
   founderBadge?: string | null;
   founderAssignedAt?: number | null;
+  isVip?: boolean;
+  vipId?: string | null;
+  vipBadge?: string | null;
+  founderEffectsEnabled?: boolean;
   instagramUsername?: string | null;
   instagramUrl?: string | null;
   instagramVisible?: boolean;
@@ -243,11 +249,15 @@ export interface RoomPlayer {
   name: string;
   avatarColor: string;
   avatarUrl?: string | null;
+  profileAccentColor?: string | null;
   isBot: boolean;
   connected: boolean;
   seat: DotsPlayerSeat;
   isFounder?: boolean;
   founderBadge?: string | null;
+  founderEffectsEnabled?: boolean;
+  isVip?: boolean;
+  vipBadge?: string | null;
 }
 
 export interface RoomSummary {
@@ -279,6 +289,25 @@ export interface RoomInvitePayload {
   fromPlayerName: string;
 }
 
+export interface GameColorSettings {
+  // A. X and O colours
+  xColor: string;
+  oColor: string;
+  xGlowColor: string;
+  oGlowColor: string;
+  // B. Connect Dots line colours
+  normalLineColor: string;
+  selectedLineColor: string;
+  completedBoxOutlineColor: string;
+  player1LineColor: string;
+  player2LineColor: string;
+  // C. Additional game colours
+  dotColor: string;
+  boardBackgroundColor: string;
+  boardBorderColor: string;
+  winningColor: string;
+}
+
 export interface UserSettings {
   soundEnabled: boolean;
   soundVolume: number;
@@ -286,6 +315,8 @@ export interface UserSettings {
   animationsEnabled: boolean;
   pencilSoundEnabled: boolean;
   dotsPaperTheme: 'cream' | 'obsidian';
+  founderEffectsEnabled?: boolean;
+  gameColors?: GameColorSettings;
 }
 
 // Per-game public/player-scoped client state interfaces

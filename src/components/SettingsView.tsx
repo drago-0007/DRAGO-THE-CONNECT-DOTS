@@ -1,6 +1,29 @@
-import { DoorOpen, Pencil, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import type { UserSettings } from '../../shared/types.ts';
+import { useState } from 'react';
+import {
+  Check,
+  DoorOpen,
+  Palette,
+  Pencil,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Undo2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { GameColorSettings, UserSettings } from '../../shared/types.ts';
 import { soundEngine } from '../utils/sound.ts';
+import {
+  DEFAULT_GAME_COLORS,
+  GAME_COLOR_PRESETS,
+  hexToRgba,
+  isDarkColor,
+  loadGameColors,
+  normalizeHex,
+  resetGameColors,
+  saveGameColors,
+  type GameColorFieldKey,
+} from '../utils/gameColors.ts';
 
 interface SettingsViewProps {
   settings: UserSettings;
@@ -8,17 +31,438 @@ interface SettingsViewProps {
   onRequestExit?: () => void;
 }
 
+interface ColorFieldMeta {
+  key: GameColorFieldKey;
+  label: string;
+  hint: string;
+}
+
+const SECTION_XO_FIELDS: ColorFieldMeta[] = [
+  { key: 'xColor', label: 'X Symbol Colour', hint: 'Stroke colour for X marks' },
+  { key: 'oColor', label: 'O Symbol Colour', hint: 'Stroke colour for O marks' },
+  { key: 'xGlowColor', label: 'X Glow Colour', hint: 'Subtle aura behind X marks' },
+  { key: 'oGlowColor', label: 'O Glow Colour', hint: 'Subtle aura behind O marks' },
+];
+
+const SECTION_DOTS_LINE_FIELDS: ColorFieldMeta[] = [
+  { key: 'normalLineColor', label: 'Normal Connection Line', hint: 'Guide & neutral connector stroke' },
+  { key: 'selectedLineColor', label: 'Selected / Highlighted Line', hint: 'Active drag & last drawn pencil stroke' },
+  { key: 'completedBoxOutlineColor', label: 'Completed Box Outline', hint: 'Border around claimed boxes' },
+  { key: 'player1LineColor', label: 'Player 1 Coloured Pencil', hint: 'Drawn pencil line & box fill for Player 1' },
+  { key: 'player2LineColor', label: 'Player 2 Coloured Pencil', hint: 'Drawn pencil line & box fill for Player 2' },
+];
+
+const SECTION_BOARD_FIELDS: ColorFieldMeta[] = [
+  { key: 'dotColor', label: 'Dot Colour', hint: 'Grid dots on the Connect Dots board' },
+  { key: 'boardBackgroundColor', label: 'Background Colour', hint: 'Board surface behind X/O & dots' },
+  { key: 'boardBorderColor', label: 'Game Board Border', hint: 'Frame & grid divider stroke' },
+  { key: 'winningColor', label: 'Winning Animation Colour', hint: 'Winning line & victory highlight' },
+];
+
+function ColorFieldRow({
+  field,
+  value,
+  onSelect,
+}: {
+  field: ColorFieldMeta;
+  value: string;
+  onSelect: (key: GameColorFieldKey, hex: string) => void;
+}) {
+  const safeHex = normalizeHex(value, DEFAULT_GAME_COLORS[field.key]);
+  return (
+    <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#1E242B]/14 bg-[#FFFDF9]/55 px-3 py-2">
+      <div className="min-w-0">
+        <div className="text-xs font-bold text-[#1E242B] truncate">{field.label}</div>
+        <div className="text-[10px] text-[#5B6472] truncate">{field.hint}</div>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <input
+          type="color"
+          aria-label={field.label}
+          value={safeHex}
+          onChange={(e) => onSelect(field.key, e.target.value.toUpperCase())}
+          className="h-9 w-9 cursor-pointer rounded-lg border border-[#1E242B]/25 bg-transparent p-0.5"
+        />
+        <input
+          type="text"
+          aria-label={`${field.label} hex`}
+          value={value}
+          maxLength={7}
+          onChange={(e) => {
+            const raw = e.target.value.toUpperCase();
+            onSelect(field.key, raw.startsWith('#') ? raw : `#${raw}`);
+          }}
+          onBlur={() => {
+            onSelect(field.key, normalizeHex(value, DEFAULT_GAME_COLORS[field.key]));
+          }}
+          className="w-[78px] rounded-lg border border-[#1E242B]/25 bg-[#FFFDF9] px-2 py-1.5 font-mono text-[11px] font-bold text-[#1E242B] focus:border-[#1D63B8] focus:outline-none"
+        />
+      </div>
+    </div>
+  );
+}
+
+function GameColorsLivePreview({ colors }: { colors: GameColorSettings }) {
+  const bg = normalizeHex(colors.boardBackgroundColor, DEFAULT_GAME_COLORS.boardBackgroundColor);
+  const border = normalizeHex(colors.boardBorderColor, DEFAULT_GAME_COLORS.boardBorderColor);
+  const xCol = normalizeHex(colors.xColor, DEFAULT_GAME_COLORS.xColor);
+  const oCol = normalizeHex(colors.oColor, DEFAULT_GAME_COLORS.oColor);
+  const xGlow = normalizeHex(colors.xGlowColor, DEFAULT_GAME_COLORS.xGlowColor);
+  const oGlow = normalizeHex(colors.oGlowColor, DEFAULT_GAME_COLORS.oGlowColor);
+  const winCol = normalizeHex(colors.winningColor, DEFAULT_GAME_COLORS.winningColor);
+  const dotCol = normalizeHex(colors.dotColor, DEFAULT_GAME_COLORS.dotColor);
+  const normalLine = normalizeHex(colors.normalLineColor, DEFAULT_GAME_COLORS.normalLineColor);
+  const selectedLine = normalizeHex(colors.selectedLineColor, DEFAULT_GAME_COLORS.selectedLineColor);
+  const boxOutline = normalizeHex(
+    colors.completedBoxOutlineColor,
+    DEFAULT_GAME_COLORS.completedBoxOutlineColor
+  );
+  const p1Line = normalizeHex(colors.player1LineColor, DEFAULT_GAME_COLORS.player1LineColor);
+  const p2Line = normalizeHex(colors.player2LineColor, DEFAULT_GAME_COLORS.player2LineColor);
+  const darkSurface = isDarkColor(bg);
+  const labelInk = darkSurface ? '#E2E8F0' : '#4F5965';
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Tic-Tac-Toe X/O Live Preview */}
+      <div
+        className="rounded-2xl border-2 p-3 flex flex-col items-center gap-2"
+        style={{
+          backgroundColor: bg,
+          borderColor: border,
+          boxShadow: `0 6px 18px ${hexToRgba(border, 0.16)}`,
+        }}
+      >
+        <div
+          className="text-[10px] font-bold uppercase tracking-wider"
+          style={{ color: labelInk }}
+        >
+          Tic-Tac-Toe Live Preview
+        </div>
+        <svg viewBox="0 0 180 180" className="w-32 h-32" fill="none" aria-label="Tic-Tac-Toe live colour preview">
+          <defs>
+            <filter id="preview-x-glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.2" floodColor={xGlow} floodOpacity="0.9" />
+            </filter>
+            <filter id="preview-o-glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.2" floodColor={oGlow} floodOpacity="0.9" />
+            </filter>
+          </defs>
+          <path d="M60 12 V168 M120 12 V168 M12 60 H168 M12 120 H168" stroke={border} strokeWidth="2.8" strokeLinecap="round" />
+          {/* Winning diagonal X */}
+          <g filter="url(#preview-x-glow)" stroke={xCol} strokeWidth="4.2" strokeLinecap="round">
+            <path d="M22 22 L44 44 M44 22 L22 44" />
+            <path d="M80 80 L102 102 M102 80 L80 102" />
+            <path d="M138 138 L160 160 M160 138 L138 160" />
+          </g>
+          {/* O marks */}
+          <g filter="url(#preview-o-glow)" stroke={oCol} strokeWidth="4.2" fill="none">
+            <circle cx="91" cy="33" r="12" />
+            <circle cx="33" cy="149" r="12" />
+          </g>
+          {/* Winning animation strike */}
+          <path d="M18 18 L164 164" stroke={winCol} strokeWidth="4.5" strokeLinecap="round" strokeOpacity="0.92" />
+        </svg>
+      </div>
+
+      {/* Dots and Boxes Live Preview */}
+      <div
+        className="rounded-2xl border-2 p-3 flex flex-col items-center gap-2"
+        style={{
+          backgroundColor: bg,
+          borderColor: border,
+          boxShadow: `0 6px 18px ${hexToRgba(border, 0.16)}`,
+        }}
+      >
+        <div
+          className="text-[10px] font-bold uppercase tracking-wider"
+          style={{ color: labelInk }}
+        >
+          Connect Dots Live Preview
+        </div>
+        <svg viewBox="0 0 180 140" className="w-40 h-32" fill="none" aria-label="Connect Dots live colour preview">
+          {/* Completed Box P1 */}
+          <rect
+            x="30"
+            y="24"
+            width="60"
+            height="56"
+            fill={hexToRgba(p1Line, 0.2)}
+            stroke={boxOutline}
+            strokeWidth="2.4"
+          />
+          <text
+            x="60"
+            y="57"
+            textAnchor="middle"
+            fontSize="14"
+            fontWeight="800"
+            fill={p1Line}
+          >
+            P1
+          </text>
+
+          {/* Normal connector guide line */}
+          <line
+            x1="90"
+            y1="80"
+            x2="150"
+            y2="80"
+            stroke={normalLine}
+            strokeWidth="2.2"
+            strokeDasharray="5 5"
+          />
+
+          {/* Player 1 edges */}
+          <g stroke={p1Line} strokeWidth="4.2" strokeLinecap="round">
+            <line x1="30" y1="24" x2="90" y2="24" />
+            <line x1="30" y1="24" x2="30" y2="80" />
+            <line x1="30" y1="80" x2="90" y2="80" />
+          </g>
+
+          {/* Player 2 edges */}
+          <g stroke={p2Line} strokeWidth="4.2" strokeLinecap="round">
+            <line x1="90" y1="24" x2="150" y2="24" />
+            <line x1="150" y1="24" x2="150" y2="80" />
+          </g>
+
+          {/* Selected / highlighted edge */}
+          <line
+            x1="90"
+            y1="24"
+            x2="90"
+            y2="80"
+            stroke={selectedLine}
+            strokeWidth="5"
+            strokeLinecap="round"
+          />
+
+          {/* Winning pulse line */}
+          <line
+            x1="30"
+            y1="118"
+            x2="150"
+            y2="118"
+            stroke={winCol}
+            strokeWidth="3.8"
+            strokeLinecap="round"
+          />
+          <text
+            x="90"
+            y="109"
+            textAnchor="middle"
+            fontSize="8.5"
+            fontWeight="700"
+            fill={winCol}
+          >
+            WIN HIGHLIGHT
+          </text>
+
+          {/* Dots */}
+          {[30, 90, 150].map((cx) =>
+            [24, 80].map((cy) => (
+              <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="5.2" fill={dotCol} />
+            ))
+          )}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsView({ settings, onChange, onRequestExit }: SettingsViewProps) {
   const sfxVolume = settings.sfxVolume ?? 0.85;
+  const savedColors = settings.gameColors ?? loadGameColors();
+  const [draftColors, setDraftColors] = useState<GameColorSettings>(() => ({ ...savedColors }));
+  const [colorNotice, setColorNotice] = useState<string | null>(null);
+
+  const showNotice = (msg: string) => {
+    setColorNotice(msg);
+    window.setTimeout(() => {
+      setColorNotice((cur) => (cur === msg ? null : cur));
+    }, 2600);
+  };
+
+  const handleFieldChange = (key: GameColorFieldKey, hex: string) => {
+    setDraftColors((prev) => ({ ...prev, [key]: hex }));
+  };
+
+  const handleApplyColors = () => {
+    const saved = saveGameColors(draftColors);
+    setDraftColors(saved);
+    onChange({ ...settings, gameColors: saved });
+    soundEngine.playSuccess();
+    showNotice('Game colours applied across Offline, Robot, and Multiplayer modes.');
+  };
+
+  const handleResetDraft = () => {
+    const current = settings.gameColors ?? loadGameColors();
+    setDraftColors({ ...current });
+    soundEngine.playOptionSelect();
+    showNotice('Reverted unsaved edits back to your active game colours.');
+  };
+
+  const handleRestoreDefaults = () => {
+    const defaults = resetGameColors();
+    setDraftColors({ ...defaults });
+    onChange({ ...settings, gameColors: defaults });
+    soundEngine.playConfirm();
+    showNotice('Restored original Classic Ink default game colours.');
+  };
 
   return (
     <div className="space-y-6 animate-paper-settle">
-      <section className="paper-card p-6 sm:p-8 space-y-6">
+      <section className="paper-card p-5 sm:p-8 space-y-6">
         <div className="flex items-center gap-3 pb-4 border-b border-[#1E242B]/15">
           <Settings className="w-6 h-6 text-[#1D63B8]" />
           <div>
             <h1 className="font-display text-3xl font-bold text-[#1E242B]">Sketchbook Preferences</h1>
-            <p className="text-sm text-[#4F5965]">Adjust paper sheet style, sound effects, volume levels, and motion settings.</p>
+            <p className="text-sm text-[#4F5965]">
+              Customize your game board colours, paper sheet style, audio, and motion settings.
+            </p>
+          </div>
+        </div>
+
+        {/* GAME COLOUR CUSTOMIZATION */}
+        <div className="paper-card-soft p-4 sm:p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 font-display text-2xl font-bold text-[#1E242B]">
+                <Palette className="w-5 h-5 text-[#1D63B8]" />
+                <span>GAME COLOUR CUSTOMIZATION</span>
+              </div>
+              <p className="text-xs text-[#4F5965] mt-0.5">
+                Customizes actual <strong>coloured pencil connection lines</strong> (Connect Dots) and <strong>X / O symbol strokes</strong> (Tic-Tac-Toe) only — does not change the general Demon Castle page theme.
+              </p>
+            </div>
+          </div>
+
+          {/* Preset Palettes */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+              Quick Game Presets
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {GAME_COLOR_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playOptionSelect();
+                    setDraftColors({ ...preset.colors });
+                  }}
+                  title={preset.description}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#1E242B]/20 bg-[#FFFDF9]/75 hover:bg-[#FFFDF9] px-3 py-1.5 text-xs font-bold text-[#1E242B] cursor-pointer transition min-h-[36px]"
+                >
+                  <span className="inline-flex items-center -space-x-1">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white/80"
+                      style={{ backgroundColor: preset.colors.xColor }}
+                    />
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white/80"
+                      style={{ backgroundColor: preset.colors.oColor }}
+                    />
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-[#1E242B]/30"
+                      style={{ backgroundColor: preset.colors.boardBackgroundColor }}
+                    />
+                  </span>
+                  <span>{preset.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Game Board Previews */}
+          <GameColorsLivePreview colors={draftColors} />
+
+          {/* Section A: X and O colours */}
+          <div className="space-y-2.5">
+            <h2 className="font-display text-lg font-bold text-[#1E242B]">
+              A. X and O Colours (Tic-Tac-Toe)
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {SECTION_XO_FIELDS.map((field) => (
+                <ColorFieldRow
+                  key={field.key}
+                  field={field}
+                  value={draftColors[field.key]}
+                  onSelect={handleFieldChange}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Section B: Connect Dots line colours */}
+          <div className="space-y-2.5">
+            <h2 className="font-display text-lg font-bold text-[#1E242B]">
+              B. Connect Dots Line Colours
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {SECTION_DOTS_LINE_FIELDS.map((field) => (
+                <ColorFieldRow
+                  key={field.key}
+                  field={field}
+                  value={draftColors[field.key]}
+                  onSelect={handleFieldChange}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Section C: Additional game colours */}
+          <div className="space-y-2.5">
+            <h2 className="font-display text-lg font-bold text-[#1E242B]">
+              C. Additional Game Colours
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {SECTION_BOARD_FIELDS.map((field) => (
+                <ColorFieldRow
+                  key={field.key}
+                  field={field}
+                  value={draftColors[field.key]}
+                  onSelect={handleFieldChange}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Action Buttons: Apply, Reset, Default */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#1E242B]/12">
+            {colorNotice ? (
+              <span className="text-xs font-semibold text-[#1E7F6B]">{colorNotice}</span>
+            ) : (
+              <span className="text-xs text-[#5B6472]">
+                Saved in localStorage and applied immediately across Offline, Robot, and Multiplayer modes.
+              </span>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetDraft}
+                className="paper-btn px-3.5 py-2 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] text-[#1E242B] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRestoreDefaults}
+                className="paper-btn px-3.5 py-2 bg-[#FEF3C7]/85 hover:bg-[#FDE68A] text-[#92400E] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Default</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyColors}
+                className="paper-btn px-4 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Apply</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -137,7 +581,7 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
                 }}
                 className={`paper-btn p-3 text-left cursor-pointer ${
                   settings.dotsPaperTheme === 'cream'
-                    ? 'bg-[#FFFDF9]/36 border-[#1D63B8]/70 shadow-[0_0_12px_rgba(29,99,184,0.14)]'
+                    ? 'bg-[#FFFDF9]/36 border-[#1D63B8] shadow-[0_0_12px_rgba(29,99,184,0.16)]'
                     : 'bg-[#FFFDF9]/14 hover:bg-[#FFFDF9]/26 border-white/45 text-[#3B4452]'
                 }`}
               >
@@ -154,7 +598,7 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
                 }}
                 className={`paper-btn p-3 text-left cursor-pointer ${
                   settings.dotsPaperTheme === 'obsidian'
-                    ? 'bg-[#FFFDF9]/36 border-[#1D63B8]/70 shadow-[0_0_12px_rgba(29,99,184,0.14)]'
+                    ? 'bg-[#FFFDF9]/36 border-[#1D63B8] shadow-[0_0_12px_rgba(29,99,184,0.16)]'
                     : 'bg-[#FFFDF9]/14 hover:bg-[#FFFDF9]/26 border-white/45 text-[#3B4452]'
                 }`}
               >
@@ -167,7 +611,7 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
             <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] pt-2 cursor-pointer">
               <span className="inline-flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#1E7F6B]" />
-                <span>Gentle Paper &amp; Pencil Animations</span>
+                <span>Fantasy Particles &amp; Paper Animations</span>
               </span>
               <input
                 type="checkbox"
@@ -178,6 +622,28 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
                   onChange({ ...settings, animationsEnabled: checked });
                 }}
                 className="w-5 h-5 accent-[#1D63B8]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] pt-1 cursor-pointer">
+              <span className="flex flex-col">
+                <span className="inline-flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#D97706]" />
+                  <span>Founder Special Effects</span>
+                </span>
+                <span className="text-[11px] font-normal text-[#5B6472]">
+                  Applies only when the verified Founder account is playing. Identity badge stays visible when OFF.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.founderEffectsEnabled !== false}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  soundEngine.playToggle(checked);
+                  onChange({ ...settings, founderEffectsEnabled: checked });
+                }}
+                className="w-5 h-5 accent-[#6D28D9] shrink-0"
               />
             </label>
           </div>

@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react';
-import type { RoomViewState, TicTacToeViewState } from '../../../shared/types.ts';
+import type { GameColorSettings, RoomViewState, TicTacToeViewState } from '../../../shared/types.ts';
+import { DEFAULT_GAME_COLORS, hexToRgba, isDarkColor, sanitizeGameColors } from '../../utils/gameColors.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { FounderBadge } from '../FounderBadge.tsx';
 
 interface TicTacToeGameProps {
   room: RoomViewState;
   state: TicTacToeViewState;
+  gameColors?: GameColorSettings;
+  founderEffectsEnabled?: boolean;
   onAction: (type: string, data?: Record<string, unknown>) => void;
 }
 
@@ -21,13 +24,28 @@ const CELL_CENTERS: { x: number; y: number }[] = [
   { x: 250, y: 250 },
 ];
 
-export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
+export function TicTacToeGame({
+  room,
+  state,
+  gameColors,
+  founderEffectsEnabled = true,
+  onAction,
+}: TicTacToeGameProps) {
+  const colors = sanitizeGameColors(gameColors ?? DEFAULT_GAME_COLORS);
+  const darkBoard = isDarkColor(colors.boardBackgroundColor);
   const isLocalPassAndPlay = room.code === 'LOCAL' || room.code === 'OFFLINE';
   const isRobotMode = room.code === 'ROBOT';
   const mySeat = isLocalPassAndPlay ? state.turnSeat : (room.mySeat ?? 0);
   const isMyTurn = room.status === 'playing' && state.turnSeat === mySeat;
   const p1 = room.players[0];
   const p2 = room.players[1];
+  const p1FounderFx = Boolean(
+    p1?.isFounder && p1.founderEffectsEnabled !== false && founderEffectsEnabled
+  );
+  const p2FounderFx = Boolean(
+    p2?.isFounder && p2.founderEffectsEnabled !== false && founderEffectsEnabled
+  );
+  const hasFounderFxInMatch = p1FounderFx || p2FounderFx;
   const activePlayer = state.turnSeat === 0 ? p1 : p2;
   const winnerPlayer = state.winnerSeat === 0 ? p1 : p2;
   const mySymbol = mySeat === 0 ? 'X' : 'O';
@@ -76,14 +94,33 @@ export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
             : 'Opponent Sketching...';
 
   return (
-    <div className="paper-card bg-notebook-sheet p-4 sm:p-7 flex flex-col items-center gap-4 sm:gap-6">
+    <div
+      className={`rounded-2xl border-2 p-4 sm:p-7 flex flex-col items-center gap-4 sm:gap-6 shadow-md transition-colors ${
+        hasFounderFxInMatch ? 'founder-aura-frame' : ''
+      }`}
+      style={{
+        backgroundColor: colors.boardBackgroundColor,
+        borderColor: colors.boardBorderColor,
+        boxShadow: `0 10px 28px ${hexToRgba(colors.boardBorderColor, 0.16)}`,
+      }}
+    >
       <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-5 text-xs sm:text-sm">
         <div
-          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5 ${
+          className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5"
+          style={
             state.turnSeat === 0 && room.status === 'playing'
-              ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
-              : 'bg-[#FFFDF9] border-[#1E242B]/30 text-[#4F5965]'
-          }`}
+              ? {
+                  backgroundColor: hexToRgba(colors.xColor, darkBoard ? 0.24 : 0.14),
+                  borderColor: colors.xColor,
+                  color: colors.xColor,
+                  boxShadow: `0 0 12px ${hexToRgba(colors.xGlowColor, 0.35)}`,
+                }
+              : {
+                  backgroundColor: darkBoard ? 'rgba(255,255,255,0.06)' : '#FFFDF9',
+                  borderColor: darkBoard ? 'rgba(255,255,255,0.2)' : 'rgba(30,36,43,0.3)',
+                  color: darkBoard ? '#CBD5E1' : '#4F5965',
+                }
+          }
         >
           <span>{p1?.name || 'Player 1'} · X</span>
           {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
@@ -91,17 +128,35 @@ export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
 
         <div
           key={`${room.status}-${state.turnSeat}`}
-          className="font-display text-base sm:text-lg font-bold text-[#1E242B] animate-turn-pop text-center"
+          className="font-display text-base sm:text-lg font-bold animate-turn-pop text-center"
+          style={{
+            color:
+              room.status === 'finished' && !state.isDraw
+                ? colors.winningColor
+                : darkBoard
+                  ? '#F8FAFC'
+                  : '#1E242B',
+          }}
         >
           {statusText}
         </div>
 
         <div
-          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5 ${
+          className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5"
+          style={
             state.turnSeat === 1 && room.status === 'playing'
-              ? 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
-              : 'bg-[#FFFDF9] border-[#1E242B]/30 text-[#4F5965]'
-          }`}
+              ? {
+                  backgroundColor: hexToRgba(colors.oColor, darkBoard ? 0.24 : 0.14),
+                  borderColor: colors.oColor,
+                  color: colors.oColor,
+                  boxShadow: `0 0 12px ${hexToRgba(colors.oGlowColor, 0.35)}`,
+                }
+              : {
+                  backgroundColor: darkBoard ? 'rgba(255,255,255,0.06)' : '#FFFDF9',
+                  borderColor: darkBoard ? 'rgba(255,255,255,0.2)' : 'rgba(30,36,43,0.3)',
+                  color: darkBoard ? '#CBD5E1' : '#4F5965',
+                }
+          }
         >
           <span>{p2?.name || 'Player 2'} · O</span>
           {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
@@ -110,48 +165,91 @@ export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
 
       <div className="relative w-[min(82vw,20rem)] aspect-square">
         <svg viewBox="0 0 300 300" className="w-full h-full" fill="none">
-          <path d="M100 12 Q98 150 99 288" stroke="#1E242B" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M200 12 Q202 150 201 288" stroke="#1E242B" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M12 100 Q150 98 288 99" stroke="#1E242B" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M12 200 Q150 202 288 201" stroke="#1E242B" strokeWidth="3.5" strokeLinecap="round" />
+          <defs>
+            <filter id="dc-ttt-x-glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.4" floodColor={colors.xGlowColor} floodOpacity="0.82" />
+            </filter>
+            <filter id="dc-ttt-o-glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.4" floodColor={colors.oGlowColor} floodOpacity="0.82" />
+            </filter>
+            <filter id="dc-ttt-win-glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor={colors.winningColor} floodOpacity="0.9" />
+            </filter>
+          </defs>
+
+          <path d="M100 12 Q98 150 99 288" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M200 12 Q202 150 201 288" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M12 100 Q150 98 288 99" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M12 200 Q150 202 288 201" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
 
           {state.board.map((cell, idx) => {
             const center = CELL_CENTERS[idx];
             const isWinningCell = state.winningLine?.includes(idx);
             if (cell === 'X') {
               return (
-                <g key={`${idx}-X`}>
+                <g
+                  key={`${idx}-X`}
+                  filter={p1FounderFx ? 'url(#dc-ttt-win-glow)' : 'url(#dc-ttt-x-glow)'}
+                  className={p1FounderFx ? 'founder-symbol-glow' : undefined}
+                >
                   <path
                     pathLength={100}
                     d={`M${center.x - 24} ${center.y - 23} Q${center.x + 1} ${center.y - 2} ${center.x + 24} ${center.y + 24}`}
-                    stroke="#1D63B8"
-                    strokeWidth={isWinningCell ? '6' : '5'}
+                    stroke={colors.xColor}
+                    strokeWidth={isWinningCell ? '6.5' : '5'}
                     strokeLinecap="round"
                     className="animate-stroke-draw"
                   />
                   <path
                     pathLength={100}
                     d={`M${center.x + 24} ${center.y - 24} Q${center.x - 1} ${center.y + 2} ${center.x - 24} ${center.y + 24}`}
-                    stroke="#1D63B8"
-                    strokeWidth={isWinningCell ? '6' : '5'}
+                    stroke={colors.xColor}
+                    strokeWidth={isWinningCell ? '6.5' : '5'}
                     strokeLinecap="round"
                     className="animate-stroke-draw"
                     style={{ animationDelay: '130ms' }}
                   />
+                  {p1FounderFx && (
+                    <circle
+                      cx={center.x}
+                      cy={center.y}
+                      r="30"
+                      stroke="#F59E0B"
+                      strokeOpacity="0.45"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 4"
+                    />
+                  )}
                 </g>
               );
             }
             if (cell === 'O') {
               return (
-                <path
+                <g
                   key={`${idx}-O`}
-                  pathLength={100}
-                  d={`M${center.x} ${center.y - 25} C${center.x + 15} ${center.y - 25} ${center.x + 26} ${center.y - 13} ${center.x + 25} ${center.y + 1} C${center.x + 24} ${center.y + 16} ${center.x + 13} ${center.y + 26} ${center.x - 1} ${center.y + 25} C${center.x - 16} ${center.y + 24} ${center.x - 26} ${center.y + 12} ${center.x - 25} ${center.y - 1} C${center.x - 24} ${center.y - 15} ${center.x - 12} ${center.y - 25} ${center.x + 1} ${center.y - 24}`}
-                  stroke="#BE123C"
-                  strokeWidth={isWinningCell ? '6' : '5'}
-                  strokeLinecap="round"
-                  className="animate-stroke-draw"
-                />
+                  className={p2FounderFx ? 'founder-symbol-glow' : undefined}
+                >
+                  <path
+                    pathLength={100}
+                    filter={p2FounderFx ? 'url(#dc-ttt-win-glow)' : 'url(#dc-ttt-o-glow)'}
+                    d={`M${center.x} ${center.y - 25} C${center.x + 15} ${center.y - 25} ${center.x + 26} ${center.y - 13} ${center.x + 25} ${center.y + 1} C${center.x + 24} ${center.y + 16} ${center.x + 13} ${center.y + 26} ${center.x - 1} ${center.y + 25} C${center.x - 16} ${center.y + 24} ${center.x - 26} ${center.y + 12} ${center.x - 25} ${center.y - 1} C${center.x - 24} ${center.y - 15} ${center.x - 12} ${center.y - 25} ${center.x + 1} ${center.y - 24}`}
+                    stroke={colors.oColor}
+                    strokeWidth={isWinningCell ? '6.5' : '5'}
+                    strokeLinecap="round"
+                    className="animate-stroke-draw"
+                  />
+                  {p2FounderFx && (
+                    <circle
+                      cx={center.x}
+                      cy={center.y}
+                      r="31"
+                      stroke="#A855F7"
+                      strokeOpacity="0.45"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 4"
+                    />
+                  )}
+                </g>
               );
             }
             return null;
@@ -160,8 +258,9 @@ export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
           {winStart && winEnd && (
             <path
               pathLength={100}
+              filter="url(#dc-ttt-win-glow)"
               d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
-              stroke="#1E7F6B"
+              stroke={colors.winningColor}
               strokeWidth="6.5"
               strokeLinecap="round"
               className="animate-stroke-draw"
@@ -181,7 +280,7 @@ export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
                 onClick={() => handleCell(idx)}
                 aria-label={`Row ${Math.floor(idx / 3) + 1} Column ${(idx % 3) + 1}`}
                 className={`w-full h-full rounded-xl transition-colors ${
-                  clickable ? 'hover:bg-[#1D63B8]/10 cursor-pointer' : 'cursor-default'
+                  clickable ? 'hover:bg-black/5 cursor-pointer' : 'cursor-default'
                 }`}
               />
             );
