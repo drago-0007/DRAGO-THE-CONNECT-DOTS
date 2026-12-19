@@ -665,13 +665,24 @@ export function DotsAndBoxesGame({
           const tipX = pA.x + (pB.x - pA.x) * progress;
           const tipY = pA.y + (pB.y - pA.y) * progress;
           ctx.save();
+          // Trailing energy particle orbs flowing from Dot A -> pencil tip
+          for (let orb = 1; orb <= 3; orb++) {
+            const tp = Math.max(0, progress - orb * 0.11);
+            const ox = pA.x + (pB.x - pA.x) * tp;
+            const oy = pA.y + (pB.y - pA.y) * tp;
+            ctx.fillStyle = isFounderStroke ? '#FBBF24' : palette.selectedLineColor;
+            ctx.globalAlpha = (1 - orb * 0.24) * 0.55;
+            ctx.beginPath();
+            ctx.arc(ox, oy, Math.max(1.4, 3.6 - orb * 0.7), 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.translate(tipX, tipY);
           ctx.rotate(-Math.PI / 4);
           // Soft ink glow dot at contact point
           ctx.fillStyle = isFounderStroke ? '#FBBF24' : color;
-          ctx.globalAlpha = isFounderStroke ? 0.72 : 0.4;
+          ctx.globalAlpha = isFounderStroke ? 0.78 : 0.48;
           ctx.beginPath();
-          ctx.arc(0, 0, isFounderStroke ? 7.5 : 4.8, 0, Math.PI * 2);
+          ctx.arc(0, 0, isFounderStroke ? 8.2 : 5.4, 0, Math.PI * 2);
           ctx.fill();
           // Tiny angled coloured-pencil nib graphic
           ctx.globalAlpha = 0.96;
@@ -712,8 +723,8 @@ export function DotsAndBoxesGame({
         sparkleBurstsRef.current = sparkleBurstsRef.current.filter((burst) => {
           const t = (now - burst.startedAt) / (burst.isFounder ? 560 : 320);
           if (t >= 1) return false;
-          const count = burst.isFounder ? 10 : 5;
-          const maxR = burst.isFounder ? 26 : 14;
+          const count = burst.isFounder ? 12 : 7;
+          const maxR = burst.isFounder ? 30 : 18;
           ctx.save();
           for (let i = 0; i < count; i++) {
             const angle = (Math.PI * 2 * i) / count + t * (burst.isFounder ? 0.9 : 0.3);
@@ -790,8 +801,16 @@ export function DotsAndBoxesGame({
           const isTarget = drag.snapTarget && drag.snapTarget.dr === n.dr && drag.snapTarget.dc === n.dc;
 
           ctx.save();
+          if (isTarget) {
+            ctx.fillStyle = palette.selectedLineColor;
+            ctx.globalAlpha = 0.22;
+            ctx.beginPath();
+            ctx.arc(nPt.x, nPt.y, metrics.dotRadius + 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
           ctx.strokeStyle = isTarget ? myColor : palette.guideInk;
-          ctx.lineWidth = isTarget ? 2.5 : 1.5;
+          ctx.lineWidth = isTarget ? 2.6 : 1.5;
           ctx.beginPath();
           ctx.arc(nPt.x, nPt.y, isTarget ? metrics.dotRadius + 6 : metrics.dotRadius + 4, 0, Math.PI * 2);
           ctx.stroke();
@@ -799,6 +818,12 @@ export function DotsAndBoxesGame({
         }
 
         ctx.save();
+        ctx.fillStyle = myColor;
+        ctx.globalAlpha = 0.18;
+        ctx.beginPath();
+        ctx.arc(startPt.x, startPt.y, metrics.dotRadius + 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = myColor;
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -908,6 +933,7 @@ export function DotsAndBoxesGame({
     const touchedDot = findTouchedDot(x, y, metrics);
     if (!touchedDot) return;
 
+    soundEngine.playDotSelect();
     e.currentTarget.setPointerCapture(e.pointerId);
     activeDragRef.current = {
       pointerId: e.pointerId,
@@ -947,6 +973,7 @@ export function DotsAndBoxesGame({
           metrics.rotated
         );
         if (canonical) {
+          soundEngine.playLineEnergy();
           onAction('drawEdge', { edgeType: canonical.type, index: canonical.index });
         }
       }

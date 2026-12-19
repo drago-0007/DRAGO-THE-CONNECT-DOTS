@@ -82,10 +82,15 @@ const DEFAULT_SETTINGS: UserSettings = {
   soundEnabled: true,
   soundVolume: 0.6,
   sfxVolume: 0.85,
+  musicEnabled: false,
+  musicVolume: 0.35,
+  ambienceEnabled: false,
   animationsEnabled: true,
   pencilSoundEnabled: true,
   dotsPaperTheme: 'cream',
   founderEffectsEnabled: true,
+  graphicsQuality: 'medium',
+  skyTheme: 'auto',
 };
 
 function getOrCreatePlayerId(): string {
@@ -1387,6 +1392,8 @@ export default function App() {
       <LivingNotebookBackground
         animationsEnabled={settings.animationsEnabled}
         paused={(showIntro && !displayedRoom) || isDotsFullscreenActive || isAnyModalOpen}
+        quality={settings.graphicsQuality}
+        skyTheme={settings.skyTheme}
       />
 
       {isDotsFullscreenActive && displayedRoom ? (
@@ -1504,6 +1511,8 @@ export default function App() {
                 <DashboardView
                   profile={effectiveProfile}
                   recentMatches={effectiveMatches}
+                  animationsEnabled={settings.animationsEnabled}
+                  graphicsQuality={settings.graphicsQuality}
                   onSelectGame={(gId) => setSetupGameId(gId)}
                   onOpenP2P={(gId) => {
                     if (gId) setP2pPreferredGame(gId);

@@ -29,7 +29,21 @@ export type SoundCue =
   | 'round_complete'
   | 'bingo_ball'
   | 'line_complete'
-  | 'victory';
+  | 'victory'
+  | 'dot_select'
+  | 'line_energy'
+  | 'x_draw'
+  | 'o_draw'
+  | 'dragon_wing'
+  | 'dragon_breath'
+  | 'portal_open'
+  | 'magic_spell'
+  | 'lightning'
+  | 'crystal_activate'
+  | 'treasure_unlock'
+  | 'loading_done'
+  | 'achievement'
+  | 'fire_whoosh';
 
 const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   ui_click: 35,
@@ -61,17 +75,36 @@ const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   bingo_ball: 90,
   line_complete: 240,
   victory: 420,
+  dot_select: 40,
+  line_energy: 80,
+  x_draw: 60,
+  o_draw: 60,
+  dragon_wing: 260,
+  dragon_breath: 360,
+  portal_open: 300,
+  magic_spell: 180,
+  lightning: 320,
+  crystal_activate: 160,
+  treasure_unlock: 300,
+  loading_done: 260,
+  achievement: 360,
+  fire_whoosh: 220,
 };
 
-const MAX_ACTIVE_VOICES = 10;
+const MAX_ACTIVE_VOICES = 12;
 
 export const DEFAULT_SOUND_SETTINGS: UserSettings = {
   soundEnabled: true,
   soundVolume: 0.6,
   sfxVolume: 0.85,
+  musicEnabled: false,
+  musicVolume: 0.35,
+  ambienceEnabled: false,
   animationsEnabled: true,
   pencilSoundEnabled: true,
   dotsPaperTheme: 'cream',
+  graphicsQuality: 'medium',
+  skyTheme: 'auto',
 };
 
 type AudioContextConstructor = new () => AudioContext;
@@ -91,12 +124,17 @@ export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
   private outputNode: AudioNode | null = null;
   private pencilBuffer: AudioBuffer | null = null;
   private swooshBuffer: AudioBuffer | null = null;
+  private ambienceTimer: number | null = null;
+  private musicTimer: number | null = null;
+  private musicStep = 0;
   private settings: UserSettings = { ...DEFAULT_SOUND_SETTINGS };
   private unlocked = false;
   private gestureHooked = false;
+  private visibilityHooked = false;
   private activeVoices = 0;
   private lastPlayedAt = new Map<SoundCue, number>();
   private deps: SoundEngineDeps;
@@ -116,6 +154,21 @@ export class SoundEngine {
     return master * sfx;
   }
 
+  public getEffectiveMusicGain(): number {
+    if (!this.settings.soundEnabled || !this.settings.musicEnabled) return 0;
+    const master = clamp01(this.settings.soundVolume, 0.6);
+    const music = clamp01(this.settings.musicVolume, 0.35);
+    return master * music;
+  }
+
+  public isMusicPlaying(): boolean {
+    return this.musicTimer !== null;
+  }
+
+  public isAmbiencePlaying(): boolean {
+    return this.ambienceTimer !== null;
+  }
+
   public isUnlocked(): boolean {
     return this.unlocked;
   }
@@ -126,8 +179,10 @@ export class SoundEngine {
       ...next,
       soundVolume: clamp01(next.soundVolume, DEFAULT_SOUND_SETTINGS.soundVolume),
       sfxVolume: clamp01(next.sfxVolume, DEFAULT_SOUND_SETTINGS.sfxVolume ?? 0.85),
+      musicVolume: clamp01(next.musicVolume, DEFAULT_SOUND_SETTINGS.musicVolume ?? 0.35),
     };
     this.syncBusGains();
+    this.syncAmbientLoops();
   }
 
   public attachGestureListeners(): () => void {
@@ -148,6 +203,18 @@ export class SoundEngine {
     window.addEventListener('keydown', handleGesture, { capture: true, passive: true });
     window.addEventListener('touchstart', handleGesture, { capture: true, passive: true });
 
+    if (typeof document !== 'undefined' && !this.visibilityHooked) {
+      this.visibilityHooked = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.stopMusicLoop();
+          this.stopAmbienceLoop();
+        } else {
+          this.syncAmbientLoops();
+        }
+      });
+    }
+
     return () => {
       window.removeEventListener('pointerdown', handleGesture, true);
       window.removeEventListener('keydown', handleGesture, true);
@@ -163,6 +230,7 @@ export class SoundEngine {
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       void Promise.resolve(ctx.resume()).catch(() => {});
     }
+    this.syncAmbientLoops();
     return true;
   }
 
@@ -194,13 +262,138 @@ export class SoundEngine {
     if (!this.ctx || !this.masterGain || !this.sfxGain) return;
     const master = this.settings.soundEnabled ? clamp01(this.settings.soundVolume, 0.6) * 0.85 : 0;
     const sfx = clamp01(this.settings.sfxVolume, 0.85);
+    const music = this.settings.musicEnabled ? clamp01(this.settings.musicVolume, 0.35) * 0.45 : 0;
     try {
       this.masterGain.gain.setValueAtTime(master, this.ctx.currentTime);
       this.sfxGain.gain.setValueAtTime(sfx, this.ctx.currentTime);
+      this.musicGain?.gain.setValueAtTime(music, this.ctx.currentTime);
     } catch {
       this.masterGain.gain.value = master;
       this.sfxGain.gain.value = sfx;
+      if (this.musicGain) this.musicGain.gain.value = music;
     }
+  }
+
+  private ensureMusicBus(ctx: AudioContext): AudioNode | null {
+    if (!this.masterGain) return null;
+    if (!this.musicGain) {
+      const bus = ctx.createGain();
+      bus.connect(this.masterGain);
+      this.musicGain = bus;
+      this.syncBusGains();
+    }
+    return this.musicGain;
+  }
+
+  private isDocumentHidden(): boolean {
+    return this.deps.isHidden
+      ? this.deps.isHidden()
+      : typeof document !== 'undefined' && document.hidden;
+  }
+
+  public syncAmbientLoops(): void {
+    const canRun =
+      this.unlocked &&
+      this.settings.soundEnabled &&
+      !this.isDocumentHidden() &&
+      typeof window !== 'undefined';
+
+    if (canRun && this.settings.musicEnabled && (this.settings.musicVolume ?? 0.35) > 0.01) {
+      this.startMusicLoop();
+    } else {
+      this.stopMusicLoop();
+    }
+
+    if (canRun && this.settings.ambienceEnabled && (this.settings.soundVolume ?? 0.6) > 0.01) {
+      this.startAmbienceLoop();
+    } else {
+      this.stopAmbienceLoop();
+    }
+  }
+
+  private startMusicLoop(): void {
+    if (this.musicTimer !== null || typeof window === 'undefined') return;
+    // Peaceful original fantasy pentatonic harp/chime melody (D minor / F major ambient)
+    const melody = [293.66, 349.23, 440, 523.25, 440, 392, 349.23, 329.63, 293.66, 440, 587.33, 523.25];
+    const playStep = () => {
+      if (!this.unlocked || !this.settings.soundEnabled || !this.settings.musicEnabled || this.isDocumentHidden()) {
+        this.stopMusicLoop();
+        return;
+      }
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const bus = this.ensureMusicBus(ctx);
+      if (!bus) return;
+      const note = melody[this.musicStep % melody.length];
+      this.playTone(ctx, bus, {
+        type: 'sine',
+        freqStart: note,
+        duration: 1.45,
+        peak: 0.14,
+        attack: 0.08,
+      });
+      if (this.musicStep % 4 === 0) {
+        this.playTone(ctx, bus, {
+          type: 'triangle',
+          freqStart: note / 2,
+          duration: 3.1,
+          peak: 0.08,
+          attack: 0.35,
+        });
+      }
+      this.musicStep += 1;
+    };
+    playStep();
+    this.musicTimer = window.setInterval(playStep, 1650);
+  }
+
+  public stopMusicLoop(): void {
+    if (this.musicTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.musicTimer);
+    }
+    this.musicTimer = null;
+  }
+
+  private startAmbienceLoop(): void {
+    if (this.ambienceTimer !== null || typeof window === 'undefined') return;
+    const playGust = () => {
+      if (!this.unlocked || !this.settings.soundEnabled || !this.settings.ambienceEnabled || this.isDocumentHidden()) {
+        this.stopAmbienceLoop();
+        return;
+      }
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const bus = this.ensureMusicBus(ctx);
+      if (!bus) return;
+      // Soft distant wind & night castle shimmer chime
+      this.playFilteredNoise(ctx, bus, this.swooshBuffer, {
+        freqStart: 280,
+        freqEnd: 560,
+        q: 0.6,
+        duration: 2.2,
+        peak: 0.045,
+      });
+      if (Math.random() > 0.55) {
+        const chimes = [783.99, 880, 1046.5, 1174.66];
+        const freq = chimes[Math.floor(Math.random() * chimes.length)];
+        this.playTone(ctx, bus, {
+          type: 'sine',
+          freqStart: freq,
+          duration: 1.1,
+          peak: 0.032,
+          attack: 0.12,
+        });
+      }
+    };
+    playGust();
+    this.ambienceTimer = window.setInterval(playGust, 4200);
+  }
+
+  public stopAmbienceLoop(): void {
+    if (this.ambienceTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.ambienceTimer);
+    }
+    this.ambienceTimer = null;
   }
 
   private ensureContext(): AudioContext | null {
@@ -860,6 +1053,207 @@ export class SoundEngine {
         duration: 0.3,
         peak: 0.15,
       });
+    });
+  }
+
+  // ==================== Fantasy World & Enhanced Gameplay Cues ====================
+
+  public playDotSelect(): void {
+    const audio = this.getOutputContext('dot_select');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 880,
+      freqEnd: 1174.66,
+      duration: 0.055,
+      peak: 0.09,
+      attack: 0.004,
+    });
+  }
+
+  public playLineEnergy(): void {
+    const audio = this.getOutputContext('line_energy');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 520,
+      freqEnd: 1046.5,
+      duration: 0.14,
+      peak: 0.095,
+    });
+  }
+
+  public playXDraw(): void {
+    const audio = this.getOutputContext('x_draw');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 420,
+      freqEnd: 290,
+      duration: 0.08,
+      peak: 0.12,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 620,
+      freqEnd: 460,
+      delay: 0.045,
+      duration: 0.075,
+      peak: 0.08,
+    });
+  }
+
+  public playODraw(): void {
+    const audio = this.getOutputContext('o_draw');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 540,
+      freqEnd: 780,
+      duration: 0.11,
+      peak: 0.11,
+    });
+  }
+
+  public playDragonWing(): void {
+    const audio = this.getOutputContext('dragon_wing');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 220,
+      freqEnd: 640,
+      q: 0.9,
+      duration: 0.22,
+      peak: 0.16,
+    });
+  }
+
+  public playDragonBreath(): void {
+    const audio = this.getOutputContext('dragon_breath');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 420,
+      freqEnd: 1500,
+      q: 0.85,
+      duration: 0.28,
+      peak: 0.16,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 165,
+      freqEnd: 110,
+      duration: 0.26,
+      peak: 0.08,
+    });
+  }
+
+  public playPortalOpen(): void {
+    const audio = this.getOutputContext('portal_open');
+    if (!audio) return;
+    [329.63, 493.88, 659.25, 987.77].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sine',
+        freqStart: freq * 0.94,
+        freqEnd: freq,
+        delay: idx * 0.045,
+        duration: 0.22,
+        peak: 0.09,
+      });
+    });
+  }
+
+  public playMagicSpell(): void {
+    const audio = this.getOutputContext('magic_spell');
+    if (!audio) return;
+    [659.25, 880, 1318.5].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sine',
+        freqStart: freq,
+        delay: idx * 0.04,
+        duration: 0.16,
+        peak: 0.095,
+      });
+    });
+  }
+
+  public playLightning(): void {
+    const audio = this.getOutputContext('lightning');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 2200,
+      freqEnd: 460,
+      q: 0.9,
+      duration: 0.18,
+      peak: 0.16,
+    });
+  }
+
+  public playCrystalActivate(): void {
+    const audio = this.getOutputContext('crystal_activate');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 1046.5,
+      freqEnd: 1396.91,
+      duration: 0.2,
+      peak: 0.1,
+    });
+  }
+
+  public playTreasureUnlock(): void {
+    const audio = this.getOutputContext('treasure_unlock');
+    if (!audio) return;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.05,
+        duration: 0.22,
+        peak: 0.11,
+      });
+    });
+  }
+
+  public playLoadingDone(): void {
+    const audio = this.getOutputContext('loading_done');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 587.33,
+      duration: 0.12,
+      peak: 0.09,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 880,
+      delay: 0.07,
+      duration: 0.18,
+      peak: 0.1,
+    });
+  }
+
+  public playAchievement(): void {
+    const audio = this.getOutputContext('achievement');
+    if (!audio) return;
+    [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.055,
+        duration: 0.24,
+        peak: 0.12,
+      });
+    });
+  }
+
+  public playFireWhoosh(): void {
+    const audio = this.getOutputContext('fire_whoosh');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 600,
+      freqEnd: 240,
+      q: 0.9,
+      duration: 0.2,
+      peak: 0.15,
     });
   }
 

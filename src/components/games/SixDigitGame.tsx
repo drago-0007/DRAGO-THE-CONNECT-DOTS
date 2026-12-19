@@ -44,7 +44,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
       const latest = state.guesses[state.guesses.length - 1];
       if (latest && latest.seat === mySeat) {
         if (latest.correctPositions >= 3 || latest.correctDigits >= 4) {
-          soundEngine.playSuccess();
+          soundEngine.playMagicSpell();
         } else if (latest.correctDigits > 0 || latest.correctPositions > 0) {
           soundEngine.playBubblePop();
         } else {
@@ -64,7 +64,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
       soundEngine.playSoftFail();
       return;
     }
-    soundEngine.playConfirm();
+    soundEngine.playCrystalActivate();
     onAction('setSecret', { secret: clean });
     setSecretInput('');
   };
@@ -109,7 +109,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
             soundEngine.playUiClick();
             setHandoffKey(currentHandoffKey);
           }}
-          className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-400/60 text-white font-bold text-sm cursor-pointer min-h-[48px] transition-colors"
+          className="fantasy-btn-glow w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-400/60 text-white font-bold text-sm cursor-pointer min-h-[48px] transition-colors"
         >
           I&apos;m Ready ({activePlayer?.name || `Player ${mySeat + 1}`})
         </button>
@@ -147,7 +147,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                   if (next !== secretInput) soundEngine.playDigitClick();
                   setSecretInput(next);
                 }}
-                placeholder="e.g. 482915"
+                placeholder="Enter 6 digits (100000–999999)"
                 className="w-full px-3 sm:px-4 py-3.5 rounded-xl bg-[#FFFDF9]/35 border border-[#1E242B]/60 text-center font-display text-2xl sm:text-3xl tracking-[0.2em] sm:tracking-[0.35em] text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
               />
               {secretInput.length > 0 && !isValidSixDigit(secretInput) && (
@@ -156,7 +156,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
               <button
                 type="submit"
                 disabled={!isValidSixDigit(secretInput)}
-                className="paper-btn w-full py-3 bg-[#1D63B8] disabled:opacity-45 text-[#FFFDF9] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
+                className="paper-btn fantasy-btn-glow w-full py-3 bg-[#1D63B8] disabled:opacity-45 text-[#FFFDF9] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
               >
                 <Check className="w-4 h-4" />
                 <span>Fold &amp; Lock Secret Number</span>
@@ -243,7 +243,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                 <button
                   type="submit"
                   disabled={!isMyTurn || !isValidSixDigit(guessInput)}
-                  className="paper-btn w-full py-3 bg-[#1D63B8] disabled:opacity-45 text-[#FFFDF9] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
+                  className="paper-btn fantasy-btn-glow w-full py-3 bg-[#1D63B8] disabled:opacity-45 text-[#FFFDF9] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
                 >
                   <Send className="w-4 h-4" />
                   <span>Submit Guess</span>
@@ -299,10 +299,10 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                       </div>
 
                       <div className="flex items-center gap-2 text-xs font-bold">
-                        <span className="px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#1E7F6B] text-[#1E7F6B] tabular-nums">
+                        <span className="animate-score-bump px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#1E7F6B] text-[#1E7F6B] tabular-nums">
                           {g.correctDigits} Correct Digits
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-[#DBEAFE] border border-[#1D63B8] text-[#1D63B8] tabular-nums">
+                        <span className="animate-score-bump px-2.5 py-1 rounded-lg bg-[#DBEAFE] border border-[#1D63B8] text-[#1D63B8] tabular-nums">
                           {g.correctPositions} Exact Spot
                         </span>
                       </div>

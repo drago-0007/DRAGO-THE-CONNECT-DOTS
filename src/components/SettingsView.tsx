@@ -563,9 +563,102 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
                 className="w-full accent-[#1E7F6B] disabled:opacity-50"
               />
             </div>
+
+            <div className="pt-2 border-t border-[#1E242B]/12 space-y-3">
+              <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] cursor-pointer">
+                <span>Fantasy Background Music</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.musicEnabled)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const next = { ...settings, musicEnabled: checked };
+                    soundEngine.unlock();
+                    soundEngine.updateSettings(next);
+                    soundEngine.playToggle(checked);
+                    onChange(next);
+                  }}
+                  className="w-5 h-5 accent-[#BE123C]"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] cursor-pointer">
+                <span>Forest, Wind &amp; Night Ambience</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.ambienceEnabled)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const next = { ...settings, ambienceEnabled: checked };
+                    soundEngine.unlock();
+                    soundEngine.updateSettings(next);
+                    soundEngine.playToggle(checked);
+                    onChange(next);
+                  }}
+                  className="w-5 h-5 accent-[#1E7F6B]"
+                />
+              </label>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#4F5965]">
+                  <span>Music &amp; Ambience Volume</span>
+                  <span className="tabular-nums">{Math.round((settings.musicVolume ?? 0.35) * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  aria-label="Music Volume"
+                  disabled={!settings.soundEnabled || (!settings.musicEnabled && !settings.ambienceEnabled)}
+                  value={Math.round((settings.musicVolume ?? 0.35) * 100)}
+                  onChange={(e) => {
+                    const next = { ...settings, musicVolume: Number(e.target.value) / 100 };
+                    soundEngine.updateSettings(next);
+                    onChange(next);
+                  }}
+                  className="w-full accent-[#BE123C] disabled:opacity-50"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playMagicSpell();
+                  }}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/50 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#7C3AED] cursor-pointer"
+                >
+                  Magic Chime
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playDragonWing();
+                  }}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/50 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#BE123C] cursor-pointer"
+                >
+                  Dragon Wing
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playCrystalActivate();
+                  }}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/50 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#1D63B8] cursor-pointer"
+                >
+                  Crystal
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Paper Sheet & Motion */}
+          {/* Paper Sheet, Graphics Quality & Sky Mood */}
           <div className="paper-card-soft p-5 space-y-4">
             <div className="flex items-center gap-2 font-display text-xl font-bold text-[#1E242B]">
               <Pencil className="w-5 h-5 text-[#BE123C]" />
@@ -606,6 +699,62 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
                 <div className="font-display text-lg font-bold text-[#1E242B]">Charcoal Sketchpad</div>
                 <div className="text-[11px] text-[#4F5965]">Toned dark paper &amp; pastel</div>
               </button>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#1E242B]/12">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+                Graphics Quality (Battery &amp; Mobile Performance)
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(['low', 'medium', 'high'] as const).map((tier) => {
+                  const active = (settings.graphicsQuality ?? 'medium') === tier;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playOptionSelect();
+                        onChange({ ...settings, graphicsQuality: tier });
+                      }}
+                      className={`paper-btn py-2 px-2 text-xs font-bold capitalize cursor-pointer min-h-[38px] ${
+                        active
+                          ? 'bg-[#1D63B8] text-[#FFFDF9]'
+                          : 'bg-[#FFFDF9]/55 text-[#1E242B] hover:bg-[#FFFDF9]'
+                      }`}
+                    >
+                      {tier}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+                Fantasy Sky Mood
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(['auto', 'dawn', 'day', 'sunset', 'moonlight'] as const).map((mood) => {
+                  const active = (settings.skyTheme ?? 'auto') === mood;
+                  return (
+                    <button
+                      key={mood}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playOptionSelect();
+                        onChange({ ...settings, skyTheme: mood });
+                      }}
+                      className={`paper-btn px-2.5 py-1.5 text-[11px] font-bold capitalize cursor-pointer ${
+                        active
+                          ? 'bg-[#BE123C] text-[#FFFDF9]'
+                          : 'bg-[#FFFDF9]/55 text-[#1E242B] hover:bg-[#FFFDF9]'
+                      }`}
+                    >
+                      {mood}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] pt-2 cursor-pointer">

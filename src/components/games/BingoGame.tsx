@@ -58,6 +58,7 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
       timerId = window.setTimeout(() => {
         if (gainedNewLine) {
           soundEngine.playLineComplete();
+          soundEngine.playAchievement();
         } else {
           soundEngine.playMatchPop();
         }
@@ -116,8 +117,8 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
                 return (
                   <div
                     key={`${r}-${c}`}
-                    className={`relative aspect-square flex items-center justify-center font-display text-xl sm:text-2xl font-bold tabular-nums ${
-                      isWinCell ? 'bg-[#FEF3C7]' : 'bg-[#FFFDF9]'
+                    className={`relative aspect-square flex items-center justify-center font-display text-xl sm:text-2xl font-bold tabular-nums transition-shadow ${
+                      isWinCell ? 'bg-[#FEF3C7] shadow-[inset_0_0_12px_rgba(245,158,11,0.45)]' : 'bg-[#FFFDF9]'
                     } text-[#1E242B]`}
                   >
                     <span className={isFree ? 'text-sm text-[#BE123C]' : ''}>{isFree ? 'FREE' : num}</span>
@@ -157,7 +158,7 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
             type="button"
             disabled={room.status !== 'playing'}
             onClick={handleClaim}
-            className="paper-btn px-7 py-3 bg-[#1E7F6B] hover:bg-[#176857] disabled:opacity-45 text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer min-h-[48px]"
+            className="paper-btn fantasy-btn-glow px-7 py-3 bg-[#1E7F6B] hover:bg-[#176857] disabled:opacity-45 text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer min-h-[48px]"
           >
             <Trophy className="w-4 h-4" />
             <span>Claim BINGO!</span>
@@ -174,11 +175,11 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
             </span>
           </div>
 
-          <div className="paper-card-soft p-4 sm:p-5 text-center">
+          <div className="paper-card-soft p-4 sm:p-5 text-center shadow-[0_0_18px_rgba(190,18,60,0.16)]">
             <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Latest Drawn Number</div>
             <div
               key={`bingo-last-${state.lastCalled ?? 'none'}`}
-              className="font-display text-5xl sm:text-6xl font-bold text-[#BE123C] tabular-nums mt-1 animate-score-bump"
+              className="font-display text-5xl sm:text-6xl font-bold text-[#BE123C] tabular-nums mt-1 animate-score-bump drop-shadow-[0_0_10px_rgba(190,18,60,0.28)]"
             >
               {state.lastCalled ?? '--'}
             </div>

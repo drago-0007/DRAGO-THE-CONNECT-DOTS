@@ -1,19 +1,28 @@
 import { memo, useEffect, useState } from 'react';
+import type { GraphicsQuality, SkyMoodTheme } from '../../shared/types.ts';
+import { getQualityBudget } from '../utils/animationLibrary.ts';
+import { DragonSprite } from './DragonSystem.tsx';
+import { FantasyCharacter } from './FantasyCharacters.tsx';
 
 interface LivingNotebookBackgroundProps {
   animationsEnabled?: boolean;
   paused?: boolean;
+  quality?: GraphicsQuality;
+  skyTheme?: SkyMoodTheme;
 }
 
 export const FLOATING_INSTAGRAM_USERNAME = 'itzzzz_me_drago_game_lover_7';
 export const FLOATING_INSTAGRAM_URL = 'https://www.instagram.com/itzzzz_me_drago_game_lover_7/';
 
 const FLOATING_LEAVES = [
-  { id: 'l1', left: '12%', delay: '0s', duration: '17s', fill: '#FBCFE8', rotate: '18deg' },
-  { id: 'l2', left: '34%', delay: '-5s', duration: '21s', fill: '#FEF3C7', rotate: '-22deg' },
-  { id: 'l3', left: '58%', delay: '-11s', duration: '19s', fill: '#BBF7D0', rotate: '28deg' },
-  { id: 'l4', left: '78%', delay: '-3s', duration: '23s', fill: '#FED7AA', rotate: '-16deg' },
-  { id: 'l5', left: '90%', delay: '-14s', duration: '18s', fill: '#E9D5FF', rotate: '12deg' },
+  { id: 'l1', left: '10%', delay: '0s', duration: '17s', fill: '#FBCFE8', rotate: '18deg' },
+  { id: 'l2', left: '26%', delay: '-5s', duration: '21s', fill: '#FEF3C7', rotate: '-22deg' },
+  { id: 'l3', left: '48%', delay: '-11s', duration: '19s', fill: '#BBF7D0', rotate: '28deg' },
+  { id: 'l4', left: '68%', delay: '-3s', duration: '23s', fill: '#FED7AA', rotate: '-16deg' },
+  { id: 'l5', left: '84%', delay: '-14s', duration: '18s', fill: '#E9D5FF', rotate: '12deg' },
+  { id: 'l6', left: '18%', delay: '-8s', duration: '22s', fill: '#FDE68A', rotate: '32deg' },
+  { id: 'l7', left: '58%', delay: '-16s', duration: '20s', fill: '#BFDBFE', rotate: '-24deg' },
+  { id: 'l8', left: '92%', delay: '-6s', duration: '24s', fill: '#FBCFE8', rotate: '14deg' },
 ];
 
 const SPARKLES = [
@@ -25,14 +34,90 @@ const SPARKLES = [
   { id: 's6', top: '84%', left: '56%', delay: '-4.0s', color: '#1D63B8', kind: 'spark' as const },
   { id: 's7', top: '31%', left: '16%', delay: '-2.7s', color: '#7E22CE', kind: 'spark' as const },
   { id: 's8', top: '64%', left: '84%', delay: '-1.3s', color: '#B4690E', kind: 'star' as const },
+  { id: 's9', top: '10%', left: '62%', delay: '-2.1s', color: '#D97706', kind: 'star' as const },
+  { id: 's10', top: '18%', left: '88%', delay: '-3.5s', color: '#BE123C', kind: 'spark' as const },
+  { id: 's11', top: '49%', left: '10%', delay: '-0.6s', color: '#1D63B8', kind: 'star' as const },
+  { id: 's12', top: '77%', left: '78%', delay: '-4.2s', color: '#7E22CE', kind: 'spark' as const },
+  { id: 's13', top: '8%', left: '38%', delay: '-1.5s', color: '#B4690E', kind: 'spark' as const },
+  { id: 's14', top: '88%', left: '16%', delay: '-2.9s', color: '#1E7F6B', kind: 'star' as const },
 ];
 
 const FANTASY_EMBERS = [
-  { id: 'e1', left: '14%', delay: '0s', duration: '14s', color: '#F59E0B', size: '5px' },
-  { id: 'e2', left: '38%', delay: '-4s', duration: '16s', color: '#7C3AED', size: '4px' },
-  { id: 'e3', left: '62%', delay: '-8s', duration: '13s', color: '#BE123C', size: '5px' },
-  { id: 'e4', left: '84%', delay: '-2s', duration: '15s', color: '#1D63B8', size: '4px' },
+  { id: 'e1', left: '12%', delay: '0s', duration: '14s', color: '#F59E0B', size: '5px' },
+  { id: 'e2', left: '28%', delay: '-4s', duration: '16s', color: '#7C3AED', size: '4px' },
+  { id: 'e3', left: '46%', delay: '-8s', duration: '13s', color: '#BE123C', size: '5px' },
+  { id: 'e4', left: '64%', delay: '-2s', duration: '15s', color: '#1D63B8', size: '4px' },
+  { id: 'e5', left: '82%', delay: '-6s', duration: '17s', color: '#EF4444', size: '5px' },
+  { id: 'e6', left: '20%', delay: '-10s', duration: '14s', color: '#F59E0B', size: '4px' },
+  { id: 'e7', left: '54%', delay: '-3s', duration: '18s', color: '#DC2626', size: '4px' },
+  { id: 'e8', left: '74%', delay: '-9s', duration: '16s', color: '#7C3AED', size: '5px' },
+  { id: 'e9', left: '36%', delay: '-7s', duration: '15s', color: '#1E7F6B', size: '4px' },
+  { id: 'e10', left: '92%', delay: '-5s', duration: '13s', color: '#F59E0B', size: '4px' },
 ];
+
+const FIREFLIES = [
+  { id: 'f1', top: '26%', left: '18%', delay: '0s', duration: '7.5s' },
+  { id: 'f2', top: '44%', left: '76%', delay: '-2.2s', duration: '8.4s' },
+  { id: 'f3', top: '68%', left: '42%', delay: '-4.1s', duration: '6.9s' },
+  { id: 'f4', top: '34%', left: '62%', delay: '-1.4s', duration: '9.1s' },
+  { id: 'f5', top: '76%', left: '22%', delay: '-3.3s', duration: '7.8s' },
+  { id: 'f6', top: '58%', left: '88%', delay: '-5.0s', duration: '8.8s' },
+  { id: 'f7', top: '16%', left: '46%', delay: '-2.8s', duration: '7.2s' },
+  { id: 'f8', top: '82%', left: '68%', delay: '-1.1s', duration: '8.0s' },
+  { id: 'f9', top: '52%', left: '30%', delay: '-4.6s', duration: '9.4s' },
+  { id: 'f10', top: '22%', left: '84%', delay: '-3.7s', duration: '7.6s' },
+  { id: 'f11', top: '72%', left: '12%', delay: '-0.9s', duration: '8.5s' },
+  { id: 'f12', top: '38%', left: '50%', delay: '-5.4s', duration: '7.1s' },
+];
+
+const CRYSTALS = [
+  { id: 'c1', top: '36%', left: '3%', color: '#7C3AED', delay: '0s' },
+  { id: 'c2', top: '16%', right: '7%', color: '#1D63B8', delay: '-2.2s' },
+  { id: 'c3', bottom: '28%', right: '4%', color: '#BE123C', delay: '-3.8s' },
+  { id: 'c4', top: '66%', left: '5%', color: '#1E7F6B', delay: '-1.5s' },
+  { id: 'c5', top: '12%', left: '42%', color: '#D97706', delay: '-4.2s' },
+];
+
+function getSkyGradient(skyTheme: SkyMoodTheme): { gradient: string; isMoonlight: boolean } {
+  const resolved: Exclude<SkyMoodTheme, 'auto'> =
+    skyTheme === 'auto'
+      ? (() => {
+          const hour = new Date().getHours();
+          if (hour >= 5 && hour < 8) return 'dawn';
+          if (hour >= 8 && hour < 17) return 'day';
+          if (hour >= 17 && hour < 20) return 'sunset';
+          return 'moonlight';
+        })()
+      : skyTheme;
+
+  switch (resolved) {
+    case 'dawn':
+      return {
+        gradient:
+          'linear-gradient(160deg, rgba(254,215,170,0.28) 0%, rgba(251,207,232,0.18) 45%, rgba(186,230,253,0.14) 100%)',
+        isMoonlight: false,
+      };
+    case 'sunset':
+      return {
+        gradient:
+          'linear-gradient(165deg, rgba(251,146,60,0.22) 0%, rgba(190,18,60,0.14) 50%, rgba(109,40,217,0.12) 100%)',
+        isMoonlight: false,
+      };
+    case 'moonlight':
+      return {
+        gradient:
+          'linear-gradient(165deg, rgba(30,41,59,0.20) 0%, rgba(76,29,149,0.12) 48%, rgba(29,99,184,0.12) 100%)',
+        isMoonlight: true,
+      };
+    case 'day':
+    default:
+      return {
+        gradient:
+          'linear-gradient(165deg, rgba(186,230,253,0.18) 0%, rgba(254,243,199,0.12) 55%, rgba(236,253,245,0.12) 100%)',
+        isMoonlight: false,
+      };
+  }
+}
 
 export const FloatingInstagramBadge = memo(function FloatingInstagramBadge({
   animationsEnabled = true,
@@ -65,6 +150,8 @@ export const FloatingInstagramBadge = memo(function FloatingInstagramBadge({
 export const LivingNotebookBackground = memo(function LivingNotebookBackground({
   animationsEnabled = true,
   paused = false,
+  quality = 'medium',
+  skyTheme = 'auto',
 }: LivingNotebookBackgroundProps) {
   const [pageHidden, setPageHidden] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false
@@ -76,29 +163,153 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  const budget = getQualityBudget(quality);
+  const sky = getSkyGradient(skyTheme);
   const isPaused = paused || pageHidden || !animationsEnabled;
 
   return (
     <div
       aria-hidden="true"
+      data-graphics-quality={budget.quality}
       className={`living-notebook-bg pointer-events-none fixed inset-0 z-0 overflow-hidden select-none ${
         isPaused ? 'living-bg-paused' : ''
       }`}
     >
+      {/* Dynamic sunrise / day / sunset / moonlight sky wash */}
+      <div
+        className="fantasy-sky-overlay absolute inset-0"
+        style={{ background: sky.gradient }}
+      />
+
+      {/* Glowing Crescent Moon (prominent in moonlight/auto night) or Warm Sun Aura */}
+      {sky.isMoonlight ? (
+        <svg
+          viewBox="0 0 80 80"
+          className="living-float-gentle absolute top-[5%] right-[6%] w-16 sm:w-20 opacity-80"
+          fill="none"
+        >
+          <circle cx="40" cy="40" r="30" fill="#FEF3C7" fillOpacity="0.18" />
+          <path
+            d="M46 16 A24 24 0 1 0 64 52 A19 19 0 1 1 46 16 Z"
+            fill="#FEF3C7"
+            stroke="#D97706"
+            strokeOpacity="0.45"
+            strokeWidth="1.5"
+          />
+        </svg>
+      ) : (
+        <div
+          className="fantasy-orb absolute -top-20 right-[8%] w-52 h-52 rounded-full opacity-45"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(254,240,138,0.42) 0%, rgba(251,146,60,0.12) 48%, transparent 74%)',
+          }}
+        />
+      )}
+
       {/* Subtle mystical fantasy ambient light orbs */}
-      <div
-        className="fantasy-orb absolute -top-24 -left-24 w-72 h-72 rounded-full opacity-40"
-        style={{ background: 'radial-gradient(circle, rgba(29,99,184,0.16) 0%, transparent 72%)' }}
-      />
-      <div
-        className="fantasy-orb absolute -bottom-24 right-0 w-80 h-80 rounded-full opacity-35"
-        style={{
-          animationDelay: '-4s',
-          background: 'radial-gradient(circle, rgba(109, 40, 217, 0.14) 0%, transparent 70%)',
-        }}
-      />
+      {budget.enableBackdropGlow && (
+        <>
+          <div
+            className="fantasy-orb absolute -top-24 -left-24 w-72 h-72 rounded-full opacity-40"
+            style={{ background: 'radial-gradient(circle, rgba(29,99,184,0.16) 0%, transparent 72%)' }}
+          />
+          <div
+            className="fantasy-orb absolute -bottom-24 right-0 w-80 h-80 rounded-full opacity-35"
+            style={{
+              animationDelay: '-4s',
+              background: 'radial-gradient(circle, rgba(109, 40, 217, 0.14) 0%, transparent 70%)',
+            }}
+          />
+        </>
+      )}
+
+      {/* Distant Demon Castle Silhouette on a Floating Island with Glowing Windows */}
+      {budget.showSecondaryLayers && (
+        <svg
+          viewBox="0 0 220 140"
+          className="living-float-gentle absolute bottom-[6%] left-[2%] sm:left-[4%] w-40 sm:w-52 opacity-55"
+          style={{ animationDelay: '-3.2s' }}
+          fill="none"
+        >
+          {/* Floating rock island */}
+          <path
+            d="M18 82 Q110 70 202 82 L176 112 Q118 134 102 126 Q62 114 44 102 Z"
+            fill="#CBD5E1"
+            fillOpacity="0.6"
+            stroke="#1E242B"
+            strokeOpacity="0.35"
+            strokeWidth="1.5"
+          />
+          {/* Gently swaying fantasy trees beside the castle */}
+          <g className="fantasy-tree-sway" style={{ transformOrigin: '42px 80px' }}>
+            <rect x="40" y="66" width="4" height="14" fill="#78350F" opacity="0.65" />
+            <ellipse cx="42" cy="60" rx="10" ry="12" fill="#86EFAC" stroke="#1E7F6B" strokeWidth="1.2" opacity="0.82" />
+          </g>
+          <g className="fantasy-tree-sway" style={{ transformOrigin: '176px 79px', animationDelay: '-2s' }}>
+            <rect x="174" y="67" width="4" height="12" fill="#78350F" opacity="0.65" />
+            <ellipse cx="176" cy="61" rx="9" ry="11" fill="#BBF7D0" stroke="#1E7F6B" strokeWidth="1.2" opacity="0.82" />
+          </g>
+          {/* Castle towers & glowing crimson/amber windows */}
+          <path
+            d="M68 80 V44 L78 24 L88 44 V50 H98 V32 L110 12 L122 32 V50 H132 V44 L142 24 L152 44 V80 Z"
+            fill="#1E242B"
+            fillOpacity="0.46"
+            stroke="#1E242B"
+            strokeOpacity="0.55"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <rect x="76" y="48" width="4" height="8" rx="1" fill="#FDE047" className="living-sparkle-twinkle" />
+          <rect x="108" y="34" width="4.5" height="9" rx="1" fill="#EF4444" className="living-sparkle-twinkle" style={{ animationDelay: '-1.3s' }} />
+          <rect x="108" y="54" width="5" height="11" rx="2" fill="#F59E0B" className="living-sparkle-twinkle" style={{ animationDelay: '-2.6s' }} />
+          <rect x="140" y="48" width="4" height="8" rx="1" fill="#FDE047" className="living-sparkle-twinkle" style={{ animationDelay: '-0.8s' }} />
+        </svg>
+      )}
+
+      {/* Slowly drifting mist / fog ribbons */}
+      {Array.from({ length: budget.maxFogLayers }).map((_, idx) => (
+        <div
+          key={`fog-${idx}`}
+          className="fantasy-fog-drift absolute inset-x-[-10%] h-24 rounded-full"
+          style={{
+            bottom: `${idx * 24}%`,
+            animationDelay: `${-idx * 6}s`,
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(255,253,249,0.42) 30%, rgba(186,230,253,0.22) 60%, transparent 100%)',
+          }}
+        />
+      ))}
+
+      {/* Distant soaring dragons crossing the sky */}
+      {budget.showDistantDragons && (
+        <>
+          <div className="dragon-soar-path absolute top-[14%] left-0">
+            <DragonSprite
+              variant="distant-soar"
+              className="w-20 sm:w-28 h-12 opacity-60"
+              animationsEnabled={!isPaused}
+            />
+          </div>
+          {budget.quality === 'high' && (
+            <div
+              className="dragon-soar-path absolute top-[38%] left-0"
+              style={{ animationDelay: '-13s', animationDuration: '32s' }}
+            >
+              <DragonSprite
+                variant="distant-soar"
+                color="#312E81"
+                accent="#BE123C"
+                className="w-16 sm:w-22 h-10 opacity-45"
+                animationsEnabled={!isPaused}
+              />
+            </div>
+          )}
+        </>
+      )}
+
       {/* Gentle rising fantasy embers */}
-      {FANTASY_EMBERS.map((ember) => (
+      {FANTASY_EMBERS.slice(0, budget.maxEmbers).map((ember) => (
         <span
           key={ember.id}
           className="fantasy-ember absolute bottom-0 rounded-full"
@@ -113,6 +324,48 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           }}
         />
       ))}
+
+      {/* Floating magical fireflies */}
+      {FIREFLIES.slice(0, budget.maxFireflies).map((ff) => (
+        <span
+          key={ff.id}
+          className="fantasy-firefly absolute w-1.5 h-1.5 rounded-full bg-[#FEF08A]"
+          style={{
+            top: ff.top,
+            left: ff.left,
+            boxShadow: '0 0 10px rgba(250,204,21,0.9)',
+            animationDelay: ff.delay,
+            animationDuration: ff.duration,
+          }}
+        />
+      ))}
+
+      {/* Floating magical crystals */}
+      {CRYSTALS.slice(0, budget.maxCrystals).map((cr) => (
+        <svg
+          key={cr.id}
+          viewBox="0 0 40 60"
+          className="fantasy-crystal-float absolute w-6 sm:w-8 opacity-65"
+          style={{
+            top: cr.top,
+            left: cr.left,
+            right: cr.right,
+            bottom: cr.bottom,
+            animationDelay: cr.delay,
+          }}
+          fill="none"
+        >
+          <polygon
+            points="20,4 33,22 26,56 14,56 7,22"
+            fill={cr.color}
+            fillOpacity="0.22"
+            stroke={cr.color}
+            strokeWidth="1.6"
+          />
+          <line x1="20" y1="4" x2="20" y2="56" stroke="#FFFDF9" strokeOpacity="0.6" strokeWidth="1.2" />
+        </svg>
+      ))}
+
       {/* Gentle drifting pastel clouds */}
       <svg
         viewBox="0 0 96 46"
@@ -169,7 +422,6 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         className="living-float-gentle absolute top-[14%] left-[2%] sm:left-[4%] w-16 sm:w-20 opacity-75"
         fill="none"
       >
-        {/* Tiny curled cloud/rock lip */}
         <path
           d="M14 24 Q28 14 48 18 Q60 20 62 27 Q44 30 14 26 Z"
           fill="#F1E8D5"
@@ -178,12 +430,7 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           strokeWidth="1.5"
           strokeLinejoin="round"
         />
-        {/* Soft pastel cascading water ribbon */}
-        <path
-          d="M24 25 Q22 48 20 68 L52 68 Q50 48 48 26 Z"
-          fill="#BAE6FD"
-          fillOpacity="0.65"
-        />
+        <path d="M24 25 Q22 48 20 68 L52 68 Q50 48 48 26 Z" fill="#BAE6FD" fillOpacity="0.65" />
         <line
           x1="28"
           y1="26"
@@ -222,7 +469,6 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           className="living-waterfall-stream"
           style={{ animationDelay: '-0.85s' }}
         />
-        {/* Animated water ripples & mist */}
         <ellipse
           cx="36"
           cy="71"
@@ -263,11 +509,7 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           strokeWidth="1.5"
           strokeLinejoin="round"
         />
-        <path
-          d="M25 26 Q23 48 21 67 L51 67 Q49 48 47 26 Z"
-          fill="#BAE6FD"
-          fillOpacity="0.62"
-        />
+        <path d="M25 26 Q23 48 21 67 L51 67 Q49 48 47 26 Z" fill="#BAE6FD" fillOpacity="0.62" />
         <line
           x1="30"
           y1="26"
@@ -293,19 +535,6 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           className="living-waterfall-stream"
           style={{ animationDelay: '-0.6s' }}
         />
-        <line
-          x1="43"
-          y1="26"
-          x2="45"
-          y2="65"
-          stroke="#1D63B8"
-          strokeOpacity="0.45"
-          strokeWidth="1.5"
-          strokeDasharray="5 7"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-          style={{ animationDelay: '-1.0s' }}
-        />
         <ellipse
           cx="36"
           cy="70"
@@ -316,134 +545,90 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           strokeWidth="1.4"
           className="living-ripple"
         />
-        <ellipse
-          cx="36"
-          cy="70"
-          rx="10"
-          ry="2.6"
-          stroke="#FFFDF9"
-          strokeOpacity="0.85"
-          strokeWidth="1.2"
-          className="living-ripple"
-          style={{ animationDelay: '-1.3s' }}
-        />
       </svg>
 
       {/* Miniature floating animated waterfall #3 (center-left subtle behind glass cards) */}
-      <svg
-        viewBox="0 0 64 76"
-        className="living-float-gentle absolute top-[50%] left-[24%] w-14 sm:w-16 opacity-55"
-        style={{ animationDelay: '-4.2s' }}
-        fill="none"
-      >
-        <path
-          d="M14 20 Q30 13 48 19 Q50 24 44 25 Q28 26 14 22 Z"
-          fill="#FEF3C7"
-          stroke="#B4690E"
-          strokeOpacity="0.42"
-          strokeWidth="1.4"
-        />
-        <path d="M22 23 Q20 42 19 59 L43 59 Q42 42 40 23 Z" fill="#BAE6FD" fillOpacity="0.6" />
-        <line
-          x1="27"
-          y1="23"
-          x2="25"
-          y2="58"
-          stroke="#1D63B8"
-          strokeOpacity="0.5"
-          strokeWidth="1.5"
-          strokeDasharray="6 6"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-        />
-        <line
-          x1="34"
-          y1="23"
-          x2="35"
-          y2="58"
-          stroke="#FFFDF9"
-          strokeOpacity="0.9"
-          strokeWidth="1.6"
-          strokeDasharray="7 5"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-          style={{ animationDelay: '-0.5s' }}
-        />
-        <ellipse
-          cx="31"
-          cy="62"
-          rx="14"
-          ry="3.6"
-          stroke="#1D63B8"
-          strokeOpacity="0.48"
-          strokeWidth="1.2"
-          className="living-ripple"
-        />
-      </svg>
+      {budget.showSecondaryLayers && (
+        <svg
+          viewBox="0 0 64 76"
+          className="living-float-gentle absolute top-[50%] left-[24%] w-14 sm:w-16 opacity-55"
+          style={{ animationDelay: '-4.2s' }}
+          fill="none"
+        >
+          <path
+            d="M14 20 Q30 13 48 19 Q50 24 44 25 Q28 26 14 22 Z"
+            fill="#FEF3C7"
+            stroke="#B4690E"
+            strokeOpacity="0.42"
+            strokeWidth="1.4"
+          />
+          <path d="M22 23 Q20 42 19 59 L43 59 Q42 42 40 23 Z" fill="#BAE6FD" fillOpacity="0.6" />
+          <line
+            x1="27"
+            y1="23"
+            x2="25"
+            y2="58"
+            stroke="#1D63B8"
+            strokeOpacity="0.5"
+            strokeWidth="1.5"
+            strokeDasharray="6 6"
+            strokeLinecap="round"
+            className="living-waterfall-stream"
+          />
+          <ellipse
+            cx="31"
+            cy="62"
+            rx="14"
+            ry="3.6"
+            stroke="#1D63B8"
+            strokeOpacity="0.48"
+            strokeWidth="1.2"
+            className="living-ripple"
+          />
+        </svg>
+      )}
 
-      {/* Tiny floating doodle characters (no ground plane) */}
-      <svg
-        viewBox="0 0 48 56"
-        className="living-float-bob absolute top-[26%] left-[7%] sm:left-[10%] w-10 sm:w-12 opacity-80"
-        fill="none"
-      >
-        <circle cx="24" cy="14" r="6.5" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.6" />
-        <circle cx="22" cy="13.5" r="0.9" fill="#1E242B" />
-        <circle cx="26" cy="13.5" r="0.9" fill="#1E242B" />
-        <path d="M22 16 Q24 18 26 16" stroke="#1E242B" strokeWidth="1.1" strokeLinecap="round" />
-        <rect x="18.5" y="21" width="11" height="13" rx="4.5" fill="#BFDBFE" stroke="#1E242B" strokeWidth="1.6" />
-        <path d="M18.5 24 L11 19 M29.5 24 L37 28" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-        <path d="M21 34 L19 42 M27 34 L30 41" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-        <polygon points="9,12 11,15 14,15.5 11.5,17.5 12,20.5 9,19 6,20.5 6.5,17.5 4,15.5 7,15" fill="#FDE68A" stroke="#B4690E" strokeWidth="1" />
-      </svg>
-
-      <svg
-        viewBox="0 0 54 54"
-        className="living-float-bob absolute top-[68%] right-[14%] sm:right-[22%] w-11 sm:w-12 opacity-75"
-        style={{ animationDelay: '-2.1s' }}
-        fill="none"
-      >
-        <circle cx="25" cy="15" r="6.2" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.6" />
-        <circle cx="23.5" cy="14.5" r="0.9" fill="#1E242B" />
-        <circle cx="27" cy="14.5" r="0.9" fill="#1E242B" />
-        <rect x="20" y="22" width="10" height="12" rx="4" fill="#FCE7F3" stroke="#1E242B" strokeWidth="1.6" />
-        <path d="M20 25 L14 29 M30 25 L36 20 M22 34 L20 42 M28 34 L31 41" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-        <path d="M36 20 L43 13" stroke="#BE123C" strokeOpacity="0.45" strokeWidth="1" strokeDasharray="2 2" />
-        <polygon points="43,7 48,13 43,19 38,13" fill="#FEF3C7" stroke="#BE123C" strokeWidth="1.2" strokeLinejoin="round" />
-      </svg>
-
-      {/* Tiny floating puppy */}
-      <svg
-        viewBox="0 0 50 40"
-        className="living-float-gentle absolute bottom-[18%] left-[11%] sm:left-[18%] w-11 sm:w-12 opacity-80"
-        style={{ animationDelay: '-1.5s' }}
-        fill="none"
-      >
-        <path d="M13 21 Q8 16 10 12" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-        <ellipse cx="22" cy="23" rx="8.5" ry="5" fill="#FDE68A" stroke="#1E242B" strokeWidth="1.5" />
-        <circle cx="31" cy="17" r="5" fill="#FEF3C7" stroke="#1E242B" strokeWidth="1.5" />
-        <ellipse cx="28" cy="17.5" rx="2" ry="3.8" fill="#D97706" stroke="#1E242B" strokeWidth="1.2" />
-        <circle cx="32.5" cy="16" r="0.9" fill="#1E242B" />
-        <circle cx="35.5" cy="17.5" r="1.1" fill="#1E242B" />
-        <path d="M17 27 L16 32 M27 27 L29 32" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-
-      {/* Tiny floating kitten */}
-      <svg
-        viewBox="0 0 46 42"
-        className="living-float-bob absolute top-[41%] right-[5%] sm:right-[9%] w-10 sm:w-11 opacity-75"
-        style={{ animationDelay: '-3.4s' }}
-        fill="none"
-      >
-        <path d="M15 26 Q8 22 11 15" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-        <ellipse cx="22" cy="25" rx="6.8" ry="6" fill="#F3E8FF" stroke="#1E242B" strokeWidth="1.5" />
-        <circle cx="25" cy="16.5" r="5.2" fill="#FAF5FF" stroke="#1E242B" strokeWidth="1.5" />
-        <polygon points="20,13 19,7 24,11" fill="#E9D5FF" stroke="#1E242B" strokeWidth="1.3" strokeLinejoin="round" />
-        <polygon points="26,11 29,7 30,13" fill="#E9D5FF" stroke="#1E242B" strokeWidth="1.3" strokeLinejoin="round" />
-        <circle cx="24" cy="16" r="0.9" fill="#1E242B" />
-        <circle cx="27.5" cy="16" r="0.9" fill="#1E242B" />
-        <circle cx="26" cy="17.8" r="0.8" fill="#FB7185" />
-      </svg>
+      {/* Original Fantasy Companion Characters */}
+      {budget.showAmbientCharacters && (
+        <>
+          <FantasyCharacter
+            character="knight"
+            className="hidden sm:block absolute top-[28%] left-[7%] w-11 h-12 opacity-75"
+            animationsEnabled={!isPaused}
+          />
+          <FantasyCharacter
+            character="princess-mage"
+            className="hidden sm:block absolute top-[66%] right-[14%] w-11 h-12 opacity-75"
+            animationsEnabled={!isPaused}
+          />
+          <FantasyCharacter
+            character="forest-spirit"
+            className="absolute bottom-[20%] left-[12%] w-10 h-11 opacity-72"
+            animationsEnabled={!isPaused}
+          />
+          <FantasyCharacter
+            character="baby-dragon"
+            mood="happy"
+            className="absolute top-[42%] right-[5%] w-11 h-11 opacity-75"
+            animationsEnabled={!isPaused}
+          />
+          {budget.quality === 'high' && (
+            <>
+              <FantasyCharacter
+                character="sketch-owl"
+                className="hidden md:block absolute top-[18%] left-[26%] w-10 h-11 opacity-65"
+                animationsEnabled={!isPaused}
+              />
+              <FantasyCharacter
+                character="pencil-sprite"
+                mood="happy"
+                className="hidden md:block absolute bottom-[14%] left-[44%] w-9 h-11 opacity-65"
+                animationsEnabled={!isPaused}
+              />
+            </>
+          )}
+        </>
+      )}
 
       {/* Small floating butterflies */}
       <svg
@@ -460,18 +645,20 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         <line x1="22" y1="11" x2="22" y2="25" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
       </svg>
 
-      <svg
-        viewBox="0 0 44 36"
-        className="living-butterfly-path absolute bottom-[28%] left-[32%] w-8 sm:w-9 opacity-75"
-        style={{ animationDelay: '-3.8s' }}
-        fill="none"
-      >
-        <g className="living-butterfly-wings" style={{ animationDelay: '-0.3s' }}>
-          <ellipse cx="15" cy="15" rx="7" ry="5" transform="rotate(-24 15 15)" fill="#FCE7F3" stroke="#BE123C" strokeWidth="1.4" />
-          <ellipse cx="29" cy="15" rx="7" ry="5" transform="rotate(24 29 15)" fill="#FCE7F3" stroke="#BE123C" strokeWidth="1.4" />
-        </g>
-        <line x1="22" y1="11" x2="22" y2="24" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
+      {budget.maxButterflies >= 2 && (
+        <svg
+          viewBox="0 0 44 36"
+          className="living-butterfly-path absolute bottom-[28%] left-[32%] w-8 sm:w-9 opacity-75"
+          style={{ animationDelay: '-3.8s' }}
+          fill="none"
+        >
+          <g className="living-butterfly-wings" style={{ animationDelay: '-0.3s' }}>
+            <ellipse cx="15" cy="15" rx="7" ry="5" transform="rotate(-24 15 15)" fill="#FCE7F3" stroke="#BE123C" strokeWidth="1.4" />
+            <ellipse cx="29" cy="15" rx="7" ry="5" transform="rotate(24 29 15)" fill="#FCE7F3" stroke="#BE123C" strokeWidth="1.4" />
+          </g>
+          <line x1="22" y1="11" x2="22" y2="24" stroke="#1E242B" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      )}
 
       {/* Small gliding birds */}
       <svg
@@ -483,15 +670,6 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         <path d="M46 11 Q52 4 58 11 Q64 4 70 11" stroke="#1E242B" strokeOpacity="0.55" strokeWidth="1.5" strokeLinecap="round" />
       </svg>
 
-      <svg
-        viewBox="0 0 60 28"
-        className="living-bird-glide absolute top-[74%] left-[64%] w-12 sm:w-14 opacity-55"
-        style={{ animationDelay: '-4.4s' }}
-        fill="none"
-      >
-        <path d="M8 16 Q15 8 22 16 Q29 8 36 16" stroke="#1E7F6B" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-
       {/* Floating paper airplanes */}
       <svg
         viewBox="0 0 74 42"
@@ -501,16 +679,6 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         <path d="M4 32 Q20 26 30 22" stroke="#1D63B8" strokeOpacity="0.38" strokeWidth="1.4" strokeDasharray="3 3" strokeLinecap="round" />
         <polygon points="32,20 66,10 44,30 39,23" fill="#FFFDF9" stroke="#1D63B8" strokeWidth="1.7" strokeLinejoin="round" />
         <line x1="39" y1="23" x2="66" y2="10" stroke="#1E242B" strokeOpacity="0.45" strokeWidth="1.2" />
-      </svg>
-
-      <svg
-        viewBox="0 0 74 42"
-        className="living-plane-glide absolute bottom-[22%] left-[8%] w-14 sm:w-18 opacity-65"
-        style={{ animationDelay: '-6s' }}
-        fill="none"
-      >
-        <path d="M4 30 Q18 25 28 21" stroke="#BE123C" strokeOpacity="0.35" strokeWidth="1.3" strokeDasharray="3 3" strokeLinecap="round" />
-        <polygon points="30,19 62,11 42,29 37,22" fill="#FFFDF9" stroke="#BE123C" strokeWidth="1.6" strokeLinejoin="round" />
       </svg>
 
       {/* Tiny floating flowers */}
@@ -527,36 +695,24 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         <circle cx="18" cy="18" r="3.6" fill="#FEF3C7" stroke="#B4690E" strokeWidth="1.2" />
       </svg>
 
-      <svg
-        viewBox="0 0 36 36"
-        className="living-float-spin absolute top-[22%] right-[3%] w-8 sm:w-9 opacity-70"
-        style={{ animationDelay: '-4s' }}
-        fill="none"
-      >
-        <circle cx="18" cy="10" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
-        <circle cx="26" cy="16" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
-        <circle cx="23" cy="25" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
-        <circle cx="13" cy="25" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
-        <circle cx="10" cy="16" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
-        <circle cx="18" cy="18" r="3.4" fill="#FEF3C7" stroke="#B4690E" strokeWidth="1.2" />
-      </svg>
-
-      <svg
-        viewBox="0 0 36 36"
-        className="living-float-spin absolute bottom-[12%] left-[48%] w-7 sm:w-8 opacity-65"
-        style={{ animationDelay: '-8s' }}
-        fill="none"
-      >
-        <circle cx="18" cy="11" r="3.8" fill="#E9D5FF" stroke="#7E22CE" strokeWidth="1.2" />
-        <circle cx="25" cy="16" r="3.8" fill="#E9D5FF" stroke="#7E22CE" strokeWidth="1.2" />
-        <circle cx="22" cy="24" r="3.8" fill="#E9D5FF" stroke="#7E22CE" strokeWidth="1.2" />
-        <circle cx="14" cy="24" r="3.8" fill="#E9D5FF" stroke="#7E22CE" strokeWidth="1.2" />
-        <circle cx="11" cy="16" r="3.8" fill="#E9D5FF" stroke="#7E22CE" strokeWidth="1.2" />
-        <circle cx="18" cy="18" r="3.2" fill="#FEF3C7" stroke="#B4690E" strokeWidth="1.2" />
-      </svg>
+      {budget.showSecondaryLayers && (
+        <svg
+          viewBox="0 0 36 36"
+          className="living-float-spin absolute top-[22%] right-[3%] w-8 sm:w-9 opacity-70"
+          style={{ animationDelay: '-4s' }}
+          fill="none"
+        >
+          <circle cx="18" cy="10" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
+          <circle cx="26" cy="16" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
+          <circle cx="23" cy="25" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
+          <circle cx="13" cy="25" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
+          <circle cx="10" cy="16" r="4" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="1.2" />
+          <circle cx="18" cy="18" r="3.4" fill="#FEF3C7" stroke="#B4690E" strokeWidth="1.2" />
+        </svg>
+      )}
 
       {/* Slowly falling & floating pastel leaves */}
-      {FLOATING_LEAVES.map((leaf) => (
+      {FLOATING_LEAVES.slice(0, budget.maxLeaves).map((leaf) => (
         <svg
           key={leaf.id}
           viewBox="0 0 24 24"
@@ -582,7 +738,7 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
       ))}
 
       {/* Subtle twinkling stars & sparkles distributed across the full sheet */}
-      {SPARKLES.map((sp) => (
+      {SPARKLES.slice(0, budget.maxSparkles).map((sp) => (
         <svg
           key={sp.id}
           viewBox="0 0 24 24"
@@ -608,15 +764,16 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           )}
         </svg>
       ))}
-      {/* Floating creator name DRAGO naturally integrated into the notebook sky */}
+
+      {/* Floating creator name DRAGO naturally integrated into the sky */}
       <div
         className="living-float-bob absolute top-[10%] left-[24%] sm:left-[30%] pointer-events-none select-none"
         style={{ animationDelay: '-1.2s' }}
       >
         <span
-          className="font-signature text-lg sm:text-xl font-bold tracking-[0.14em] text-[#1D63B8]/80"
+          className="font-signature text-lg sm:text-xl font-bold tracking-[0.14em] text-[#7F1D1D]/80"
           style={{
-            textShadow: '0 0 10px rgba(29, 99, 184, 0.25), 0 0 18px rgba(254, 243, 199, 0.7)',
+            textShadow: '0 0 10px rgba(190, 18, 60, 0.25), 0 0 18px rgba(254, 243, 199, 0.7)',
           }}
         >
           DRAGO

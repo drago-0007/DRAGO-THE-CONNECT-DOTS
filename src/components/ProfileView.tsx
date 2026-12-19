@@ -735,7 +735,7 @@ export function ProfileView({
                     maxLength={40}
                     value={igHandleInput}
                     onChange={(e) => setIgHandleInput(e.target.value)}
-                    placeholder="@username"
+                    placeholder="@demo_handle_x9"
                     className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
                   />
                 </div>
@@ -751,7 +751,7 @@ export function ProfileView({
                   type="url"
                   value={igUrlInput}
                   onChange={(e) => setIgUrlInput(e.target.value)}
-                  placeholder="https://www.instagram.com/username/"
+                  placeholder="https://www.instagram.com/demo_profile_x9/"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
                 />
               </div>
@@ -867,7 +867,7 @@ export function ProfileView({
                 autoComplete="email"
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder="DEMO-7XQ9-KP42@example.invalid"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8] disabled:opacity-60"
               />
             </div>
@@ -885,7 +885,7 @@ export function ProfileView({
                 autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
                 value={authPassword}
                 onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="EXAMPLE-NOT-A-REAL-PASSWORD"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8] disabled:opacity-60"
               />
             </div>
@@ -901,7 +901,7 @@ export function ProfileView({
                   disabled={authBusy}
                   value={authDisplayName}
                   onChange={(e) => setAuthDisplayName(e.target.value)}
-                  placeholder={authTab === 'claim' ? 'DRAGO' : 'Player Name'}
+                  placeholder={authTab === 'claim' ? 'DEMO-FOUNDER-00' : 'DEMO-HERO-42'}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8] disabled:opacity-60"
                 />
               </div>
@@ -920,7 +920,7 @@ export function ProfileView({
                     disabled={authBusy}
                     value={authClaimSecret}
                     onChange={(e) => setAuthClaimSecret(e.target.value)}
-                    placeholder="Verification key"
+                    placeholder="DEMO-KEY-9QX2"
                     className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#6D28D9] disabled:opacity-60"
                   />
                 </div>

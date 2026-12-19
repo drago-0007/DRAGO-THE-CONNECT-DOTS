@@ -308,14 +308,22 @@ export interface GameColorSettings {
   winningColor: string;
 }
 
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type SkyMoodTheme = 'auto' | 'dawn' | 'day' | 'sunset' | 'moonlight';
+
 export interface UserSettings {
   soundEnabled: boolean;
   soundVolume: number;
   sfxVolume?: number;
+  musicEnabled?: boolean;
+  musicVolume?: number;
+  ambienceEnabled?: boolean;
   animationsEnabled: boolean;
   pencilSoundEnabled: boolean;
   dotsPaperTheme: 'cream' | 'obsidian';
   founderEffectsEnabled?: boolean;
+  graphicsQuality?: GraphicsQuality;
+  skyTheme?: SkyMoodTheme;
   gameColors?: GameColorSettings;
 }
 

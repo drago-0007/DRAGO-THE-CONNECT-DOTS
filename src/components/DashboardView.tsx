@@ -2,17 +2,22 @@ import { ExternalLink, Gamepad2, Pencil, QrCode, Trophy } from 'lucide-react';
 import {
   GAME_CATALOG,
   type GameId,
+  type GraphicsQuality,
   type MatchRecord,
   type PlayerProfile,
 } from '../../shared/types.ts';
 import { GameIllustration, NotebookHeroIllustration } from './PaperIllustrations.tsx';
 import { FounderBadge } from './FounderBadge.tsx';
 import { PlayerAvatar } from './PlayerAvatar.tsx';
+import { DragoTitleEmblem } from './DragoTitleEmblem.tsx';
+import { FantasyFxOverlay } from './FantasyFxOverlay.tsx';
 import { soundEngine } from '../utils/sound.ts';
 
 interface DashboardViewProps {
   profile: PlayerProfile | null;
   recentMatches: MatchRecord[];
+  animationsEnabled?: boolean;
+  graphicsQuality?: GraphicsQuality;
   onSelectGame: (gameId: GameId) => void;
   onOpenP2P: (gameId?: GameId) => void;
   onOpenAbout: () => void;
@@ -21,23 +26,33 @@ interface DashboardViewProps {
 export function DashboardView({
   profile,
   recentMatches,
+  animationsEnabled = true,
+  graphicsQuality = 'medium',
   onSelectGame,
   onOpenP2P,
   onOpenAbout,
 }: DashboardViewProps) {
   return (
     <div className="space-y-6 animate-paper-settle">
-      {/* Compact Notebook Hero Spread */}
-      <section className="paper-card bg-notebook-sheet overflow-hidden">
+      {/* Compact Fantasy Notebook Hero Spread */}
+      <section className="paper-card bg-notebook-sheet fantasy-glow-border relative overflow-hidden">
         <div className="p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
-          <div className="lg:col-span-7 space-y-3.5 pl-1 sm:pl-4">
+          <div className="lg:col-span-7 space-y-3.5 pl-1 sm:pl-4 relative z-10">
+            <DragoTitleEmblem
+              subtitle="DEMON CASTLE"
+              compact
+              animationsEnabled={animationsEnabled}
+              quality={graphicsQuality}
+              className="-ml-1"
+            />
+
             <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-[#1D63B8]">
               <Pencil className="w-3.5 h-3.5" />
-              <span>Pen &amp; Paper Tabletop • All 8 Games</span>
+              <span>Pen &amp; Paper Fantasy Realm • All 8 Games</span>
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#1E242B] leading-[1.08]">
-              Eight timeless paper games, one clean sketchbook.
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#1E242B] leading-[1.1]">
+              Eight timeless paper games, one living fantasy world.
             </h1>
 
             <p className="text-[#4F5965] text-sm sm:text-base max-w-2xl leading-relaxed">
@@ -51,7 +66,7 @@ export function DashboardView({
                   soundEngine.playCardSelect();
                   onSelectGame('dotsandboxes');
                 }}
-                className="paper-btn inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[44px]"
+                className="paper-btn fantasy-btn-glow inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[44px]"
               >
                 <Gamepad2 className="w-4 h-4" />
                 <span>Play Dots &amp; Boxes</span>
@@ -60,10 +75,10 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => {
-                  soundEngine.playUiClick();
+                  soundEngine.playPortalOpen();
                   onOpenP2P('dotsandboxes');
                 }}
-                className="paper-btn inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[44px]"
+                className="paper-btn fantasy-btn-glow inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[44px]"
               >
                 <QrCode className="w-4 h-4" />
                 <span>Direct P2P Multiplayer</span>
@@ -95,8 +110,15 @@ export function DashboardView({
             )}
           </div>
 
-          <div className="hidden lg:flex lg:col-span-5 items-center justify-center">
-            <NotebookHeroIllustration className="w-full max-w-sm drop-shadow-[0_6px_12px_rgba(30,36,43,0.1)]" />
+          <div className="hidden lg:flex lg:col-span-5 items-center justify-center relative">
+            <FantasyFxOverlay
+              effect="magic-circle"
+              animationsEnabled={animationsEnabled}
+              quality={graphicsQuality}
+              color="#BE123C"
+              className="absolute w-72 h-72 opacity-25"
+            />
+            <NotebookHeroIllustration className="relative z-10 w-full max-w-sm drop-shadow-[0_6px_12px_rgba(30,36,43,0.1)]" />
           </div>
         </div>
       </section>

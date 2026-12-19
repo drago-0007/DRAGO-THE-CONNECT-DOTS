@@ -238,10 +238,17 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
         <div
-          className="fantasy-orb absolute top-1/4 left-1/2 -translate-x-1/2 w-[36rem] h-[24rem] rounded-full opacity-45"
+          className="fantasy-orb absolute top-1/4 left-1/2 -translate-x-1/2 w-[38rem] h-[25rem] rounded-full opacity-50"
           style={{
             background:
-              'radial-gradient(circle, rgba(245, 158, 11, 0.22) 0%, rgba(109, 40, 217, 0.16) 45%, transparent 72%)',
+              'radial-gradient(circle, rgba(190, 18, 60, 0.22) 0%, rgba(17, 24, 39, 0.16) 44%, rgba(245, 158, 11, 0.12) 68%, transparent 78%)',
+          }}
+        />
+        <div
+          className="drago-smoke-drift absolute top-[20%] left-[22%] w-64 h-40 rounded-full opacity-35"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(127, 29, 29, 0.24) 0%, transparent 70%)',
           }}
         />
         {['16%', '34%', '52%', '68%', '84%'].map((left, idx) => (
@@ -252,8 +259,8 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
               left,
               width: idx % 2 === 0 ? '6px' : '4px',
               height: idx % 2 === 0 ? '6px' : '4px',
-              backgroundColor: idx % 2 === 0 ? '#F59E0B' : '#7C3AED',
-              boxShadow: `0 0 10px ${idx % 2 === 0 ? '#F59E0B' : '#7C3AED'}`,
+              backgroundColor: idx % 2 === 0 ? '#DC2626' : '#F59E0B',
+              boxShadow: `0 0 10px ${idx % 2 === 0 ? '#DC2626' : '#F59E0B'}`,
               animationDelay: `${-idx * 2.1}s`,
               animationDuration: `${9 + idx}s`,
             }}
@@ -406,6 +413,42 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
               strokeLinecap="round"
             />
 
+            {/* Subtle dragon wings & glowing eyes emerging behind DEMON CASTLE title */}
+            <g
+              aria-hidden="true"
+              style={{
+                opacity: brandRevealed ? 0.88 : 0.15,
+                transition: 'opacity 550ms ease-out',
+              }}
+            >
+              <g className="dragon-wing-unfold" style={{ transformOrigin: '160px 226px' }}>
+                <path
+                  d="M160 226 C132 204, 96 196, 62 202 C78 212, 78 220, 70 226 C92 224, 110 228, 120 236 Z"
+                  fill="#7F1D1D"
+                  fillOpacity="0.34"
+                  stroke="#111827"
+                  strokeOpacity="0.45"
+                  strokeWidth="1.2"
+                />
+              </g>
+              <g className="dragon-wing-unfold-right" style={{ transformOrigin: '300px 226px' }}>
+                <path
+                  d="M300 226 C328 204, 364 196, 398 202 C382 212, 382 220, 390 226 C368 224, 350 228, 340 236 Z"
+                  fill="#7F1D1D"
+                  fillOpacity="0.34"
+                  stroke="#111827"
+                  strokeOpacity="0.45"
+                  strokeWidth="1.2"
+                />
+              </g>
+              <g className="drago-eye-blink" transform="translate(230, 203)">
+                <ellipse cx="-14" cy="0" rx="4.5" ry="2.2" fill="#DC2626" />
+                <ellipse cx="14" cy="0" rx="4.5" ry="2.2" fill="#DC2626" />
+                <line x1="-14" y1="-2" x2="-14" y2="2" stroke="#111827" strokeWidth="1.1" />
+                <line x1="14" y1="-2" x2="14" y2="2" stroke="#111827" strokeWidth="1.1" />
+              </g>
+            </g>
+
             {/* Step 7: DEMON CASTLE hand-lettering + pencil flourish */}
             <g
               style={{
@@ -418,7 +461,10 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
                 x="230"
                 y="236"
                 textAnchor="middle"
-                fill="#1E242B"
+                fill="#111827"
+                stroke="#DC2626"
+                strokeWidth="0.9"
+                paintOrder="stroke fill"
                 fontFamily="'Cinzel', Georgia, serif"
                 fontSize="30"
                 fontWeight="800"

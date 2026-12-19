@@ -47,6 +47,7 @@ export function RpsGame({ room, state, onAction }: RpsGameProps) {
             soundEngine.playDraw();
           } else if (lastRound.winnerSeat === mySeat) {
             soundEngine.playSuccess();
+            soundEngine.playLightning();
           } else {
             soundEngine.playSoftFail();
           }
@@ -149,12 +150,12 @@ export function RpsGame({ room, state, onAction }: RpsGameProps) {
                     type="button"
                     disabled={disabled}
                     onClick={() => handleChoose(m.id)}
-                    className={`paper-btn p-2.5 sm:p-5 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center min-h-[96px] ${
+                    className={`paper-btn p-2.5 sm:p-5 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center min-h-[96px] transition-all duration-150 ${
                       selected
-                        ? 'bg-[#DBEAFE] border-[#1D63B8]'
+                        ? 'bg-[#DBEAFE] border-[#1D63B8] shadow-[0_0_14px_rgba(29,99,184,0.32)]'
                         : disabled
                           ? 'bg-[#FFFDF9] opacity-50 cursor-default'
-                          : 'bg-[#FFFDF9] hover:bg-[#F7F0E1] cursor-pointer'
+                          : 'fantasy-btn-glow bg-[#FFFDF9] hover:bg-[#F7F0E1] hover:-translate-y-0.5 cursor-pointer'
                     }`}
                   >
                     <RpsHandDrawing move={m.id} className="w-12 h-12 sm:w-20 sm:h-20" />
@@ -170,7 +171,13 @@ export function RpsGame({ room, state, onAction }: RpsGameProps) {
         )}
 
         {lastRound && (
-          <div className="ml-2 sm:ml-4 paper-card-soft p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-around gap-3 sm:gap-4 animate-paper-flip">
+          <div
+            className={`ml-2 sm:ml-4 paper-card-soft p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-around gap-3 sm:gap-4 animate-paper-flip fantasy-transition-fade ${
+              lastRound.winnerSeat === mySeat
+                ? 'ring-2 ring-[#1E7F6B]/50 shadow-[0_0_18px_rgba(30,127,107,0.22)]'
+                : ''
+            }`}
+          >
             <div className="flex items-center gap-3">
               <RpsHandDrawing move={lastRound.choices[0]} className="w-14 h-14" />
               <div>

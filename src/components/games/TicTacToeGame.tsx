@@ -59,8 +59,10 @@ export function TicTacToeGame({
         if (prev[i] === null && state.board[i] !== null) {
           if (localCellRef.current === i) {
             localCellRef.current = null;
+          } else if (state.board[i] === 'X') {
+            soundEngine.playXDraw();
           } else {
-            soundEngine.playTap();
+            soundEngine.playODraw();
           }
         }
       }
@@ -71,7 +73,11 @@ export function TicTacToeGame({
   const handleCell = (index: number) => {
     if (!isMyTurn || state.board[index] !== null) return;
     localCellRef.current = index;
-    soundEngine.playTap();
+    if (mySymbol === 'X') {
+      soundEngine.playXDraw();
+    } else {
+      soundEngine.playODraw();
+    }
     onAction('move', { cellIndex: index });
   };
 
@@ -256,16 +262,26 @@ export function TicTacToeGame({
           })}
 
           {winStart && winEnd && (
-            <path
-              pathLength={100}
-              filter="url(#dc-ttt-win-glow)"
-              d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
-              stroke={colors.winningColor}
-              strokeWidth="6.5"
-              strokeLinecap="round"
-              className="animate-stroke-draw"
-              style={{ animationDelay: '120ms' }}
-            />
+            <g>
+              <path
+                d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
+                stroke={colors.winningColor}
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeOpacity="0.28"
+                className="animate-pulse"
+              />
+              <path
+                pathLength={100}
+                filter="url(#dc-ttt-win-glow)"
+                d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
+                stroke={colors.winningColor}
+                strokeWidth="6.5"
+                strokeLinecap="round"
+                className="animate-stroke-draw"
+                style={{ animationDelay: '120ms' }}
+              />
+            </g>
           )}
         </svg>
 
@@ -279,8 +295,10 @@ export function TicTacToeGame({
                 disabled={!clickable}
                 onClick={() => handleCell(idx)}
                 aria-label={`Row ${Math.floor(idx / 3) + 1} Column ${(idx % 3) + 1}`}
-                className={`w-full h-full rounded-xl transition-colors ${
-                  clickable ? 'hover:bg-black/5 cursor-pointer' : 'cursor-default'
+                className={`w-full h-full rounded-xl transition-all duration-150 ${
+                  clickable
+                    ? 'hover:bg-black/5 hover:scale-[0.97] active:scale-95 cursor-pointer'
+                    : 'cursor-default'
                 }`}
               />
             );

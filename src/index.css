@@ -1143,13 +1143,386 @@ body.game-fullscreen-lock {
   animation: founder-symbol-spark 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* ============================================================================
+   Living Fantasy World, Dragon System, Metallic DRAGO Emblem & VFX Animations
+   (Compositor-only: transform, opacity, filter — mobile GPU friendly)
+   ============================================================================ */
+
+@keyframes drago-title-entrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes drago-smoke-drift {
+  0%, 100% {
+    transform: translate3d(-10px, 0, 0) scale(0.95);
+    opacity: 0.36;
+  }
+  50% {
+    transform: translate3d(12px, -10px, 0) scale(1.16);
+    opacity: 0.72;
+  }
+}
+
+@keyframes drago-eye-blink {
+  0%, 44%, 49%, 100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  46%, 47% {
+    transform: scaleY(0.12);
+    opacity: 0.6;
+  }
+}
+
+@keyframes dragon-wing-unfold-left {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-7deg) scale(1.03); }
+}
+
+@keyframes dragon-wing-unfold-right {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(7deg) scale(1.03); }
+}
+
+@keyframes dragon-wing-flap {
+  0%, 100% { transform: rotate(-10deg) scaleY(1); }
+  50% { transform: rotate(12deg) scaleY(0.84); }
+}
+
+@keyframes dragon-tail-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes dragon-soar-path {
+  0% {
+    transform: translate3d(-16vw, 8px, 0) scale(0.85);
+    opacity: 0;
+  }
+  10% { opacity: 0.72; }
+  50% { transform: translate3d(42vw, -18px, 0) scale(1); opacity: 0.8; }
+  90% { opacity: 0.68; }
+  100% {
+    transform: translate3d(110vw, 10px, 0) scale(0.82);
+    opacity: 0;
+  }
+}
+
+@keyframes dragon-peek-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+
+@keyframes dragon-victory-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(40px, -18px, 0) scale(0.6);
+  }
+  45% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  100% {
+    opacity: 0.9;
+    transform: translate3d(-4px, -4px, 0) scale(1);
+  }
+}
+
+@keyframes fantasy-fog-drift {
+  0%, 100% { transform: translate3d(-3%, 0, 0); opacity: 0.24; }
+  50% { transform: translate3d(3%, -4px, 0); opacity: 0.42; }
+}
+
+@keyframes fantasy-firefly-wander {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  25% {
+    transform: translate3d(16px, -14px, 0) scale(1.2);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(-8px, -28px, 0) scale(0.9);
+    opacity: 0.55;
+  }
+  75% {
+    transform: translate3d(-18px, -10px, 0) scale(1.15);
+    opacity: 0.9;
+  }
+}
+
+@keyframes fantasy-crystal-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+    filter: drop-shadow(0 0 6px rgba(124, 58, 237, 0.35));
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(2deg);
+    filter: drop-shadow(0 0 12px rgba(29, 99, 184, 0.5));
+  }
+}
+
+@keyframes fantasy-magic-circle-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes fantasy-lightning-flash {
+  0%, 88%, 100% { opacity: 0; }
+  90% { opacity: 0.95; }
+  92% { opacity: 0.2; }
+  94% { opacity: 0.85; }
+  97% { opacity: 0; }
+}
+
+@keyframes fantasy-victory-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) rotate(0deg) scale(0.7);
+  }
+  15% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, 120px, 0) rotate(280deg) scale(1.1);
+  }
+}
+
+@keyframes fantasy-char-hop {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  40% { transform: translate3d(0, -9px, 0) scale(1.04, 0.96); }
+  65% { transform: translate3d(0, -2px, 0) scale(0.98, 1.03); }
+}
+
+@keyframes fantasy-char-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035, 0.98); }
+}
+
+@keyframes fantasy-tree-sway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes fantasy-sky-cycle {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.68; }
+}
+
+@keyframes fantasy-btn-glow-pulse {
+  0%, 100% { box-shadow: 0 3px 0 rgba(30, 36, 43, 0.16), 0 0 0 rgba(190, 18, 60, 0); }
+  50% { box-shadow: 0 4px 14px rgba(190, 18, 60, 0.24), 0 0 12px rgba(29, 99, 184, 0.22); }
+}
+
+@keyframes fantasy-rainbow-shimmer {
+  0%, 100% { filter: hue-rotate(0deg) brightness(1); }
+  50% { filter: hue-rotate(36deg) brightness(1.08); }
+}
+
+@keyframes fantasy-transition-fade {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes fantasy-transition-slide {
+  0% { opacity: 0; transform: translate3d(-14px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.drago-title-entrance {
+  animation: drago-title-entrance 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.drago-smoke-drift {
+  animation: drago-smoke-drift 7.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.drago-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: drago-eye-blink 4.8s ease-in-out infinite;
+}
+
+.dragon-wing-unfold {
+  animation: dragon-wing-unfold-left 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.dragon-wing-unfold-right {
+  animation: dragon-wing-unfold-right 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.dragon-wing-flap {
+  animation: dragon-wing-flap 1.25s ease-in-out infinite;
+  will-change: transform;
+}
+
+.dragon-wing-flap-delayed {
+  animation: dragon-wing-flap 1.25s ease-in-out -0.14s infinite;
+  will-change: transform;
+}
+
+.dragon-tail-sway {
+  animation: dragon-tail-sway 3.2s ease-in-out infinite;
+}
+
+.dragon-soar-path {
+  animation: dragon-soar-path 26s linear infinite;
+  will-change: transform, opacity;
+}
+
+.dragon-peek-float {
+  animation: dragon-peek-float 4.8s ease-in-out infinite;
+}
+
+.dragon-victory-sweep {
+  animation: dragon-victory-sweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fantasy-fog-drift {
+  animation: fantasy-fog-drift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fantasy-firefly {
+  animation: fantasy-firefly-wander 7.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fantasy-crystal-float {
+  animation: fantasy-crystal-float 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fantasy-magic-circle {
+  animation: fantasy-magic-circle-spin 22s linear infinite;
+  will-change: transform;
+}
+
+.fantasy-portal-spin {
+  animation: fantasy-magic-circle-spin 8s linear infinite;
+  will-change: transform;
+}
+
+.fantasy-lightning-streak {
+  animation: fantasy-lightning-flash 3.2s ease-in-out infinite;
+}
+
+.fantasy-victory-burst {
+  animation: fantasy-victory-fall 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.fantasy-char-hop {
+  animation: fantasy-char-hop 1.4s ease-in-out infinite;
+}
+
+.fantasy-char-breathe {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: fantasy-char-breathe 3.6s ease-in-out infinite;
+}
+
+.fantasy-tree-sway {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: fantasy-tree-sway 4.4s ease-in-out infinite;
+}
+
+.fantasy-sky-overlay {
+  transition: background 1.2s ease;
+  animation: fantasy-sky-cycle 14s ease-in-out infinite;
+}
+
+.fantasy-btn-glow:hover:not(:disabled) {
+  animation: fantasy-btn-glow-pulse 2.2s ease-in-out infinite;
+}
+
+.fantasy-rainbow-shimmer {
+  animation: fantasy-rainbow-shimmer 4s ease-in-out infinite;
+}
+
+.fantasy-transition-fade {
+  animation: fantasy-transition-fade 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fantasy-transition-slide {
+  animation: fantasy-transition-slide 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Pause every descendant animation inside paused living background or reduced motion */
+.living-bg-paused,
+.living-bg-paused * {
+  animation-play-state: paused !important;
+}
+
+.reduced-motion .drago-title-entrance,
+.reduced-motion .drago-smoke-drift,
+.reduced-motion .drago-eye-blink,
+.reduced-motion .dragon-wing-unfold,
+.reduced-motion .dragon-wing-unfold-right,
+.reduced-motion .dragon-wing-flap,
+.reduced-motion .dragon-wing-flap-delayed,
+.reduced-motion .dragon-tail-sway,
+.reduced-motion .dragon-soar-path,
+.reduced-motion .dragon-peek-float,
+.reduced-motion .dragon-victory-sweep,
+.reduced-motion .fantasy-fog-drift,
+.reduced-motion .fantasy-firefly,
+.reduced-motion .fantasy-crystal-float,
+.reduced-motion .fantasy-magic-circle,
+.reduced-motion .fantasy-portal-spin,
+.reduced-motion .fantasy-lightning-streak,
+.reduced-motion .fantasy-victory-burst,
+.reduced-motion .fantasy-char-hop,
+.reduced-motion .fantasy-char-breathe,
+.reduced-motion .fantasy-tree-sway,
+.reduced-motion .fantasy-sky-overlay,
+.reduced-motion .fantasy-btn-glow,
+.reduced-motion .fantasy-rainbow-shimmer {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fantasy-glow-border,
   .fantasy-ember,
   .fantasy-orb,
   .fantasy-title-glow,
   .founder-aura-frame,
-  .founder-symbol-glow {
+  .founder-symbol-glow,
+  .drago-title-entrance,
+  .drago-smoke-drift,
+  .drago-eye-blink,
+  .dragon-wing-unfold,
+  .dragon-wing-unfold-right,
+  .dragon-wing-flap,
+  .dragon-wing-flap-delayed,
+  .dragon-tail-sway,
+  .dragon-soar-path,
+  .dragon-peek-float,
+  .dragon-victory-sweep,
+  .fantasy-fog-drift,
+  .fantasy-firefly,
+  .fantasy-crystal-float,
+  .fantasy-magic-circle,
+  .fantasy-portal-spin,
+  .fantasy-lightning-streak,
+  .fantasy-victory-burst,
+  .fantasy-char-hop,
+  .fantasy-char-breathe,
+  .fantasy-tree-sway,
+  .fantasy-sky-overlay,
+  .fantasy-btn-glow,
+  .fantasy-rainbow-shimmer {
     animation: none !important;
   }
 }

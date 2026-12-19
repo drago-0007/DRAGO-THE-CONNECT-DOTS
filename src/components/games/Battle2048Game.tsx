@@ -18,11 +18,11 @@ const TILE_PAPER_STYLES: Record<number, string> = {
   16: 'bg-[#BFDBFE] border-[#1D63B8] text-[#1E3A8A]',
   32: 'bg-[#FEF3C7] border-[#B4690E] text-[#92400E]',
   64: 'bg-[#FDE68A] border-[#B4690E] text-[#78350F]',
-  128: 'bg-[#FCE7F3] border-[#BE123C] text-[#9F1239]',
-  256: 'bg-[#FBCFE8] border-[#BE123C] text-[#881337]',
-  512: 'bg-[#ECFDF5] border-[#1E7F6B] text-[#065F46]',
-  1024: 'bg-[#A7F3D0] border-[#1E7F6B] text-[#064E3B]',
-  2048: 'bg-[#FEF08A] border-[#1E242B] text-[#1E242B] ring-2 ring-[#B4690E]/40',
+  128: 'bg-[#FCE7F3] border-[#BE123C] text-[#9F1239] shadow-[0_0_10px_rgba(190,18,60,0.28)]',
+  256: 'bg-[#FBCFE8] border-[#BE123C] text-[#881337] shadow-[0_0_12px_rgba(190,18,60,0.36)]',
+  512: 'bg-[#ECFDF5] border-[#1E7F6B] text-[#065F46] shadow-[0_0_14px_rgba(30,127,107,0.4)]',
+  1024: 'bg-[#A7F3D0] border-[#1E7F6B] text-[#064E3B] shadow-[0_0_16px_rgba(30,127,107,0.5)]',
+  2048: 'bg-[#FEF08A] border-[#1E242B] text-[#1E242B] ring-2 ring-[#B4690E]/50 shadow-[0_0_20px_rgba(245,158,11,0.6)]',
 };
 
 export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
@@ -67,6 +67,9 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
 
       if (crossedMilestone) {
         soundEngine.playHighTile();
+        if (myBoard.highestTile >= 512) {
+          soundEngine.playFireWhoosh();
+        }
       } else if (merged) {
         soundEngine.playTileSlide();
         soundEngine.playMatchPop();
@@ -183,7 +186,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('up')}
               aria-label="Slide Up"
-              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn fantasy-btn-glow min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowUp className="w-4 h-4" />
             </button>
@@ -193,7 +196,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('left')}
               aria-label="Slide Left"
-              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn fantasy-btn-glow min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -202,7 +205,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('down')}
               aria-label="Slide Down"
-              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn fantasy-btn-glow min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowDown className="w-4 h-4" />
             </button>
@@ -211,7 +214,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('right')}
               aria-label="Slide Right"
-              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn fantasy-btn-glow min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -224,7 +227,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
                 soundEngine.playConfirm();
                 onAction('finish');
               }}
-              className="paper-btn px-4 py-2.5 bg-[#F7F0E1] hover:bg-[#FCE7F3] text-[#1E242B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[44px]"
+              className="paper-btn fantasy-btn-glow px-4 py-2.5 bg-[#F7F0E1] hover:bg-[#FCE7F3] text-[#1E242B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[44px]"
             >
               <Flag className="w-3.5 h-3.5 text-[#BE123C]" />
               <span>Finish &amp; Save Score</span>

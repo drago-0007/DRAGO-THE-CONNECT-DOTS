@@ -21,6 +21,7 @@ import {
   PencilProgressIndicator,
   VictorySketchCelebration,
 } from './PaperEffects.tsx';
+import { FantasyFxOverlay } from './FantasyFxOverlay.tsx';
 
 export interface ArenaP2PStatus {
   role: 'host' | 'guest';
@@ -426,10 +427,24 @@ export function GameArena({
         </div>
       )}
 
-      {/* Finished Banner with Hand-Drawn Celebration */}
+      {/* Finished Banner with Hand-Drawn Celebration & Fantasy VFX */}
       {room.status === 'finished' && (
-        <div className="paper-card p-4 sm:p-5 bg-[#FEF3C7]/28 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-paper-settle">
-          <div className="flex items-center gap-3">
+        <div className="relative overflow-hidden paper-card p-4 sm:p-5 bg-[#FEF3C7]/28 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-paper-settle">
+          {winnerSummary.outcome === 'win' && (
+            <FantasyFxOverlay
+              effect="victory-shower"
+              animationsEnabled={settings.animationsEnabled}
+              quality={settings.graphicsQuality}
+            />
+          )}
+          {winnerSummary.outcome === 'draw' && (
+            <FantasyFxOverlay
+              effect="draw-shimmer"
+              animationsEnabled={settings.animationsEnabled}
+              quality={settings.graphicsQuality}
+            />
+          )}
+          <div className="relative z-10 flex items-center gap-3">
             {winnerSummary.outcome === 'win' ? (
               <VictorySketchCelebration className="w-24 h-12 shrink-0" />
             ) : winnerSummary.outcome === 'draw' ? (
@@ -467,7 +482,7 @@ export function GameArena({
             type="button"
             onClick={onRematch}
             disabled={myRematchVoted}
-            className="paper-btn px-4 py-2.5 bg-[#1D63B8] hover:bg-[#175197] disabled:opacity-60 text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
+            className="relative z-10 paper-btn fantasy-btn-glow px-4 py-2.5 bg-[#1D63B8] hover:bg-[#175197] disabled:opacity-60 text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
           >
             <RotateCcw className="w-4 h-4" />
             <span>{myRematchVoted ? 'Voted for Rematch' : 'Play Rematch'}</span>

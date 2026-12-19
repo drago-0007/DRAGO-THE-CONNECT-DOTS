@@ -363,7 +363,7 @@ export function FounderVipView({
                     required
                     value={newPassId}
                     onChange={(e) => setNewPassId(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                    placeholder="VIP ID (1–9 digits)"
+                    placeholder="DEMO-ID (1–9 digits)"
                     aria-label="New VIP ID"
                     className="px-3 py-2.5 rounded-xl bg-[#FFFDF9]/75 border border-[#1E242B]/35 font-mono text-sm text-[#1E242B]"
                   />
@@ -374,7 +374,7 @@ export function FounderVipView({
                     required
                     value={newPassPw}
                     onChange={(e) => setNewPassPw(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                    placeholder="Password (1–8 digits)"
+                    placeholder="DEMO-PIN (1–8 digits)"
                     aria-label="New VIP Password"
                     className="px-3 py-2.5 rounded-xl bg-[#FFFDF9]/75 border border-[#1E242B]/35 font-mono text-sm text-[#1E242B]"
                   />
@@ -531,7 +531,7 @@ export function FounderVipView({
                     disabled={vipBusy}
                     value={vipIdInput}
                     onChange={(e) => setVipIdInput(e.target.value.replace(/\D/g, '').slice(0, 9))}
-                    placeholder="e.g. 12345"
+                    placeholder="DEMO-ID (1–9 digits)"
                     aria-label="VIP ID"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#1E242B]/40 font-mono text-sm text-[#1E242B] focus:outline-none focus:border-[#B4690E]"
                   />
@@ -552,7 +552,7 @@ export function FounderVipView({
                       onChange={(e) =>
                         setVipPasswordInput(e.target.value.replace(/\D/g, '').slice(0, 8))
                       }
-                      placeholder="••••"
+                      placeholder="DEMO-PIN (1–8 digits)"
                       aria-label="VIP Password"
                       className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border border-[#1E242B]/40 font-mono text-sm text-[#1E242B] focus:outline-none focus:border-[#B4690E]"
                     />

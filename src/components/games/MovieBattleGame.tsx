@@ -36,6 +36,7 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
     if (fb && fb !== prevFeedbackRef.current && !state.finished) {
       if (fb.correct) {
         soundEngine.playSuccess();
+        soundEngine.playMagicSpell();
       } else if (fb.seat === mySeat) {
         soundEngine.playSoftFail();
       }
@@ -89,7 +90,11 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
         </div>
 
         <div key={round.round} className="pl-2 sm:pl-4 space-y-4 sm:space-y-5 animate-paper-settle">
-          <div className="paper-card-soft p-4 sm:p-5 text-center space-y-2">
+          <div
+            className={`paper-card-soft p-4 sm:p-5 text-center space-y-2 transition-shadow ${
+              round.revealedTitle ? 'ring-2 ring-[#F59E0B]/55 shadow-[0_0_20px_rgba(245,158,11,0.28)]' : ''
+            }`}
+          >
             <div className="text-xs font-bold uppercase tracking-widest text-[#5B6472]">Mystery Title</div>
             <div className="font-display text-2xl sm:text-4xl font-bold tracking-[0.14em] sm:tracking-[0.18em] text-[#1E242B] break-words">
               {round.revealedTitle || round.maskedTitle}
@@ -133,7 +138,7 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
             <button
               type="submit"
               disabled={room.status !== 'playing' || round.revealedTitle !== null || !guess.trim()}
-              className="paper-btn px-5 py-3 bg-[#1D63B8] hover:bg-[#175197] disabled:opacity-45 text-[#FFFDF9] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
+              className="paper-btn fantasy-btn-glow px-5 py-3 bg-[#1D63B8] hover:bg-[#175197] disabled:opacity-45 text-[#FFFDF9] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
             >
               <Send className="w-4 h-4" />
               <span>Guess Title</span>
@@ -145,7 +150,7 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
                 soundEngine.playUiClick();
                 onAction('skip');
               }}
-              className="paper-btn px-4 py-3 bg-[#F7F0E1] hover:bg-[#EFE4CC] disabled:opacity-45 text-[#1E242B] text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-h-[46px]"
+              className="paper-btn fantasy-btn-glow px-4 py-3 bg-[#F7F0E1] hover:bg-[#EFE4CC] disabled:opacity-45 text-[#1E242B] text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-h-[46px]"
             >
               <SkipForward className="w-4 h-4 text-[#B4690E]" />
               <span>

@@ -31,6 +31,7 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
     if (prevMatched !== null && prevLocked !== null) {
       if (totalMatched > prevMatched && room.status !== 'finished') {
         soundEngine.playMatchPop();
+        soundEngine.playCrystalActivate();
       } else if (!prevLocked && state.locked && totalMatched === prevMatched) {
         soundEngine.playSoftFail();
       }
@@ -113,17 +114,17 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
               onClick={() => handleFlip(card.index)}
               className={`${
                 isLargeDeck ? 'aspect-square sm:aspect-[4/5]' : 'aspect-[4/5] sm:aspect-[3/4]'
-              } rounded-xl border-2 flex flex-col items-center justify-center p-1.5 sm:p-2 transition-transform ${
+              } rounded-xl border-2 flex flex-col items-center justify-center p-1.5 sm:p-2 transition-all duration-150 ${
                 isOpen
                   ? `animate-paper-flip ${
                       card.matchedBySeat !== null
                         ? matchedByP1
-                          ? 'bg-[#DBEAFE] border-[#1D63B8]'
-                          : 'bg-[#FCE7F3] border-[#BE123C]'
+                          ? 'bg-[#DBEAFE] border-[#1D63B8] shadow-[0_0_12px_rgba(29,99,184,0.32)]'
+                          : 'bg-[#FCE7F3] border-[#BE123C] shadow-[0_0_12px_rgba(190,18,60,0.32)]'
                         : 'bg-[#FFFDF9] border-[#1E242B]'
                     }`
                   : `bg-[#F1E8D5] border-[#1E242B] shadow-[2px_3px_0px_rgba(30,36,43,0.16)] ${
-                      clickable ? 'hover:-translate-y-0.5 cursor-pointer' : 'cursor-default opacity-80'
+                      clickable ? 'fantasy-btn-glow hover:-translate-y-0.5 hover:border-[#1D63B8] cursor-pointer' : 'cursor-default opacity-80'
                     }`
               }`}
             >
