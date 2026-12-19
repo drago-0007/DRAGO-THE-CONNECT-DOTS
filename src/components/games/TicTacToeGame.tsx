@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react';
 import type { RoomViewState, TicTacToeViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface TicTacToeGameProps {
   room: RoomViewState;
@@ -20,56 +22,93 @@ const CELL_CENTERS: { x: number; y: number }[] = [
 ];
 
 export function TicTacToeGame({ room, state, onAction }: TicTacToeGameProps) {
-  const mySeat = room.mySeat ?? 0;
+  const isLocalPassAndPlay = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const isRobotMode = room.code === 'ROBOT';
+  const mySeat = isLocalPassAndPlay ? state.turnSeat : (room.mySeat ?? 0);
   const isMyTurn = room.status === 'playing' && state.turnSeat === mySeat;
   const p1 = room.players[0];
   const p2 = room.players[1];
+  const activePlayer = state.turnSeat === 0 ? p1 : p2;
+  const winnerPlayer = state.winnerSeat === 0 ? p1 : p2;
   const mySymbol = mySeat === 0 ? 'X' : 'O';
+  const prevBoardRef = useRef<Array<'X' | 'O' | null> | null>(null);
+  const localCellRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const prev = prevBoardRef.current;
+    if (prev) {
+      for (let i = 0; i < state.board.length; i++) {
+        if (prev[i] === null && state.board[i] !== null) {
+          if (localCellRef.current === i) {
+            localCellRef.current = null;
+          } else {
+            soundEngine.playTap();
+          }
+        }
+      }
+    }
+    prevBoardRef.current = [...state.board];
+  }, [state.board]);
 
   const handleCell = (index: number) => {
     if (!isMyTurn || state.board[index] !== null) return;
-    soundEngine.playPencilStroke();
+    localCellRef.current = index;
+    soundEngine.playTap();
     onAction('move', { cellIndex: index });
   };
 
   const winStart = state.winningLine ? CELL_CENTERS[state.winningLine[0]] : null;
   const winEnd = state.winningLine ? CELL_CENTERS[state.winningLine[2]] : null;
 
+  const statusText =
+    room.status === 'finished'
+      ? state.isDraw
+        ? 'Drawn on Paper!'
+        : !isLocalPassAndPlay && state.winnerSeat === (room.mySeat ?? 0)
+          ? 'You Win!'
+          : `${winnerPlayer?.name || 'Opponent'} Wins!`
+      : isLocalPassAndPlay
+        ? `${activePlayer?.name || `Player ${state.turnSeat + 1}`}'s Turn (${mySymbol})`
+        : isMyTurn
+          ? `Your Turn (${mySymbol})`
+          : isRobotMode || p2?.isBot
+            ? 'DotBot Thinking...'
+            : 'Opponent Sketching...';
+
   return (
-    <div className="paper-card bg-notebook-sheet p-6 sm:p-8 flex flex-col items-center gap-6">
-      <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-sm">
+    <div className="paper-card bg-notebook-sheet p-4 sm:p-7 flex flex-col items-center gap-4 sm:gap-6">
+      <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-5 text-xs sm:text-sm">
         <div
-          className={`px-4 py-2 rounded-xl border-2 font-semibold transition-colors ${
+          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5 ${
             state.turnSeat === 0 && room.status === 'playing'
               ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
               : 'bg-[#FFFDF9] border-[#1E242B]/30 text-[#4F5965]'
           }`}
         >
-          {p1?.name || 'Player 1'} · Pencil X
-        </div>
-
-        <div className="font-display text-lg font-bold text-[#1E242B]">
-          {room.status === 'finished'
-            ? state.isDraw
-              ? 'Drawn on Paper!'
-              : `${state.winnerSeat === 0 ? p1?.name : p2?.name} Wins!`
-            : isMyTurn
-              ? `Your Turn (${mySymbol})`
-              : 'Opponent Sketching...'}
+          <span>{p1?.name || 'Player 1'} · X</span>
+          {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
         </div>
 
         <div
-          className={`px-4 py-2 rounded-xl border-2 font-semibold transition-colors ${
+          key={`${room.status}-${state.turnSeat}`}
+          className="font-display text-base sm:text-lg font-bold text-[#1E242B] animate-turn-pop text-center"
+        >
+          {statusText}
+        </div>
+
+        <div
+          className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5 ${
             state.turnSeat === 1 && room.status === 'playing'
               ? 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
               : 'bg-[#FFFDF9] border-[#1E242B]/30 text-[#4F5965]'
           }`}
         >
-          {p2?.name || 'Player 2'} · Pencil O
+          <span>{p2?.name || 'Player 2'} · O</span>
+          {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
         </div>
       </div>
 
-      <div className="relative w-72 h-72 sm:w-80 sm:h-80">
+      <div className="relative w-[min(82vw,20rem)] aspect-square">
         <svg viewBox="0 0 300 300" className="w-full h-full" fill="none">
           <path d="M100 12 Q98 150 99 288" stroke="#1E242B" strokeWidth="3.5" strokeLinecap="round" />
           <path d="M200 12 Q202 150 201 288" stroke="#1E242B" strokeWidth="3.5" strokeLinecap="round" />

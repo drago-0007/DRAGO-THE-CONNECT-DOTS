@@ -1,326 +1,200 @@
-import { useState } from 'react';
-import { ArrowRight, Bot, ExternalLink, Pencil, PlusCircle, Trophy, Users } from 'lucide-react';
+import { ExternalLink, Gamepad2, Pencil, QrCode, Trophy } from 'lucide-react';
 import {
   GAME_CATALOG,
-  type DotBotDifficulty,
-  type DotsSize,
   type GameId,
   type MatchRecord,
   type PlayerProfile,
-  type RoomOptions,
 } from '../../shared/types.ts';
 import { GameIllustration, NotebookHeroIllustration } from './PaperIllustrations.tsx';
+import { FounderBadge } from './FounderBadge.tsx';
+import { PlayerAvatar } from './PlayerAvatar.tsx';
+import { soundEngine } from '../utils/sound.ts';
 
 interface DashboardViewProps {
   profile: PlayerProfile | null;
   recentMatches: MatchRecord[];
-  onPlayGame: (gameId: GameId, options?: RoomOptions) => void;
-  onJoinCode: (code: string) => void;
-  onOpenRooms: () => void;
+  onSelectGame: (gameId: GameId) => void;
+  onOpenP2P: (gameId?: GameId) => void;
   onOpenAbout: () => void;
 }
-
-const DOTBOT_DIFFS: { id: DotBotDifficulty; label: string; desc: string }[] = [
-  { id: 'easy', label: 'Easy', desc: 'Casual sketching' },
-  { id: 'normal', label: 'Normal', desc: 'Smart box play' },
-  { id: 'hard', label: 'Hard', desc: 'Chain traps' },
-  { id: 'expert', label: 'Expert', desc: 'Master strategist' },
-];
-
-const BOARD_SIZES: { id: DotsSize; label: string; sub: string }[] = [
-  { id: 50, label: '50 Dots', sub: '10 × 5 Quick' },
-  { id: 100, label: '100 Dots', sub: '10 × 10 Classic' },
-  { id: 200, label: '200 Dots', sub: '20 × 10 Marathon' },
-];
 
 export function DashboardView({
   profile,
   recentMatches,
-  onPlayGame,
-  onJoinCode,
-  onOpenRooms,
+  onSelectGame,
+  onOpenP2P,
   onOpenAbout,
 }: DashboardViewProps) {
-  const [selectedDiff, setSelectedDiff] = useState<DotBotDifficulty>('normal');
-  const [selectedDotsSize, setSelectedDotsSize] = useState<DotsSize>(50);
-  const [selectedGameId, setSelectedGameId] = useState<GameId>('dotsandboxes');
-  const [roomCodeInput, setRoomCodeInput] = useState('');
-
-  const handleJoinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = roomCodeInput.trim().toUpperCase();
-    if (cleaned.length >= 4) {
-      onJoinCode(cleaned);
-    }
-  };
-
   return (
-    <div className="space-y-8 animate-paper-settle">
-      {/* Notebook Hero Spread */}
+    <div className="space-y-6 animate-paper-settle">
+      {/* Compact Notebook Hero Spread */}
       <section className="paper-card bg-notebook-sheet overflow-hidden">
-        <div className="p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-5 pl-2 sm:pl-5">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#1D63B8]">
+        <div className="p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+          <div className="lg:col-span-7 space-y-3.5 pl-1 sm:pl-4">
+            <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-[#1D63B8]">
               <Pencil className="w-3.5 h-3.5" />
-              <span>Real-Time Pen &amp; Paper Tabletop</span>
+              <span>Pen &amp; Paper Tabletop • All 8 Games</span>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-[#1E242B] leading-[1.06]">
-              Eight timeless paper games, drawn live with friends.
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#1E242B] leading-[1.08]">
+              Eight timeless paper games, one clean sketchbook.
             </h1>
 
-            <p className="text-[#4F5965] text-base sm:text-lg max-w-2xl leading-relaxed">
-              Sketch colored-pencil lines in Dots and Boxes, puzzle through graph-paper 2048, crack six-digit codes on
-              ruled notepads, and challenge DotBot AI—all synced in real time.
+            <p className="text-[#4F5965] text-sm sm:text-base max-w-2xl leading-relaxed">
+              Play Offline pass &amp; play, challenge DotBot offline, or connect directly with friends over Wi-Fi LAN and P2P — no server required.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() =>
-                  onPlayGame('dotsandboxes', {
-                    vsBot: true,
-                    botDifficulty: selectedDiff,
-                    dotsSize: selectedDotsSize,
-                  })
-                }
-                className="paper-btn inline-flex items-center gap-2 px-5 py-3 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[46px]"
+                onClick={() => {
+                  soundEngine.playCardSelect();
+                  onSelectGame('dotsandboxes');
+                }}
+                className="paper-btn inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[44px]"
               >
-                <Bot className="w-4 h-4" />
-                <span>Sketch vs DotBot ({selectedDotsSize} Dots)</span>
+                <Gamepad2 className="w-4 h-4" />
+                <span>Play Dots &amp; Boxes</span>
               </button>
 
               <button
                 type="button"
-                onClick={() =>
-                  onPlayGame('dotsandboxes', {
-                    vsBot: false,
-                    dotsSize: selectedDotsSize,
-                  })
-                }
-                className="paper-btn inline-flex items-center gap-2 px-5 py-3 bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#1E242B] font-semibold text-sm cursor-pointer min-h-[46px]"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onOpenP2P('dotsandboxes');
+                }}
+                className="paper-btn inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-[#FFFDF9] font-semibold text-sm cursor-pointer min-h-[44px]"
               >
-                <PlusCircle className="w-4 h-4 text-[#BE123C]" />
-                <span>Create Friend Room</span>
+                <QrCode className="w-4 h-4" />
+                <span>Direct P2P Multiplayer</span>
               </button>
-
-              <form onSubmit={handleJoinSubmit} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  maxLength={8}
-                  value={roomCodeInput}
-                  onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Room code"
-                  aria-label="Join room by code"
-                  className="w-32 px-3 py-2.5 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B]/60 text-[#1E242B] text-sm font-mono uppercase tracking-widest placeholder:text-[#7C8594] placeholder:normal-case placeholder:tracking-normal focus:outline-none focus:border-[#1D63B8] min-h-[46px]"
-                />
-                <button
-                  type="submit"
-                  className="paper-btn px-4 py-2.5 bg-[#F1E8D5] hover:bg-[#E7DBC1] text-[#1E242B] text-sm font-semibold cursor-pointer min-h-[46px]"
-                >
-                  Join
-                </button>
-              </form>
             </div>
 
             {profile && (
-              <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-[#4F5965] border-t border-[#1E242B]/15">
-                <span>
-                  Notebook of <strong className="text-[#1E242B]">{profile.name}</strong>
+              <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-[#4F5965] border-t border-[#1E242B]/15">
+                <span className="inline-flex items-center gap-2 flex-wrap">
+                  <PlayerAvatar
+                    name={profile.name}
+                    avatarUrl={profile.avatarUrl}
+                    avatarColor={profile.avatarColor}
+                    isFounder={Boolean(profile.isFounder)}
+                    size="xs"
+                  />
+                  <span>
+                    Notebook of <strong className="text-[#1E242B]">{profile.name}</strong>
+                  </span>
+                  {profile.isFounder && <FounderBadge label={profile.founderBadge} size="xs" />}
                 </span>
                 <span className="tabular-nums text-[#1E7F6B] font-semibold">
-                  {profile.wins} Wins · {profile.losses} Losses · {profile.draws} Draws
+                  {profile.wins}W · {profile.losses}L · {profile.draws}D
                 </span>
                 <span className="tabular-nums text-[#1D63B8] font-semibold">
-                  {profile.matchesPlayed} Total Matches
+                  {profile.matchesPlayed} Matches
                 </span>
               </div>
             )}
           </div>
 
-          <div className="lg:col-span-5 flex items-center justify-center">
-            <NotebookHeroIllustration className="w-full max-w-md drop-shadow-[0_6px_12px_rgba(30,36,43,0.1)]" />
+          <div className="hidden lg:flex lg:col-span-5 items-center justify-center">
+            <NotebookHeroIllustration className="w-full max-w-sm drop-shadow-[0_6px_12px_rgba(30,36,43,0.1)]" />
           </div>
         </div>
       </section>
 
-      {/* Dots & Boxes Sketchpad Setup */}
-      <section className="paper-card p-6 sm:p-7">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#1E242B]/15">
+      {/* All Eight Paper Games Catalog — Clean 3-Mode Standardized Entry */}
+      <section className="space-y-3.5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">
-              Dots &amp; Boxes Sketchpad Setup
-            </h2>
-            <p className="text-sm text-[#4F5965] mt-0.5">
-              Choose your grid sheet size and DotBot pencil difficulty before stepping onto the full-screen canvas.
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">All Eight Games</h2>
+            <p className="text-xs sm:text-sm text-[#4F5965]">
+              Tap any game to choose <strong>Play Offline</strong>, <strong>Play With Robot</strong>, or <strong>Play Multiplayer</strong>.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenRooms}
-            className="paper-btn self-start inline-flex items-center gap-2 px-4 py-2 bg-[#F7F0E1] hover:bg-[#EFE5CF] text-[#1E242B] text-sm font-semibold cursor-pointer min-h-[42px]"
-          >
-            <Users className="w-4 h-4 text-[#1D63B8]" />
-            <span>Open Match Rooms</span>
-          </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-5">
-          <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-2.5">
-              Grid Size
-            </label>
-            <div className="grid grid-cols-3 gap-2.5">
-              {BOARD_SIZES.map((b) => {
-                const active = selectedDotsSize === b.id;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setSelectedDotsSize(b.id)}
-                    className={`paper-btn px-3 py-2.5 text-left cursor-pointer ${
-                      active
-                        ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1E242B]'
-                        : 'bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#4F5965]'
-                    }`}
-                  >
-                    <div className="font-display text-lg font-bold text-[#1E242B] leading-tight">{b.label}</div>
-                    <div className="text-xs text-[#5B6472]">{b.sub}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-2.5">
-              DotBot AI Difficulty
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {DOTBOT_DIFFS.map((d) => {
-                const active = selectedDiff === d.id;
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setSelectedDiff(d.id)}
-                    className={`paper-btn px-3 py-2.5 text-left cursor-pointer ${
-                      active
-                        ? 'bg-[#FCE7F3] border-[#BE123C] text-[#1E242B]'
-                        : 'bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#4F5965]'
-                    }`}
-                  >
-                    <div className="font-display text-lg font-bold text-[#1E242B] leading-tight">{d.label}</div>
-                    <div className="text-[11px] text-[#5B6472]">{d.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* All Eight Paper Games Catalog */}
-      <section className="space-y-4">
-        <div>
-          <h2 className="font-display text-3xl font-bold text-[#1E242B]">All Eight Notebook Games</h2>
-          <p className="text-sm text-[#4F5965]">
-            Tap or hover any card to preview its hand-drawn pencil sketch animation.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {GAME_CATALOG.map((game) => {
-            const isSelected = selectedGameId === game.id;
-            return (
-              <article
-                key={game.id}
-                onClick={() => setSelectedGameId(game.id)}
-                className={`group paper-card paper-card-interactive p-4 flex flex-col justify-between cursor-pointer ${
-                  isSelected
-                    ? 'card-sketch-active ring-2 ring-[#1D63B8] border-[#1D63B8]'
-                    : ''
-                }`}
-              >
-                <div>
-                  <div className="w-full aspect-[3/2] rounded-xl overflow-hidden bg-[#FBF6EC] mb-3.5">
-                    <GameIllustration type={game.id} className="w-full h-full" />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                    <span className="uppercase tracking-wider text-[#1D63B8]">{game.category}</span>
-                    <span className="text-[#5B6472]">{game.supportsBot ? '2P · Solo Bot' : '2P Live'}</span>
-                  </div>
-
-                  <h3 className="font-display text-2xl font-bold text-[#1E242B] mt-0.5">{game.title}</h3>
-                  <p className="text-xs sm:text-sm text-[#4F5965] mt-1 leading-relaxed">{game.subtitle}</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          {GAME_CATALOG.map((game) => (
+            <article
+              key={game.id}
+              onClick={() => {
+                soundEngine.playCardSelect();
+                onSelectGame(game.id);
+              }}
+              className="group glass-game-card p-2.5 sm:p-4 flex flex-col justify-between cursor-pointer transition hover:-translate-y-0.5"
+            >
+              <div>
+                <div className="w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#FFFDF9]/[0.03] border border-white/35 mb-2 sm:mb-3">
+                  <GameIllustration type={game.id} className="w-full h-full" />
                 </div>
 
-                <div className="pt-4 mt-4 border-t border-[#1E242B]/15 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onPlayGame(game.id, {
-                        vsBot: false,
-                        dotsSize: game.id === 'dotsandboxes' ? selectedDotsSize : undefined,
-                      });
-                    }}
-                    className="paper-btn flex-1 px-3 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px]"
-                  >
-                    <span>Play Live</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  {game.supportsBot && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onPlayGame(game.id, {
-                          vsBot: true,
-                          botDifficulty: selectedDiff,
-                          dotsSize: game.id === 'dotsandboxes' ? selectedDotsSize : undefined,
-                        });
-                      }}
-                      className="paper-btn px-3 py-2 bg-[#F7F0E1] hover:bg-[#EFE4CC] text-[#1E242B] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1 cursor-pointer min-h-[42px]"
-                      title="Practice against Bot"
-                    >
-                      <Bot className="w-3.5 h-3.5 text-[#BE123C]" />
-                      <span>Bot</span>
-                    </button>
-                  )}
+                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+                  <span className="uppercase tracking-wider text-[#1D63B8] truncate">{game.category}</span>
+                  <span className="hidden sm:inline text-[#4F5965] shrink-0">
+                    {game.id === 'dotsandboxes' ? '2–4P · 50–300' : 'Offline · Bot · P2P'}
+                  </span>
                 </div>
-              </article>
-            );
-          })}
+
+                <h3 className="font-display text-base sm:text-2xl font-bold text-[#1E242B] mt-0.5 leading-tight">
+                  {game.title}
+                </h3>
+                <p className="hidden sm:block text-xs text-[#3B4452] mt-1 leading-relaxed line-clamp-2">
+                  {game.subtitle}
+                </p>
+              </div>
+
+              <div className="pt-2 sm:pt-3 mt-2 sm:mt-3 border-t border-[#1E242B]/12">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    soundEngine.playCardSelect();
+                    onSelectGame(game.id);
+                  }}
+                  className="paper-btn w-full min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 py-1.5 sm:py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
+                >
+                  <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="truncate">
+                    <span className="sm:hidden">Play</span>
+                    <span className="hidden sm:inline">
+                      Play {game.id === 'dotsandboxes' ? 'Dots & Boxes' : 'Now'}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
 
       {/* Recent Notebook Ledger */}
       {recentMatches.length > 0 && (
-        <section className="paper-card p-6">
-          <div className="flex items-center gap-2 mb-4 pb-3 border-b border-[#1E242B]/15">
+        <section className="paper-card p-5">
+          <div className="flex items-center gap-2 mb-3 pb-2.5 border-b border-[#1E242B]/15">
             <Trophy className="w-5 h-5 text-[#B4690E]" />
-            <h2 className="font-display text-2xl font-bold text-[#1E242B]">Recent Match Ledger</h2>
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1E242B]">Recent Match Ledger</h2>
           </div>
           <div className="divide-y divide-[#1E242B]/12">
             {recentMatches.slice(0, 5).map((m) => {
               const title = GAME_CATALOG.find((g) => g.id === m.gameId)?.title || m.gameId;
               const isWin = profile && m.winnerId === profile.id;
               return (
-                <div key={m.id} className="py-3 flex items-center justify-between gap-4 text-sm">
-                  <div>
-                    <div className="font-semibold text-[#1E242B]">
-                      {title}{' '}
-                      <span className="font-normal text-[#5B6472]">
-                        · {m.player1Name} vs {m.player2Name}
+                <div key={m.id} className="py-2.5 flex items-center justify-between gap-4 text-sm">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#1E242B] flex flex-wrap items-center gap-1.5">
+                      <span>{title} ·</span>
+                      <span className="inline-flex items-center gap-1 font-normal text-[#4F5965]">
+                        <span>{m.player1Name}</span>
+                        {m.player1IsFounder && <FounderBadge size="xs" compact />}
+                        <span>vs</span>
+                        <span>{m.player2Name}</span>
+                        {m.player2IsFounder && <FounderBadge size="xs" compact />}
                       </span>
                     </div>
                     <div className="text-xs text-[#5B6472]">
-                      {new Date(m.createdAt).toLocaleDateString()} · Room {m.roomCode}
+                      {new Date(m.createdAt).toLocaleDateString()} · {m.roomCode === 'LOCAL' ? 'Offline' : m.roomCode === 'ROBOT' ? 'vs Robot' : m.roomCode === 'OFFLINE' ? 'Offline' : `Room ${m.roomCode}`}
                     </div>
                   </div>
-                  <div className="text-right tabular-nums">
+                  <div className="text-right tabular-nums shrink-0">
                     <div className="font-display text-lg font-bold text-[#1E242B]">
                       {m.player1Score} – {m.player2Score}
                     </div>
@@ -340,16 +214,16 @@ export function DashboardView({
       )}
 
       {/* Welcome Screen DEMON CASTLE Creator Stamp */}
-      <footer className="paper-card-soft px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-crest text-base font-extrabold text-[#1E242B]">DEMON CASTLE</span>
+      <footer className="paper-card-soft px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="font-crest text-sm sm:text-base font-extrabold text-[#1E242B]">DEMON CASTLE</span>
           <span className="text-[#5B6472]" aria-hidden="true">·</span>
-          <span className="font-signature text-2xl font-bold text-[#1D63B8]">Created by DRAGO 🖤</span>
+          <span className="font-signature text-xl sm:text-2xl font-bold text-[#1D63B8]">Created by DRAGO 🖤</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
           <a
-            href="https://www.instagram.com/itzzzz_me_drago_game_lover_7"
+            href="https://www.instagram.com/itzzzz_me_drago_game_lover_7/"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 font-semibold text-[#1D63B8] hover:text-[#BE123C] underline underline-offset-4"

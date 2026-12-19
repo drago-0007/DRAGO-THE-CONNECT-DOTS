@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { GameId } from '../../shared/types.ts';
 
 interface IllustrationProps {
@@ -148,11 +149,11 @@ export function NotebookHeroIllustration({ className = 'w-full h-auto' }: Illust
   );
 }
 
-/* 1. Tic-Tac-Toe: progressive pencil grid, X strokes, O circles & winning line */
+/* 1. Tic-Tac-Toe: X and O symbols appear and move gently */
 export function IllustrationTicTacToe({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
       <line x1="4" y1="28" x2="176" y2="28" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
       <line x1="4" y1="54" x2="176" y2="54" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
       <line x1="4" y1="80" x2="176" y2="80" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
@@ -161,58 +162,76 @@ export function IllustrationTicTacToe({ className = 'w-full h-full' }: Illustrat
 
       <g transform="translate(46, 14)">
         <path d="M29 2 L28 90 M60 2 L61 90 M2 31 L88 30 M2 61 L88 62" stroke="#1E242B" strokeWidth="2.4" strokeLinecap="round" />
-        <path d="M8 8 L22 22 M22 8 L8 22" pathLength="100" stroke="#1D63B8" strokeWidth="3" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '0ms' }} />
-        <circle cx="75" cy="15" r="8.5" pathLength="100" stroke="#BE123C" strokeWidth="2.8" className="card-sketch-stroke" style={{ animationDelay: '240ms' }} />
-        <path d="M38 38 L52 52 M52 38 L38 52" pathLength="100" stroke="#1D63B8" strokeWidth="3" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '460ms' }} />
-        <circle cx="15" cy="75" r="8.5" pathLength="100" stroke="#BE123C" strokeWidth="2.8" className="card-sketch-stroke" style={{ animationDelay: '660ms' }} />
-        <path d="M68 68 L82 82 M82 68 L68 82" pathLength="100" stroke="#1D63B8" strokeWidth="3" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '840ms' }} />
+        <g className="card-gentle-float">
+          <path d="M8 8 L22 22 M22 8 L8 22" pathLength="100" stroke="#1D63B8" strokeWidth="3" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '0ms' }} />
+        </g>
+        <g className="card-gentle-float" style={{ animationDelay: '-0.8s' }}>
+          <circle cx="75" cy="15" r="8.5" pathLength="100" stroke="#BE123C" strokeWidth="2.8" className="card-sketch-stroke" style={{ animationDelay: '240ms' }} />
+        </g>
+        <g className="card-gentle-float" style={{ animationDelay: '-1.4s' }}>
+          <path d="M38 38 L52 52 M52 38 L38 52" pathLength="100" stroke="#1D63B8" strokeWidth="3" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '460ms' }} />
+        </g>
+        <g className="card-gentle-float" style={{ animationDelay: '-2.1s' }}>
+          <circle cx="15" cy="75" r="8.5" pathLength="100" stroke="#BE123C" strokeWidth="2.8" className="card-sketch-stroke" style={{ animationDelay: '660ms' }} />
+        </g>
+        <g className="card-gentle-float" style={{ animationDelay: '-2.6s' }}>
+          <path d="M68 68 L82 82 M82 68 L68 82" pathLength="100" stroke="#1D63B8" strokeWidth="3" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '840ms' }} />
+        </g>
         <path d="M5 5 L86 86" pathLength="100" stroke="#1E7F6B" strokeWidth="3.2" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '1080ms' }} />
       </g>
     </svg>
   );
 }
 
-/* 2. Six-Digit Number Battle: digits handwritten one by one with sequential pencil ticks */
+/* 2. Six-Digit Number Battle: digits float gently inside their clipped boxes */
 export function IllustrationSixDigit({ className = 'w-full h-full' }: IllustrationProps) {
+  const tiles = [
+    { digit: '4', delay: '0s', accent: false },
+    { digit: '8', delay: '-0.4s', accent: true },
+    { digit: '2', delay: '-0.8s', accent: false },
+    { digit: '9', delay: '-1.2s', accent: false },
+    { digit: '1', delay: '-1.6s', accent: true },
+    { digit: '5', delay: '-2.0s', accent: false },
+  ];
+
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
+      <defs>
+        <clipPath id="sixdigit-box-clip">
+          <rect x="0" y="1" width="21" height="24" rx="3" />
+        </clipPath>
+      </defs>
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
       <line x1="16" y1="30" x2="164" y2="30" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
       <line x1="16" y1="98" x2="164" y2="98" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
 
-      <text x="18" y="23" fill="#5B6472" fontFamily="'Patrick Hand', cursive" fontSize="13">
+      <text x="18" y="23" fill="#4F5965" fontFamily="'Patrick Hand', cursive" fontSize="13">
         SECRET CODE GUESS
       </text>
-      {['4', '8', '2', '9', '1', '5'].map((digit, i) => (
-        <g key={digit + i} transform={`translate(${16 + i * 25}, 34)`}>
-          <rect x="0" y="0" width="21" height="28" rx="4" fill="#FBF6EC" stroke="#1E242B" strokeWidth="1.8" />
-          <text
-            x="10.5"
-            y="20"
-            textAnchor="middle"
-            fill={i === 1 || i === 4 ? '#1D63B8' : '#1E242B'}
-            fontFamily="'Patrick Hand', cursive"
-            fontSize="18"
-            fontWeight="700"
-            className="card-dot-anim"
-            style={{ animationDelay: `${i * 150}ms` }}
-          >
-            {digit}
-          </text>
-          <path
-            d="M3 25 L18 25"
-            pathLength="100"
-            stroke={i === 1 || i === 4 ? '#1D63B8' : '#5B6472'}
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            className="card-sketch-stroke"
-            style={{ animationDelay: `${i * 150}ms` }}
-          />
+      {tiles.map((t, i) => (
+        <g key={`${t.digit}-${i}`} transform={`translate(${16 + i * 25}, 35)`}>
+          <rect x="0" y="0" width="21" height="28" rx="4" fill="#FFFDF9" fillOpacity="0.72" stroke="#1E242B" strokeWidth="1.6" />
+          <g clipPath="url(#sixdigit-box-clip)">
+            <g className="card-digit-wave" style={{ animationDelay: t.delay }}>
+              <text
+                x="10.5"
+                y="19"
+                textAnchor="middle"
+                fill={t.accent ? '#1D63B8' : '#1E242B'}
+                fontFamily="'Patrick Hand', cursive"
+                fontSize="17"
+                fontWeight="700"
+              >
+                {t.digit}
+              </text>
+            </g>
+          </g>
+          <line x1="3" y1="25" x2="18" y2="25" stroke={t.accent ? '#1D63B8' : '#5B6472'} strokeWidth="1.6" strokeLinecap="round" />
         </g>
       ))}
 
       <g transform="translate(18, 74)">
-        <rect x="0" y="0" width="66" height="28" rx="5" fill="#ECFDF5" stroke="#1E7F6B" strokeWidth="1.5" />
+        <rect x="0" y="0" width="66" height="28" rx="5" fill="#ECFDF5" fillOpacity="0.8" stroke="#1E7F6B" strokeWidth="1.5" />
         <path
           d="M9 15 L14 20 L23 9"
           pathLength="100"
@@ -221,15 +240,14 @@ export function IllustrationSixDigit({ className = 'w-full h-full' }: Illustrati
           strokeLinecap="round"
           strokeLinejoin="round"
           className="card-sketch-stroke"
-          style={{ animationDelay: '900ms' }}
         />
         <text x="30" y="19" fill="#1E7F6B" fontFamily="'Patrick Hand', cursive" fontSize="14" fontWeight="700">
           4 DIGITS
         </text>
       </g>
       <g transform="translate(94, 74)">
-        <rect x="0" y="0" width="68" height="28" rx="5" fill="#EFF6FF" stroke="#1D63B8" strokeWidth="1.5" />
-        <circle cx="14" cy="14" r="5" fill="#1D63B8" className="card-dot-anim" style={{ animationDelay: '1050ms' }} />
+        <rect x="0" y="0" width="68" height="28" rx="5" fill="#EFF6FF" fillOpacity="0.8" stroke="#1D63B8" strokeWidth="1.5" />
+        <circle cx="14" cy="14" r="5" fill="#1D63B8" className="card-dot-anim" />
         <text x="25" y="19" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="14" fontWeight="700">
           2 EXACT
         </text>
@@ -238,19 +256,19 @@ export function IllustrationSixDigit({ className = 'w-full h-full' }: Illustrati
   );
 }
 
-/* 3. Memory Challenge: natural paper card flip reveal */
+/* 3. Memory Challenge: miniature cards flip smoothly */
 export function IllustrationMemory({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
       <g transform="translate(22, 20) rotate(-6)">
-        <rect x="0" y="0" width="54" height="74" rx="7" fill="#F1E8D5" stroke="#1E242B" strokeWidth="2" />
+        <rect x="0" y="0" width="54" height="74" rx="7" fill="#F1E8D5" fillOpacity="0.82" stroke="#1E242B" strokeWidth="2" />
         <rect x="6" y="6" width="42" height="62" rx="4" stroke="#1E242B" strokeWidth="1.2" strokeDasharray="3 3" />
         <path d="M14 24 L40 50 M40 24 L14 50" stroke="#5B6472" strokeWidth="1.6" strokeLinecap="round" />
       </g>
       <g transform="translate(66, 15) rotate(2)">
-        <g className="card-flip-anim" style={{ transformOrigin: '27px 37px' }}>
-          <rect x="0" y="0" width="54" height="74" rx="7" fill="#FFFDF9" stroke="#1E242B" strokeWidth="2" />
+        <g className="card-flip-anim">
+          <rect x="0" y="0" width="54" height="74" rx="7" fill="#FFFDF9" fillOpacity="0.88" stroke="#1E242B" strokeWidth="2" />
           <polygon
             points="27,18 31,29 43,29 33,36 37,48 27,41 17,48 21,36 11,29 23,29"
             fill="#FDE68A"
@@ -264,8 +282,8 @@ export function IllustrationMemory({ className = 'w-full h-full' }: Illustration
         </g>
       </g>
       <g transform="translate(108, 26) rotate(7)">
-        <g className="card-flip-anim" style={{ transformOrigin: '27px 37px', animationDelay: '220ms' }}>
-          <rect x="0" y="0" width="54" height="74" rx="7" fill="#FFFDF9" stroke="#1D63B8" strokeWidth="2.2" />
+        <g className="card-flip-anim" style={{ animationDelay: '-1.4s' }}>
+          <rect x="0" y="0" width="54" height="74" rx="7" fill="#FFFDF9" fillOpacity="0.9" stroke="#1D63B8" strokeWidth="2.2" />
           <polygon
             points="27,18 31,29 43,29 33,36 37,48 27,41 17,48 21,36 11,29 23,29"
             fill="#DBEAFE"
@@ -282,11 +300,11 @@ export function IllustrationMemory({ className = 'w-full h-full' }: Illustration
   );
 }
 
-/* 4. 2048 Battle: graph-paper tiles sliding smoothly toward merge */
+/* 4. 2048 Battle: number tiles move and combine */
 export function Illustration2048({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
       {[28, 52, 76, 100, 124, 148].map((x) => (
         <line key={x} x1={x} y1="4" x2={x} y2="116" stroke="#1E7F6B" strokeOpacity="0.14" strokeWidth="1" />
       ))}
@@ -296,30 +314,30 @@ export function Illustration2048({ className = 'w-full h-full' }: IllustrationPr
 
       <g transform="translate(26, 16)">
         <g className="card-slide-anim">
-          <rect x="0" y="0" width="38" height="38" rx="5" fill="#FBF6EC" stroke="#1E242B" strokeWidth="1.8" />
-          <text x="19" y="25" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="20" fontWeight="700">
-            2
+          <rect x="0" y="0" width="38" height="38" rx="5" fill="#DBEAFE" fillOpacity="0.88" stroke="#1D63B8" strokeWidth="1.8" />
+          <text x="19" y="25" textAnchor="middle" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="20" fontWeight="700">
+            4
           </text>
         </g>
 
-        <g className="card-slide-anim" style={{ animationDelay: '120ms' }}>
-          <rect x="45" y="0" width="38" height="38" rx="5" fill="#FEF3C7" stroke="#1E242B" strokeWidth="1.8" />
-          <text x="64" y="25" textAnchor="middle" fill="#B4690E" fontFamily="'Patrick Hand', cursive" fontSize="20" fontWeight="700">
-            16
-          </text>
-        </g>
-
-        <rect x="90" y="0" width="38" height="38" rx="5" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="2" />
-        <text x="109" y="25" textAnchor="middle" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="19" fontWeight="700">
-          64
+        <rect x="45" y="0" width="38" height="38" rx="5" fill="#DBEAFE" fillOpacity="0.88" stroke="#1D63B8" strokeWidth="1.8" />
+        <text x="64" y="25" textAnchor="middle" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="20" fontWeight="700">
+          4
         </text>
 
-        <rect x="0" y="46" width="38" height="38" rx="5" fill="#FCE7F3" stroke="#BE123C" strokeWidth="1.8" />
+        <g className="card-merge-pop">
+          <rect x="90" y="0" width="38" height="38" rx="5" fill="#FEF3C7" stroke="#B4690E" strokeWidth="2" />
+          <text x="109" y="25" textAnchor="middle" fill="#B4690E" fontFamily="'Patrick Hand', cursive" fontSize="20" fontWeight="700">
+            8
+          </text>
+        </g>
+
+        <rect x="0" y="46" width="38" height="38" rx="5" fill="#FCE7F3" fillOpacity="0.88" stroke="#BE123C" strokeWidth="1.8" />
         <text x="19" y="71" textAnchor="middle" fill="#BE123C" fontFamily="'Patrick Hand', cursive" fontSize="20" fontWeight="700">
-          8
+          16
         </text>
 
-        <g className="card-dot-anim" style={{ animationDelay: '400ms' }}>
+        <g className="card-merge-pop" style={{ animationDelay: '-1.5s' }}>
           <rect x="45" y="46" width="83" height="38" rx="5" fill="#FDE68A" stroke="#1E242B" strokeWidth="2.2" />
           <text x="86.5" y="72" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="22" fontWeight="700">
             2048!
@@ -330,59 +348,57 @@ export function Illustration2048({ className = 'w-full h-full' }: IllustrationPr
   );
 }
 
-/* 5. Rock Paper Scissors: three hand-drawn symbols sketching sequentially */
+/* 5. Rock Paper Scissors: small hand gestures animate */
 export function IllustrationRps({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
       <g transform="translate(14, 30)">
-        <path
-          d="M12 36 C4 30, 5 14, 18 9 C28 5, 42 10, 44 23 C46 36, 32 42, 12 36 Z"
-          pathLength="100"
-          fill="#E5E0D5"
-          stroke="#1E242B"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-          className="card-sketch-stroke"
-        />
-        <path d="M16 18 L24 14 M18 28 L31 24" stroke="#5B6472" strokeWidth="1.4" strokeLinecap="round" />
+        <g className="card-rps-gesture">
+          <path
+            d="M12 36 C4 30, 5 14, 18 9 C28 5, 42 10, 44 23 C46 36, 32 42, 12 36 Z"
+            fill="#E5E0D5"
+            stroke="#1E242B"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path d="M16 18 L24 14 M18 28 L31 24" stroke="#5B6472" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
         <text x="24" y="57" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">
           ROCK
         </text>
       </g>
 
       <g transform="translate(68, 22)">
-        <path
-          d="M4 2 L34 2 L44 12 L44 50 L4 50 Z"
-          pathLength="100"
-          fill="#EFF6FF"
-          stroke="#1D63B8"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-          className="card-sketch-stroke"
-          style={{ animationDelay: '300ms' }}
-        />
-        <path d="M34 2 L34 12 L44 12" stroke="#1D63B8" strokeWidth="1.8" strokeLinejoin="round" />
-        <line x1="11" y1="22" x2="36" y2="22" stroke="#1D63B8" strokeWidth="1.6" strokeLinecap="round" />
-        <line x1="11" y1="30" x2="36" y2="30" stroke="#1D63B8" strokeWidth="1.6" strokeLinecap="round" />
-        <line x1="11" y1="38" x2="27" y2="38" stroke="#1D63B8" strokeWidth="1.6" strokeLinecap="round" />
+        <g className="card-rps-gesture" style={{ animationDelay: '-0.9s' }}>
+          <path
+            d="M4 2 L34 2 L44 12 L44 50 L4 50 Z"
+            fill="#EFF6FF"
+            stroke="#1D63B8"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path d="M34 2 L34 12 L44 12" stroke="#1D63B8" strokeWidth="1.8" strokeLinejoin="round" />
+          <line x1="11" y1="22" x2="36" y2="22" stroke="#1D63B8" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="11" y1="30" x2="36" y2="30" stroke="#1D63B8" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="11" y1="38" x2="27" y2="38" stroke="#1D63B8" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
         <text x="24" y="66" textAnchor="middle" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="13">
           PAPER
         </text>
       </g>
 
       <g transform="translate(120, 26)">
-        <path
-          d="M10 10 L36 32 M36 10 L10 32"
-          pathLength="100"
-          stroke="#BE123C"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          className="card-sketch-stroke"
-          style={{ animationDelay: '600ms' }}
-        />
-        <circle cx="11" cy="36" r="7" pathLength="100" fill="#FFFDF9" stroke="#BE123C" strokeWidth="2.2" className="card-sketch-stroke" style={{ animationDelay: '750ms' }} />
-        <circle cx="35" cy="36" r="7" pathLength="100" fill="#FFFDF9" stroke="#BE123C" strokeWidth="2.2" className="card-sketch-stroke" style={{ animationDelay: '850ms' }} />
+        <g className="card-rps-gesture" style={{ animationDelay: '-1.8s' }}>
+          <path
+            d="M10 10 L36 32 M36 10 L10 32"
+            stroke="#BE123C"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+          <circle cx="11" cy="36" r="7" fill="#FFFDF9" stroke="#BE123C" strokeWidth="2.2" />
+          <circle cx="35" cy="36" r="7" fill="#FFFDF9" stroke="#BE123C" strokeWidth="2.2" />
+        </g>
         <text x="23" y="61" textAnchor="middle" fill="#BE123C" fontFamily="'Patrick Hand', cursive" fontSize="13">
           SCISSORS
         </text>
@@ -391,11 +407,11 @@ export function IllustrationRps({ className = 'w-full h-full' }: IllustrationPro
   );
 }
 
-/* 6. Dots and Boxes: dots appear first, then colored-pencil lines draw progressively */
+/* 6. Dots and Boxes: lines draw between dots */
 export function IllustrationDotsAndBoxes({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FBF6EC" stroke="#1E242B" strokeWidth="1.8" />
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
       <g transform="translate(26, 18)">
         <rect x="0" y="0" width="42" height="42" fill="#1D63B8" fillOpacity="0.14" />
         <path d="M6 36 L36 6 M16 38 L38 16" stroke="#1D63B8" strokeOpacity="0.35" strokeWidth="1.4" strokeLinecap="round" />
@@ -468,41 +484,37 @@ export function IllustrationDotsAndBoxes({ className = 'w-full h-full' }: Illust
   );
 }
 
-/* 7. Hollywood Movie Battle: clapperboard + cinema lines sketched progressively */
+/* 7. Kollywood Movie Battle: tiny film reel rotates beside clapperboard & clues */
 export function IllustrationMovieBattle({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
-      <g transform="translate(18, 26) rotate(-4)">
-        <g transform="rotate(-12 0 16)">
-          <rect x="0" y="0" width="66" height="14" rx="3" fill="#1E242B" />
-          <path d="M12 0 L20 14 M30 0 L38 14 M48 0 L56 14" stroke="#FFFDF9" strokeWidth="4" />
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
+
+      {/* Rotating Tiny Film Reel */}
+      <g transform="translate(36, 46)">
+        <g className="card-reel-spin">
+          <circle cx="0" cy="0" r="22" fill="#F1E8D5" stroke="#1E242B" strokeWidth="2.2" />
+          <circle cx="0" cy="0" r="5" fill="#BE123C" stroke="#1E242B" strokeWidth="1.6" />
+          <circle cx="0" cy="-13" r="4.2" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.5" />
+          <circle cx="13" cy="0" r="4.2" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.5" />
+          <circle cx="0" cy="13" r="4.2" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.5" />
+          <circle cx="-13" cy="0" r="4.2" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.5" />
         </g>
-        <path
-          d="M0 16 L66 16 L66 62 L0 62 Z"
-          pathLength="100"
-          fill="#FBF6EC"
-          stroke="#1E242B"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          className="card-sketch-stroke"
-        />
-        <line x1="8" y1="30" x2="58" y2="30" pathLength="100" stroke="#1E242B" strokeWidth="1.6" className="card-sketch-stroke" style={{ animationDelay: '280ms' }} />
-        <line x1="8" y1="42" x2="46" y2="42" pathLength="100" stroke="#1E242B" strokeWidth="1.6" className="card-sketch-stroke" style={{ animationDelay: '440ms' }} />
-        <text x="8" y="56" fill="#BE123C" fontFamily="'Patrick Hand', cursive" fontSize="11" fontWeight="700">
-          SCENE 01
-        </text>
+        <path d="M12 18 Q28 24 40 20" stroke="#1E242B" strokeWidth="1.8" strokeDasharray="3 2" strokeLinecap="round" />
       </g>
 
-      <g transform="translate(94, 24)">
-        <rect x="0" y="0" width="68" height="72" rx="6" fill="#FEF3C7" stroke="#1E242B" strokeWidth="1.6" />
-        <text x="10" y="21" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13" fontWeight="700">
+      {/* Clapperboard + Clue Slip */}
+      <g transform="translate(78, 22)">
+        <rect x="0" y="0" width="84" height="76" rx="7" fill="#FEF3C7" fillOpacity="0.82" stroke="#1E242B" strokeWidth="1.8" />
+        <rect x="0" y="0" width="84" height="16" rx="5" fill="#1E242B" />
+        <path d="M12 0 L20 16 M32 0 L40 16 M52 0 L60 16 M72 0 L79 14" stroke="#FFFDF9" strokeWidth="3.2" />
+        <text x="10" y="34" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13" fontWeight="700">
           CLUES:
         </text>
-        <text x="10" y="39" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="14" className="card-dot-anim" style={{ animationDelay: '580ms' }}>
+        <text x="10" y="52" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="14" fontWeight="700">
           T _ _ _ _ _ _
         </text>
-        <text x="10" y="57" fill="#5B6472" fontFamily="'Patrick Hand', cursive" fontSize="12">
+        <text x="10" y="68" fill="#5B6472" fontFamily="'Patrick Hand', cursive" fontSize="12">
           Hero · 1997
         </text>
       </g>
@@ -510,45 +522,79 @@ export function IllustrationMovieBattle({ className = 'w-full h-full' }: Illustr
   );
 }
 
-/* 8. Bingo: handwritten grid + colored-pencil circular daubs + winning diagonal */
+/* 8. Bingo: small numbered balls bounce gently beside mini card */
 export function IllustrationBingo({ className = 'w-full h-full' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 180 120" className={className} fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" stroke="#1E242B" strokeWidth="1.8" />
-      <g transform="translate(36, 12)">
-        <rect x="0" y="0" width="108" height="96" rx="6" fill="#FBF6EC" stroke="#1E242B" strokeWidth="2" />
-        <rect x="0" y="0" width="108" height="22" rx="6" fill="#BE123C" />
-        <text x="54" y="16" textAnchor="middle" fill="#FFFDF9" fontFamily="'Patrick Hand', cursive" fontSize="15" fontWeight="700" letterSpacing="4">
+      <rect x="4" y="4" width="172" height="112" rx="10" fill="#FFFDF9" fillOpacity="0.03" stroke="#1E242B" strokeOpacity="0.14" strokeWidth="1.2" />
+
+      {/* Mini Bingo Sheet */}
+      <g transform="translate(14, 14)">
+        <rect x="0" y="0" width="94" height="92" rx="6" fill="#FBF6EC" fillOpacity="0.88" stroke="#1E242B" strokeWidth="2" />
+        <rect x="0" y="0" width="94" height="20" rx="5" fill="#BE123C" />
+        <text x="47" y="14.5" textAnchor="middle" fill="#FFFDF9" fontFamily="'Patrick Hand', cursive" fontSize="13" fontWeight="700" letterSpacing="3">
           BINGO
         </text>
 
-        <path d="M27 22 L27 96 M54 22 L54 96 M81 22 L81 96 M0 46 L108 46 M0 71 L108 71" stroke="#1E242B" strokeWidth="1.4" />
+        <path d="M31 20 L31 92 M63 20 L63 92 M0 44 L94 44 M0 68 L94 68" stroke="#1E242B" strokeWidth="1.3" />
+        <text x="15.5" y="37" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">07</text>
+        <text x="47" y="37" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">22</text>
+        <text x="78.5" y="37" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">41</text>
 
-        <text x="13.5" y="39" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">07</text>
-        <text x="40.5" y="39" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">22</text>
-        <text x="67.5" y="39" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">41</text>
-        <text x="94.5" y="39" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">64</text>
+        <text x="15.5" y="61" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">12</text>
+        <text x="47" y="61" textAnchor="middle" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="11" fontWeight="700">FREE</text>
+        <text x="78.5" y="61" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">39</text>
 
-        <text x="13.5" y="63" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">12</text>
-        <text x="40.5" y="63" textAnchor="middle" fill="#1D63B8" fontFamily="'Patrick Hand', cursive" fontSize="11" fontWeight="700">FREE</text>
-        <text x="67.5" y="63" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">39</text>
-        <text x="94.5" y="63" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">71</text>
+        <text x="15.5" y="84" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">15</text>
+        <text x="47" y="84" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">29</text>
+        <text x="78.5" y="84" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">64</text>
 
-        <text x="13.5" y="88" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">15</text>
-        <text x="40.5" y="88" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">29</text>
-        <text x="67.5" y="88" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">48</text>
-        <text x="94.5" y="88" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="13">55</text>
+        <circle cx="15.5" cy="32.5" r="9.2" stroke="#1D63B8" strokeWidth="2.2" />
+        <circle cx="47" cy="56.5" r="9.2" stroke="#BE123C" strokeWidth="2.2" />
+        <circle cx="78.5" cy="80" r="9.2" stroke="#1D63B8" strokeWidth="2.2" />
+      </g>
 
-        <circle cx="13.5" cy="34" r="9.5" pathLength="100" stroke="#1D63B8" strokeWidth="2.4" className="card-sketch-stroke" style={{ animationDelay: '180ms' }} />
-        <circle cx="40.5" cy="59" r="9.5" pathLength="100" stroke="#BE123C" strokeWidth="2.4" className="card-sketch-stroke" style={{ animationDelay: '460ms' }} />
-        <circle cx="67.5" cy="83" r="9.5" pathLength="100" stroke="#1D63B8" strokeWidth="2.4" className="card-sketch-stroke" style={{ animationDelay: '740ms' }} />
-        <path d="M9 29 L74 88" pathLength="100" stroke="#1E7F6B" strokeWidth="2.6" strokeLinecap="round" className="card-sketch-stroke" style={{ animationDelay: '1020ms' }} />
+      {/* Bouncing Numbered Bingo Balls */}
+      <g transform="translate(132, 32)">
+        <g className="card-bingo-ball">
+          <circle cx="0" cy="0" r="13" fill="#DBEAFE" stroke="#1D63B8" strokeWidth="2" />
+          <circle cx="0" cy="0" r="7.5" fill="#FFFDF9" />
+          <text x="0" y="4" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="11" fontWeight="700">
+            14
+          </text>
+        </g>
+      </g>
+
+      <g transform="translate(154, 62)">
+        <g className="card-bingo-ball" style={{ animationDelay: '-0.7s' }}>
+          <circle cx="0" cy="0" r="12.5" fill="#FCE7F3" stroke="#BE123C" strokeWidth="2" />
+          <circle cx="0" cy="0" r="7.2" fill="#FFFDF9" />
+          <text x="0" y="4" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="11" fontWeight="700">
+            29
+          </text>
+        </g>
+      </g>
+
+      <g transform="translate(128, 88)">
+        <g className="card-bingo-ball" style={{ animationDelay: '-1.4s' }}>
+          <circle cx="0" cy="0" r="12" fill="#FEF3C7" stroke="#B4690E" strokeWidth="2" />
+          <circle cx="0" cy="0" r="7" fill="#FFFDF9" />
+          <text x="0" y="3.8" textAnchor="middle" fill="#1E242B" fontFamily="'Patrick Hand', cursive" fontSize="10.5" fontWeight="700">
+            63
+          </text>
+        </g>
       </g>
     </svg>
   );
 }
 
-export function GameIllustration({ type, className }: { type: GameId; className?: string }) {
+export const GameIllustration = memo(function GameIllustration({
+  type,
+  className,
+}: {
+  type: GameId;
+  className?: string;
+}) {
   switch (type) {
     case 'tictactoe':
       return <IllustrationTicTacToe className={className} />;
@@ -567,7 +613,7 @@ export function GameIllustration({ type, className }: { type: GameId; className?
     case 'bingo':
       return <IllustrationBingo className={className} />;
   }
-}
+});
 
 export function RpsHandDrawing({
   move,

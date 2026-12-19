@@ -1,8 +1,23 @@
 import { createClient, type Client, type InStatement, type InValue } from '@libsql/client';
 import Database from 'better-sqlite3';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GameId, MatchRecord, PlayerProfile } from '../shared/types.ts';
+import type { GameId, MatchRecord, PlayerProfile, PublicFounderProfile } from '../shared/types.ts';
+import {
+  hashPassword,
+  isFounderEmailMatch,
+  normalizeEmail,
+  sanitizeAvatarUrl,
+  sanitizeInstagramHandle,
+  sanitizeInstagramUrl,
+  SERVER_FOUNDER_BADGE,
+  SERVER_FOUNDER_BRAND,
+  SERVER_FOUNDER_DEFAULT_INSTAGRAM,
+  SERVER_FOUNDER_DEFAULT_INSTAGRAM_URL,
+  SERVER_FOUNDER_DEFAULT_NAME,
+  verifyPassword,
+} from './auth.ts';
 
 export type StorageMode = 'turso-libsql' | 'local-sqlite';
 
@@ -64,6 +79,8 @@ const SCHEMA_STATEMENTS = [
     winner_name TEXT,
     is_draw INTEGER NOT NULL DEFAULT 0,
     is_bot_match INTEGER NOT NULL DEFAULT 0,
+    player1_is_founder INTEGER NOT NULL DEFAULT 0,
+    player2_is_founder INTEGER NOT NULL DEFAULT 0,
     summary TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL
   )`,
@@ -94,12 +111,35 @@ const SCHEMA_STATEMENTS = [
 ];
 
 const PLAYER_COLUMN_ADDITIONS: Array<[string, string]> = [
+  ['user_id', 'TEXT'],
   ['username', 'TEXT'],
   ['display_name', 'TEXT'],
   ['avatar_url', 'TEXT'],
+  ['verified_email', 'TEXT'],
+  ['password_hash', 'TEXT'],
   ['auth_provider', `TEXT NOT NULL DEFAULT 'guest'`],
   ['is_guest', 'INTEGER NOT NULL DEFAULT 1'],
+  ['account_role', `TEXT NOT NULL DEFAULT 'player'`],
+  ['is_founder', 'INTEGER NOT NULL DEFAULT 0'],
+  ['founder_badge', 'TEXT'],
+  ['founder_assigned_at', 'INTEGER'],
+  ['instagram_username', 'TEXT'],
+  ['instagram_url', 'TEXT'],
+  ['instagram_visible', 'INTEGER NOT NULL DEFAULT 1'],
   ['updated_at', 'INTEGER'],
+];
+
+const MATCH_COLUMN_ADDITIONS: Array<[string, string]> = [
+  ['player1_is_founder', 'INTEGER NOT NULL DEFAULT 0'],
+  ['player2_is_founder', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+const POST_MIGRATION_STATEMENTS = [
+  `UPDATE players SET user_id = id WHERE user_id IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_players_username ON players (username) WHERE username IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_players_user_id ON players (user_id) WHERE user_id IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_players_verified_email ON players (verified_email) WHERE verified_email IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_players_single_founder ON players (is_founder) WHERE is_founder = 1`,
 ];
 
 async function initializeSchema(): Promise<void> {
@@ -115,9 +155,16 @@ async function initializeSchema(): Promise<void> {
         await client.execute(`ALTER TABLE players ADD COLUMN ${col} ${def}`);
       }
     }
-    await client.execute(
-      `CREATE UNIQUE INDEX IF NOT EXISTS idx_players_username ON players (username) WHERE username IS NOT NULL`
-    );
+    const matchPragma = await client.execute(`PRAGMA table_info(matches)`);
+    const existingMatchCols = new Set(matchPragma.rows.map((r) => String(r.name ?? '')));
+    for (const [col, def] of MATCH_COLUMN_ADDITIONS) {
+      if (!existingMatchCols.has(col)) {
+        await client.execute(`ALTER TABLE matches ADD COLUMN ${col} ${def}`);
+      }
+    }
+    for (const stmt of POST_MIGRATION_STATEMENTS) {
+      await client.execute(stmt);
+    }
     return;
   }
 
@@ -133,9 +180,17 @@ async function initializeSchema(): Promise<void> {
       db.exec(`ALTER TABLE players ADD COLUMN ${col} ${def}`);
     }
   }
-  db.exec(
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_players_username ON players (username) WHERE username IS NOT NULL`
+  const existingMatchCols = new Set(
+    (db.prepare(`PRAGMA table_info(matches)`).all() as Array<{ name: string }>).map((c) => c.name)
   );
+  for (const [col, def] of MATCH_COLUMN_ADDITIONS) {
+    if (!existingMatchCols.has(col)) {
+      db.exec(`ALTER TABLE matches ADD COLUMN ${col} ${def}`);
+    }
+  }
+  for (const stmt of POST_MIGRATION_STATEMENTS) {
+    db.exec(stmt);
+  }
 }
 
 export function getStorageMode(): StorageMode {
@@ -220,7 +275,7 @@ async function runBatch(statements: InStatement[]): Promise<void> {
   tx(statements);
 }
 
-const AVATAR_COLORS = ['#06B6D4', '#3B82F6', '#8B5CF6', '#EC4899', '#10B981', '#F59E0B'];
+const AVATAR_COLORS = ['#1D63B8', '#BE123C', '#1E7F6B', '#6D28D9', '#B4690E', '#06B6D4'];
 
 export function sanitizePlayerName(raw: string): string {
   const cleaned = String(raw || '')
@@ -237,11 +292,44 @@ export function sanitizeAvatarColor(raw?: string): string {
   return AVATAR_COLORS[0];
 }
 
-type RawPlayerRow = Omit<PlayerProfile, 'isGuest'> & { isGuestInt?: number | null };
+const PLAYER_SELECT_FIELDS = `
+  id,
+  COALESCE(user_id, id) as userId,
+  name,
+  avatar_color as avatarColor,
+  wins,
+  losses,
+  draws,
+  matches_played as matchesPlayed,
+  created_at as createdAt,
+  username,
+  display_name as displayName,
+  avatar_url as avatarUrl,
+  verified_email as verifiedEmail,
+  auth_provider as authProvider,
+  is_guest as isGuestInt,
+  account_role as accountRole,
+  is_founder as isFounderInt,
+  founder_badge as founderBadge,
+  founder_assigned_at as founderAssignedAt,
+  instagram_username as instagramUsername,
+  instagram_url as instagramUrl,
+  instagram_visible as instagramVisibleInt,
+  updated_at as updatedAt
+`;
+
+type RawPlayerRow = Omit<PlayerProfile, 'isGuest' | 'isFounder' | 'instagramVisible'> & {
+  isGuestInt?: number | null;
+  isFounderInt?: number | null;
+  instagramVisibleInt?: number | null;
+  passwordHash?: string | null;
+};
 
 function normalizePlayerRow(row: RawPlayerRow): PlayerProfile {
+  const isFounder = Boolean(row.isFounderInt) && row.accountRole === 'founder';
   return {
     id: String(row.id),
+    userId: String(row.userId || row.id),
     name: String(row.name),
     avatarColor: String(row.avatarColor),
     wins: Number(row.wins || 0),
@@ -252,39 +340,61 @@ function normalizePlayerRow(row: RawPlayerRow): PlayerProfile {
     username: row.username ? String(row.username) : null,
     displayName: row.displayName ? String(row.displayName) : String(row.name),
     avatarUrl: row.avatarUrl ? String(row.avatarUrl) : null,
+    verifiedEmail: row.verifiedEmail ? String(row.verifiedEmail) : null,
     authProvider: (row.authProvider as PlayerProfile['authProvider']) ?? 'guest',
     isGuest: row.isGuestInt === undefined || row.isGuestInt === null ? true : Boolean(row.isGuestInt),
+    accountRole: isFounder ? 'founder' : 'player',
+    isFounder,
+    founderBadge: isFounder ? String(row.founderBadge || SERVER_FOUNDER_BADGE) : null,
+    founderAssignedAt: row.founderAssignedAt ? Number(row.founderAssignedAt) : null,
+    instagramUsername: row.instagramUsername ? String(row.instagramUsername) : null,
+    instagramUrl: row.instagramUrl ? String(row.instagramUrl) : null,
+    instagramVisible:
+      row.instagramVisibleInt === undefined || row.instagramVisibleInt === null
+        ? true
+        : Boolean(row.instagramVisibleInt),
     updatedAt: row.updatedAt ? Number(row.updatedAt) : Number(row.createdAt || 0),
   };
+}
+
+export async function getPlayerById(id: string): Promise<PlayerProfile | null> {
+  const row = await queryOne<RawPlayerRow>(
+    `SELECT ${PLAYER_SELECT_FIELDS} FROM players WHERE id = ? OR user_id = ? LIMIT 1`,
+    [id, id]
+  );
+  if (!row) return null;
+  return normalizePlayerRow(row);
 }
 
 export async function getOrCreatePlayer(
   id: string,
   name?: string,
-  avatarColor?: string
+  avatarColor?: string,
+  options?: { allowAuthenticated?: boolean }
 ): Promise<PlayerProfile> {
   const existing = await queryOne<RawPlayerRow>(
-    `SELECT id, name, avatar_color as avatarColor, wins, losses, draws, matches_played as matchesPlayed, created_at as createdAt,
-            username, display_name as displayName, avatar_url as avatarUrl, auth_provider as authProvider, is_guest as isGuestInt, updated_at as updatedAt
-     FROM players WHERE id = ?`,
-    [id]
+    `SELECT ${PLAYER_SELECT_FIELDS} FROM players WHERE id = ? OR user_id = ? LIMIT 1`,
+    [id, id]
   );
 
   if (existing) {
     const normalized = normalizePlayerRow(existing);
+    if (!normalized.isGuest && !options?.allowAuthenticated) {
+      throw new Error('AUTH_REQUIRED');
+    }
 
     if (name !== undefined || avatarColor !== undefined) {
       const nextName = name !== undefined ? sanitizePlayerName(name) : normalized.name;
       const nextColor = avatarColor !== undefined ? sanitizeAvatarColor(avatarColor) : normalized.avatarColor;
       const now = Date.now();
       await runWrite(
-        `UPDATE players SET name = ?, display_name = COALESCE(display_name, ?), avatar_color = ?, updated_at = ? WHERE id = ?`,
-        [nextName, nextName, nextColor, now, id]
+        `UPDATE players SET name = ?, display_name = ?, avatar_color = ?, updated_at = ? WHERE id = ?`,
+        [nextName, nextName, nextColor, now, normalized.id]
       );
       return {
         ...normalized,
         name: nextName,
-        displayName: normalized.displayName || nextName,
+        displayName: nextName,
         avatarColor: nextColor,
         updatedAt: now,
       };
@@ -296,20 +406,31 @@ export async function getOrCreatePlayer(
   const safeName = sanitizePlayerName(name || `Player-${id.slice(0, 4).toUpperCase()}`);
   const safeColor = sanitizeAvatarColor(avatarColor);
   await runWrite(
-    `INSERT INTO players (id, name, display_name, avatar_color, wins, losses, draws, matches_played, auth_provider, is_guest, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 0, 0, 0, 0, 'guest', 1, ?, ?)`,
-    [id, safeName, safeName, safeColor, now, now]
+    `INSERT INTO players (
+      id, user_id, name, display_name, avatar_color, wins, losses, draws, matches_played,
+      auth_provider, is_guest, account_role, is_founder, founder_badge, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 'guest', 1, 'player', 0, NULL, ?, ?)`,
+    [id, id, safeName, safeName, safeColor, now, now]
   );
 
   return {
     id,
+    userId: id,
     name: safeName,
     displayName: safeName,
     avatarColor: safeColor,
     username: null,
     avatarUrl: null,
+    verifiedEmail: null,
     authProvider: 'guest',
     isGuest: true,
+    accountRole: 'player',
+    isFounder: false,
+    founderBadge: null,
+    founderAssignedAt: null,
+    instagramUsername: null,
+    instagramUrl: null,
+    instagramVisible: true,
     wins: 0,
     losses: 0,
     draws: 0,
@@ -319,15 +440,298 @@ export async function getOrCreatePlayer(
   };
 }
 
-export async function getPlayerById(id: string): Promise<PlayerProfile | null> {
+export async function isFounderAccountClaimed(): Promise<boolean> {
+  const row = await queryOne<{ id: string }>(
+    `SELECT id FROM players WHERE is_founder = 1 LIMIT 1`
+  );
+  return Boolean(row);
+}
+
+export async function claimFounderAccount(input: {
+  email: string;
+  password: string;
+  displayName?: string;
+  linkPlayerId?: string;
+}): Promise<{ ok: true; profile: PlayerProfile } | { ok: false; status: number; error: string }> {
+  const normalized = normalizeEmail(input.email);
+  if (!isFounderEmailMatch(normalized)) {
+    return { ok: false, status: 403, error: 'Provided email is not authorized for founder verification.' };
+  }
+
+  const alreadyClaimed = await isFounderAccountClaimed();
+  if (alreadyClaimed) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Founder account is already verified and locked. Please sign in with your password.',
+    };
+  }
+
+  const existingByEmail = await queryOne<{ id: string }>(
+    `SELECT id FROM players WHERE verified_email = ? LIMIT 1`,
+    [normalized]
+  );
+  if (existingByEmail) {
+    return { ok: false, status: 409, error: 'An account with this email already exists.' };
+  }
+
+  const now = Date.now();
+  const pwHash = hashPassword(input.password);
+  const safeDisplay = sanitizePlayerName(input.displayName || SERVER_FOUNDER_DEFAULT_NAME);
+
+  let targetId = `usr-founder-${crypto.randomUUID().slice(0, 12)}`;
+  if (input.linkPlayerId && /^[a-zA-Z0-9_-]{6,64}$/.test(input.linkPlayerId)) {
+    const guest = await queryOne<{ id: string; isGuestInt: number; passwordHash: string | null }>(
+      `SELECT id, is_guest as isGuestInt, password_hash as passwordHash FROM players WHERE id = ? LIMIT 1`,
+      [input.linkPlayerId]
+    );
+    if (guest && guest.isGuestInt === 1 && !guest.passwordHash) {
+      targetId = guest.id;
+    }
+  }
+
+  try {
+    await runBatch([
+      {
+        sql: `INSERT INTO players (
+          id, user_id, name, display_name, avatar_color, avatar_url,
+          verified_email, password_hash, auth_provider, is_guest,
+          account_role, is_founder, founder_badge, founder_assigned_at,
+          instagram_username, instagram_url, instagram_visible,
+          wins, losses, draws, matches_played, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, '#6D28D9', 'preset:crown-gold', ?, ?, 'email', 0, 'founder', 1, ?, ?, ?, ?, 1, 0, 0, 0, 0, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          user_id = COALESCE(players.user_id, excluded.user_id),
+          name = excluded.name,
+          display_name = excluded.display_name,
+          avatar_color = excluded.avatar_color,
+          avatar_url = COALESCE(players.avatar_url, excluded.avatar_url),
+          verified_email = excluded.verified_email,
+          password_hash = excluded.password_hash,
+          auth_provider = 'email',
+          is_guest = 0,
+          account_role = 'founder',
+          is_founder = 1,
+          founder_badge = excluded.founder_badge,
+          founder_assigned_at = COALESCE(players.founder_assigned_at, excluded.founder_assigned_at),
+          instagram_username = excluded.instagram_username,
+          instagram_url = excluded.instagram_url,
+          instagram_visible = 1,
+          updated_at = excluded.updated_at
+        WHERE players.is_guest = 1`,
+        args: [
+          targetId,
+          targetId,
+          safeDisplay,
+          safeDisplay,
+          normalized,
+          pwHash,
+          SERVER_FOUNDER_BADGE,
+          now,
+          SERVER_FOUNDER_DEFAULT_INSTAGRAM,
+          SERVER_FOUNDER_DEFAULT_INSTAGRAM_URL,
+          now,
+          now,
+        ],
+      },
+    ]);
+  } catch {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Founder account has already been verified and claimed.',
+    };
+  }
+
+  const saved = await getPlayerById(targetId);
+  if (!saved || !saved.isFounder) {
+    return { ok: false, status: 409, error: 'Unable to claim founder verification.' };
+  }
+  return { ok: true, profile: saved };
+}
+
+export async function registerStandardAccount(input: {
+  email: string;
+  password: string;
+  displayName?: string;
+  linkPlayerId?: string;
+}): Promise<{ ok: true; profile: PlayerProfile } | { ok: false; status: number; error: string }> {
+  const normalized = normalizeEmail(input.email);
+  if (isFounderEmailMatch(normalized)) {
+    const claimed = await isFounderAccountClaimed();
+    return {
+      ok: false,
+      status: claimed ? 409 : 403,
+      error: claimed
+        ? 'This verified founder account already exists. Please sign in.'
+        : 'This email is reserved for verified founder claim.',
+    };
+  }
+
+  const existingByEmail = await queryOne<{ id: string }>(
+    `SELECT id FROM players WHERE verified_email = ? LIMIT 1`,
+    [normalized]
+  );
+  if (existingByEmail) {
+    return { ok: false, status: 409, error: 'An account with this email already exists.' };
+  }
+
+  const now = Date.now();
+  const pwHash = hashPassword(input.password);
+  const safeDisplay = sanitizePlayerName(input.displayName || normalized.split('@')[0] || 'Player');
+
+  let targetId = `usr-${crypto.randomUUID().slice(0, 12)}`;
+  if (input.linkPlayerId && /^[a-zA-Z0-9_-]{6,64}$/.test(input.linkPlayerId)) {
+    const guest = await queryOne<{ id: string; isGuestInt: number; passwordHash: string | null }>(
+      `SELECT id, is_guest as isGuestInt, password_hash as passwordHash FROM players WHERE id = ? LIMIT 1`,
+      [input.linkPlayerId]
+    );
+    if (guest && guest.isGuestInt === 1 && !guest.passwordHash) {
+      targetId = guest.id;
+    }
+  }
+
+  await runWrite(
+    `INSERT INTO players (
+      id, user_id, name, display_name, avatar_color,
+      verified_email, password_hash, auth_provider, is_guest,
+      account_role, is_founder, founder_badge, founder_assigned_at,
+      instagram_visible, wins, losses, draws, matches_played, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, '#1D63B8', ?, ?, 'email', 0, 'player', 0, NULL, NULL, 1, 0, 0, 0, 0, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      user_id = COALESCE(players.user_id, excluded.user_id),
+      name = excluded.name,
+      display_name = excluded.display_name,
+      verified_email = excluded.verified_email,
+      password_hash = excluded.password_hash,
+      auth_provider = 'email',
+      is_guest = 0,
+      account_role = 'player',
+      is_founder = 0,
+      founder_badge = NULL,
+      founder_assigned_at = NULL,
+      updated_at = excluded.updated_at
+    WHERE players.is_guest = 1`,
+    [targetId, targetId, safeDisplay, safeDisplay, normalized, pwHash, now, now]
+  );
+
+  const saved = await getPlayerById(targetId);
+  if (!saved) {
+    return { ok: false, status: 500, error: 'Failed to create account.' };
+  }
+  return { ok: true, profile: saved };
+}
+
+export async function authenticateEmailAccount(
+  email: string,
+  password: string
+): Promise<PlayerProfile | null> {
+  const normalized = normalizeEmail(email);
   const row = await queryOne<RawPlayerRow>(
-    `SELECT id, name, avatar_color as avatarColor, wins, losses, draws, matches_played as matchesPlayed, created_at as createdAt,
-            username, display_name as displayName, avatar_url as avatarUrl, auth_provider as authProvider, is_guest as isGuestInt, updated_at as updatedAt
-     FROM players WHERE id = ?`,
-    [id]
+    `SELECT ${PLAYER_SELECT_FIELDS}, password_hash as passwordHash
+     FROM players WHERE verified_email = ? AND is_guest = 0 LIMIT 1`,
+    [normalized]
+  );
+  if (!row || !verifyPassword(password, row.passwordHash)) {
+    return null;
+  }
+  return normalizePlayerRow(row);
+}
+
+export async function updateAuthenticatedAccountProfile(
+  playerId: string,
+  patch: {
+    displayName?: unknown;
+    avatarColor?: unknown;
+    avatarUrl?: unknown;
+    instagramUsername?: unknown;
+    instagramUrl?: unknown;
+    instagramVisible?: unknown;
+  }
+): Promise<PlayerProfile | null> {
+  const existing = await getPlayerById(playerId);
+  if (!existing) return null;
+
+  const now = Date.now();
+  const nextDisplay =
+    typeof patch.displayName === 'string' && patch.displayName.trim().length >= 2
+      ? sanitizePlayerName(patch.displayName)
+      : existing.name;
+  const nextColor =
+    typeof patch.avatarColor === 'string'
+      ? sanitizeAvatarColor(patch.avatarColor)
+      : existing.avatarColor;
+  const nextAvatarUrl =
+    patch.avatarUrl !== undefined ? sanitizeAvatarUrl(patch.avatarUrl) : existing.avatarUrl ?? null;
+
+  const nextIgHandle =
+    patch.instagramUsername !== undefined
+      ? sanitizeInstagramHandle(patch.instagramUsername)
+      : existing.instagramUsername ?? null;
+
+  const nextIgUrl =
+    patch.instagramUrl !== undefined
+      ? sanitizeInstagramUrl(patch.instagramUrl, nextIgHandle)
+      : patch.instagramUsername !== undefined
+        ? sanitizeInstagramUrl('', nextIgHandle)
+        : existing.instagramUrl ?? null;
+
+  const nextIgVisible =
+    typeof patch.instagramVisible === 'boolean'
+      ? patch.instagramVisible
+      : existing.instagramVisible ?? true;
+
+  await runWrite(
+    `UPDATE players
+     SET name = ?, display_name = ?, avatar_color = ?, avatar_url = ?,
+         instagram_username = ?, instagram_url = ?, instagram_visible = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      nextDisplay,
+      nextDisplay,
+      nextColor,
+      nextAvatarUrl,
+      nextIgHandle,
+      nextIgUrl,
+      nextIgVisible ? 1 : 0,
+      now,
+      existing.id,
+    ]
+  );
+
+  return getPlayerById(existing.id);
+}
+
+export async function getPublicFounderProfile(): Promise<PublicFounderProfile | null> {
+  const row = await queryOne<RawPlayerRow>(
+    `SELECT ${PLAYER_SELECT_FIELDS}
+     FROM players
+     WHERE is_founder = 1 AND account_role = 'founder' AND is_guest = 0
+     LIMIT 1`
   );
   if (!row) return null;
-  return normalizePlayerRow(row);
+  const p = normalizePlayerRow(row);
+  if (!p.isFounder) return null;
+
+  const visible = p.instagramVisible !== false;
+  return {
+    userId: p.userId || p.id,
+    displayName: p.displayName || p.name,
+    avatarColor: p.avatarColor,
+    avatarUrl: p.avatarUrl ?? null,
+    accountRole: 'founder',
+    isFounder: true,
+    founderBadge: p.founderBadge || SERVER_FOUNDER_BADGE,
+    founderAssignedAt: p.founderAssignedAt || p.createdAt,
+    brand: SERVER_FOUNDER_BRAND,
+    wins: p.wins,
+    losses: p.losses,
+    draws: p.draws,
+    matchesPlayed: p.matchesPlayed,
+    instagramUsername: visible ? p.instagramUsername ?? null : null,
+    instagramUrl: visible ? p.instagramUrl ?? null : null,
+    instagramVisible: visible,
+  };
 }
 
 export async function recordCompletedMatch(input: {
@@ -344,15 +748,21 @@ export async function recordCompletedMatch(input: {
   winnerName: string | null;
   isDraw: boolean;
   isBotMatch: boolean;
+  player1IsFounder?: boolean;
+  player2IsFounder?: boolean;
   summary: string;
 }): Promise<MatchRecord> {
   const now = Date.now();
+  const p1Founder = Boolean(input.player1IsFounder);
+  const p2Founder = Boolean(input.player2IsFounder);
+
   const statements: InStatement[] = [
     {
       sql: `INSERT INTO matches (
         id, room_code, game_id, player1_id, player1_name, player2_id, player2_name,
-        player1_score, player2_score, winner_id, winner_name, is_draw, is_bot_match, summary, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        player1_score, player2_score, winner_id, winner_name, is_draw, is_bot_match,
+        player1_is_founder, player2_is_founder, summary, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         input.id,
         input.roomCode,
@@ -367,6 +777,8 @@ export async function recordCompletedMatch(input: {
         input.winnerName,
         input.isDraw ? 1 : 0,
         input.isBotMatch ? 1 : 0,
+        p1Founder ? 1 : 0,
+        p2Founder ? 1 : 0,
         input.summary,
         now,
       ],
@@ -405,6 +817,8 @@ export async function recordCompletedMatch(input: {
 
   return {
     ...input,
+    player1IsFounder: p1Founder,
+    player2IsFounder: p2Founder,
     createdAt: now,
   };
 }
@@ -429,27 +843,36 @@ export async function getRecentMatches(
 
   const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
   const rows = await queryAll<
-    Omit<MatchRecord, 'isDraw' | 'isBotMatch'> & { isDrawInt: number; isBotMatchInt: number }
+    Omit<MatchRecord, 'isDraw' | 'isBotMatch' | 'player1IsFounder' | 'player2IsFounder'> & {
+      isDrawInt: number;
+      isBotMatchInt: number;
+      player1IsFounderInt: number;
+      player2IsFounderInt: number;
+    }
   >(
     `SELECT
-      id,
-      room_code as roomCode,
-      game_id as gameId,
-      player1_id as player1Id,
-      player1_name as player1Name,
-      player2_id as player2Id,
-      player2_name as player2Name,
-      player1_score as player1Score,
-      player2_score as player2Score,
-      winner_id as winnerId,
-      winner_name as winnerName,
-      is_draw as isDrawInt,
-      is_bot_match as isBotMatchInt,
-      summary,
-      created_at as createdAt
-    FROM matches
+      m.id,
+      m.room_code as roomCode,
+      m.game_id as gameId,
+      m.player1_id as player1Id,
+      m.player1_name as player1Name,
+      m.player2_id as player2Id,
+      m.player2_name as player2Name,
+      m.player1_score as player1Score,
+      m.player2_score as player2Score,
+      m.winner_id as winnerId,
+      m.winner_name as winnerName,
+      m.is_draw as isDrawInt,
+      m.is_bot_match as isBotMatchInt,
+      COALESCE(p1.is_founder, m.player1_is_founder, 0) as player1IsFounderInt,
+      COALESCE(p2.is_founder, m.player2_is_founder, 0) as player2IsFounderInt,
+      m.summary,
+      m.created_at as createdAt
+    FROM matches m
+    LEFT JOIN players p1 ON p1.id = m.player1_id
+    LEFT JOIN players p2 ON p2.id = m.player2_id
     ${where}
-    ORDER BY created_at DESC
+    ORDER BY m.created_at DESC
     LIMIT ?`,
     [...params, safeLimit]
   );
@@ -468,6 +891,8 @@ export async function getRecentMatches(
     winnerName: r.winnerName ? String(r.winnerName) : null,
     isDraw: Boolean(r.isDrawInt),
     isBotMatch: Boolean(r.isBotMatchInt),
+    player1IsFounder: Boolean(r.player1IsFounderInt),
+    player2IsFounder: Boolean(r.player2IsFounderInt),
     summary: String(r.summary || ''),
     createdAt: Number(r.createdAt || 0),
   }));
@@ -476,13 +901,15 @@ export async function getRecentMatches(
 export async function getLeaderboard(limit = 15): Promise<PlayerProfile[]> {
   const safeLimit = Math.min(Math.max(1, Math.floor(limit)), 50);
   const rows = await queryAll<RawPlayerRow>(
-    `SELECT id, name, avatar_color as avatarColor, wins, losses, draws, matches_played as matchesPlayed, created_at as createdAt,
-            username, display_name as displayName, avatar_url as avatarUrl, auth_provider as authProvider, is_guest as isGuestInt, updated_at as updatedAt
+    `SELECT ${PLAYER_SELECT_FIELDS}
      FROM players
      WHERE matches_played > 0
      ORDER BY wins DESC, matches_played ASC
      LIMIT ?`,
     [safeLimit]
   );
-  return rows.map(normalizePlayerRow);
+  return rows.map((r) => ({
+    ...normalizePlayerRow(r),
+    verifiedEmail: null,
+  }));
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Flag } from 'lucide-react';
 import type { Battle2048ViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface Battle2048GameProps {
   room: RoomViewState;
@@ -25,13 +26,18 @@ const TILE_PAPER_STYLES: Record<number, string> = {
 };
 
 export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
-  const mySeat = room.mySeat ?? 0;
+  const mySeat: 0 | 1 = room.mySeat === 1 ? 1 : 0;
   const oppSeat: 0 | 1 = mySeat === 0 ? 1 : 0;
+  const isSolo = room.players.length <= 1;
+  const isRobotMode = room.code === 'ROBOT';
   const myBoard = state.players[mySeat];
   const oppBoard = state.players[oppSeat];
   const opponent = room.players.find((p) => p.seat === oppSeat);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const prevGridRef = useRef<number[][] | null>(null);
+  const prevMovesRef = useRef<number>(myBoard.moves);
+  const prevScoreRef = useRef<number>(myBoard.score);
+  const prevHighestTileRef = useRef<number>(myBoard.highestTile);
 
   const cellAnimMap = useMemo(() => {
     const prev = prevGridRef.current;
@@ -53,15 +59,40 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
   }, [myBoard.grid]);
 
   useEffect(() => {
+    let timerId: number | null = null;
+    if (myBoard.moves > prevMovesRef.current && !state.finished) {
+      const merged = myBoard.score > prevScoreRef.current;
+      const crossedMilestone =
+        myBoard.highestTile >= 128 && myBoard.highestTile > prevHighestTileRef.current;
+
+      if (crossedMilestone) {
+        soundEngine.playHighTile();
+      } else if (merged) {
+        soundEngine.playTileSlide();
+        soundEngine.playMatchPop();
+      } else {
+        soundEngine.playTileSlide();
+        timerId = window.setTimeout(() => {
+          soundEngine.playBubblePop();
+        }, 55);
+      }
+    }
+
+    prevMovesRef.current = myBoard.moves;
+    prevScoreRef.current = myBoard.score;
+    prevHighestTileRef.current = myBoard.highestTile;
     prevGridRef.current = myBoard.grid.map((row) => [...row]);
-  }, [myBoard.grid]);
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [myBoard.grid, myBoard.highestTile, myBoard.moves, myBoard.score, state.finished]);
 
   const canPlay = room.status === 'playing' && !state.finished && !myBoard.gameOver;
 
   const sendMove = useCallback(
     (direction: 'up' | 'down' | 'left' | 'right') => {
       if (!canPlay) return;
-      soundEngine.playMovePop();
       onAction('swipe', { direction });
     },
     [canPlay, onAction]
@@ -69,7 +100,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!canPlay) return;
+      if (!canPlay || e.repeat) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
       }
@@ -83,16 +114,20 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
   }, [canPlay, sendMove]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="lg:col-span-7 paper-card bg-graph-sheet p-5 sm:p-7 space-y-5">
+    <div className={isSolo ? 'max-w-lg mx-auto' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start'}>
+      <div className={`${isSolo ? '' : 'lg:col-span-7 '}paper-card bg-graph-sheet p-4 sm:p-6 space-y-4 sm:space-y-5`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">Your Graph-Paper Grid</h2>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">
+              {isSolo ? 'Solo Graph-Paper 2048' : 'Your Graph-Paper Grid'}
+            </h2>
             <p className="text-xs text-[#4F5965]">Arrow keys, WASD, or swipe across the sheet to slide numbered tiles.</p>
           </div>
           <div className="px-4 py-2 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] text-right tabular-nums shadow-[2px_3px_0px_rgba(30,36,43,0.12)]">
             <div className="text-[10px] font-bold uppercase tracking-wider text-[#5B6472]">Score</div>
-            <div className="font-display text-2xl font-bold text-[#1D63B8]">{myBoard.score}</div>
+            <div key={`2048-my-${myBoard.score}`} className="font-display text-2xl font-bold text-[#1D63B8] animate-score-bump">
+              {myBoard.score}
+            </div>
           </div>
         </div>
 
@@ -141,14 +176,14 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 max-w-sm mx-auto">
-          <div className="grid grid-cols-3 gap-1.5 w-36">
+          <div className="grid grid-cols-3 gap-1.5 w-[144px]">
             <div />
             <button
               type="button"
               disabled={!canPlay}
               onClick={() => sendMove('up')}
               aria-label="Slide Up"
-              className="paper-btn h-10 bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowUp className="w-4 h-4" />
             </button>
@@ -158,7 +193,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('left')}
               aria-label="Slide Left"
-              className="paper-btn h-10 bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -167,7 +202,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('down')}
               aria-label="Slide Down"
-              className="paper-btn h-10 bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowDown className="w-4 h-4" />
             </button>
@@ -176,7 +211,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               disabled={!canPlay}
               onClick={() => sendMove('right')}
               aria-label="Slide Right"
-              className="paper-btn h-10 bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
+              className="paper-btn min-h-[44px] min-w-[44px] bg-[#FFFDF9] flex items-center justify-center text-[#1E242B] disabled:opacity-40 cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -185,11 +220,14 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
           {canPlay ? (
             <button
               type="button"
-              onClick={() => onAction('finish')}
-              className="paper-btn px-4 py-2.5 bg-[#F7F0E1] hover:bg-[#FCE7F3] text-[#1E242B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
+              onClick={() => {
+                soundEngine.playConfirm();
+                onAction('finish');
+              }}
+              className="paper-btn px-4 py-2.5 bg-[#F7F0E1] hover:bg-[#FCE7F3] text-[#1E242B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer min-h-[44px]"
             >
               <Flag className="w-3.5 h-3.5 text-[#BE123C]" />
-              <span>Lock Final Score</span>
+              <span>Finish &amp; Save Score</span>
             </button>
           ) : (
             <div className="text-xs font-bold text-[#1E7F6B]">
@@ -199,36 +237,46 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
         </div>
       </div>
 
-      <div className="lg:col-span-5 paper-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-[#1E242B]/15 pb-3">
-          <div>
-            <h3 className="font-display text-2xl font-bold text-[#1E242B]">
-              {opponent?.name || 'Opponent'}&apos;s Sheet
-            </h3>
-            <p className="text-xs text-[#5B6472]">
-              {oppBoard.gameOver ? 'Sheet locked' : 'Live sliding tiles'} · {oppBoard.moves} moves
-            </p>
+      {!isSolo && (
+        <div className="lg:col-span-5 paper-card p-4 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#1E242B]/15 pb-3">
+            <div>
+              <h3 className="font-display text-2xl font-bold text-[#1E242B] flex flex-wrap items-center gap-2">
+                <span>{opponent?.name || 'Opponent'}&apos;s Sheet</span>
+                {opponent?.isFounder && <FounderBadge label={opponent.founderBadge} size="xs" compact />}
+              </h3>
+              <p className="text-xs text-[#5B6472]">
+                {oppBoard.gameOver
+                  ? 'Sheet locked'
+                  : isRobotMode || opponent?.isBot
+                    ? 'Offline AI'
+                    : 'Live sliding tiles'}{' '}
+                · {oppBoard.moves} moves
+              </p>
+            </div>
+            <div key={`2048-opp-${oppBoard.score}`} className="font-display text-2xl font-bold text-[#BE123C] tabular-nums animate-score-bump">
+              {oppBoard.score}
+            </div>
           </div>
-          <div className="font-display text-2xl font-bold text-[#BE123C] tabular-nums">{oppBoard.score}</div>
-        </div>
 
-        <div className="w-full max-w-[260px] mx-auto p-2.5 rounded-xl bg-[#F1E8D5] border border-[#1E242B]/60">
-          <div className="grid grid-cols-4 gap-1.5">
-            {oppBoard.grid.flatMap((row, r) =>
-              row.map((val, c) => (
-                <div
-                  key={`${r}-${c}`}
-                  className={`aspect-square rounded-lg border flex items-center justify-center font-display text-base font-bold tabular-nums transition-colors duration-150 ${
-                    TILE_PAPER_STYLES[val] || TILE_PAPER_STYLES[2048]
-                  }`}
-                >
-                  {val > 0 ? val : ''}
-                </div>
-              ))
-            )}
+          <div className="w-full max-w-[260px] mx-auto p-2.5 rounded-xl bg-[#F1E8D5] border border-[#1E242B]/60">
+            <div className="grid grid-cols-4 gap-1.5">
+              {oppBoard.grid.flatMap((row, r) =>
+                row.map((val, c) => (
+                  <div
+                    key={`${r}-${c}`}
+                    className={`aspect-square rounded-lg border flex items-center justify-center font-display text-base font-bold tabular-nums transition-colors duration-150 ${
+                      TILE_PAPER_STYLES[val] || TILE_PAPER_STYLES[2048]
+                    }`}
+                  >
+                    {val > 0 ? val : ''}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

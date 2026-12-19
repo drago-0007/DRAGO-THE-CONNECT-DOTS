@@ -1,6 +1,8 @@
+import { useEffect, useRef } from 'react';
 import type { MemoryViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { MemoryDoodleIcon } from '../PaperIllustrations.tsx';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface MemoryGameProps {
   room: RoomViewState;
@@ -9,54 +11,96 @@ interface MemoryGameProps {
 }
 
 export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
-  const mySeat = room.mySeat ?? 0;
+  const isLocalPassAndPlay = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const isRobotMode = room.code === 'ROBOT';
+  const mySeat = isLocalPassAndPlay ? state.turnSeat : (room.mySeat ?? 0);
   const isMyTurn = room.status === 'playing' && !state.locked && state.turnSeat === mySeat;
   const p1 = room.players[0];
   const p2 = room.players[1];
+  const activePlayer = state.turnSeat === 0 ? p1 : p2;
+  const prevTotalMatchedRef = useRef<number | null>(null);
+  const prevLockedRef = useRef<boolean | null>(null);
+
+  const totalMatched = state.scores[0] + state.scores[1];
+  const isLargeDeck = state.cards.length > 16;
+
+  useEffect(() => {
+    const prevMatched = prevTotalMatchedRef.current;
+    const prevLocked = prevLockedRef.current;
+
+    if (prevMatched !== null && prevLocked !== null) {
+      if (totalMatched > prevMatched && room.status !== 'finished') {
+        soundEngine.playMatchPop();
+      } else if (!prevLocked && state.locked && totalMatched === prevMatched) {
+        soundEngine.playSoftFail();
+      }
+    }
+
+    prevTotalMatchedRef.current = totalMatched;
+    prevLockedRef.current = state.locked;
+  }, [room.status, state.locked, totalMatched]);
 
   const handleFlip = (index: number) => {
     const card = state.cards[index];
     if (!isMyTurn || !card || card.matchedBySeat !== null || card.isFlipped) return;
-    soundEngine.playMovePop();
+    soundEngine.playCardFlip();
     onAction('flip', { cardIndex: index });
   };
 
+  const statusText =
+    room.status === 'finished'
+      ? 'All Paper Cards Matched!'
+      : state.locked
+        ? 'Checking Pair...'
+        : isLocalPassAndPlay
+          ? `${activePlayer?.name || `Player ${state.turnSeat + 1}`}'s Turn — Flip`
+          : isMyTurn
+            ? 'Your Turn — Flip a Card'
+            : isRobotMode || p2?.isBot
+              ? 'DotBot Flipping...'
+              : 'Opponent Flipping...';
+
   return (
-    <div className="paper-card p-5 sm:p-7 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#1E242B]/15">
-        <div className="flex items-center gap-3">
+    <div className="paper-card p-3.5 sm:p-6 space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pb-3 sm:pb-4 border-b border-[#1E242B]/15">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <div
-            className={`px-4 py-2 rounded-xl border-2 text-sm font-bold tabular-nums ${
+            key={`mem-p1-${state.scores[0]}-${state.turnSeat === 0}`}
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 text-xs sm:text-sm font-bold tabular-nums animate-score-bump inline-flex items-center gap-1.5 ${
               state.turnSeat === 0 && room.status === 'playing'
                 ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
                 : 'bg-[#FFFDF9] border-[#1E242B]/25 text-[#4F5965]'
             }`}
           >
-            {p1?.name}: {state.scores[0]} pairs
+            <span>{p1?.name}: {state.scores[0]}</span>
+            {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
           </div>
           <div
-            className={`px-4 py-2 rounded-xl border-2 text-sm font-bold tabular-nums ${
+            key={`mem-p2-${state.scores[1]}-${state.turnSeat === 1}`}
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 text-xs sm:text-sm font-bold tabular-nums animate-score-bump inline-flex items-center gap-1.5 ${
               state.turnSeat === 1 && room.status === 'playing'
                 ? 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
                 : 'bg-[#FFFDF9] border-[#1E242B]/25 text-[#4F5965]'
             }`}
           >
-            {p2?.name}: {state.scores[1]} pairs
+            <span>{p2?.name}: {state.scores[1]}</span>
+            {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
           </div>
         </div>
 
-        <div className="font-display text-xl font-bold text-[#1E242B]">
-          {room.status === 'finished'
-            ? 'All Paper Cards Matched!'
-            : isMyTurn
-              ? 'Your Turn — Flip a Card'
-              : state.locked
-                ? 'Checking Pair...'
-                : 'Opponent Flipping...'}
+        <div
+          key={`${room.status}-${state.turnSeat}-${state.locked}`}
+          className="font-display text-lg sm:text-xl font-bold text-[#1E242B] animate-turn-pop"
+        >
+          {statusText}
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3 max-w-2xl mx-auto">
+      <div
+        className={`grid gap-2 sm:gap-3 mx-auto ${
+          isLargeDeck ? 'grid-cols-4 sm:grid-cols-6 max-w-3xl' : 'grid-cols-4 max-w-xl'
+        }`}
+      >
         {state.cards.map((card) => {
           const isOpen = card.isFlipped || card.matchedBySeat !== null;
           const clickable = isMyTurn && !isOpen;
@@ -67,7 +111,9 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
               type="button"
               disabled={!clickable}
               onClick={() => handleFlip(card.index)}
-              className={`aspect-[3/4] rounded-xl border-2 flex flex-col items-center justify-center p-2 transition-transform ${
+              className={`${
+                isLargeDeck ? 'aspect-square sm:aspect-[4/5]' : 'aspect-[4/5] sm:aspect-[3/4]'
+              } rounded-xl border-2 flex flex-col items-center justify-center p-1.5 sm:p-2 transition-transform ${
                 isOpen
                   ? `animate-paper-flip ${
                       card.matchedBySeat !== null
@@ -83,12 +129,14 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
             >
               {isOpen && card.symbol ? (
                 <>
-                  <MemoryDoodleIcon token={card.symbol} className="w-9 h-9" />
-                  <span className="font-display text-xs font-bold text-[#1E242B] mt-1">{card.symbol}</span>
+                  <MemoryDoodleIcon token={card.symbol} className={isLargeDeck ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-8 h-8 sm:w-9 sm:h-9'} />
+                  <span className="font-display text-[10px] sm:text-xs font-bold text-[#1E242B] mt-0.5 leading-tight truncate max-w-full">
+                    {card.symbol}
+                  </span>
                 </>
               ) : (
                 <div className="w-full h-full rounded-lg border border-dashed border-[#1E242B]/35 flex items-center justify-center">
-                  <span className="font-display text-xl font-bold text-[#5B6472]">?</span>
+                  <span className="font-display text-lg sm:text-xl font-bold text-[#5B6472]">?</span>
                 </div>
               )}
             </button>

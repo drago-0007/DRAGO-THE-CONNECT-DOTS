@@ -53,10 +53,10 @@ export function computeGridMetrics(
   const originX = (safeW - boardW) / 2;
   const originY = (safeH - boardH) / 2;
 
-  const dotRadius = Math.max(3.2, Math.min(7.5, step * 0.145));
-  const lineWidth = Math.max(2.4, Math.min(5.6, step * 0.125));
+  const dotRadius = Math.max(2.3, Math.min(7.5, step * 0.16));
+  const lineWidth = Math.max(2.0, Math.min(5.6, step * 0.135));
   // Generous touch target calibrated to dot spacing, capped below half step to avoid overlap
-  const dotHitRadius = Math.min(step * 0.46, Math.max(16, step * 0.42));
+  const dotHitRadius = Math.min(step * 0.48, Math.max(11, step * 0.44));
 
   return {
     displayCols,

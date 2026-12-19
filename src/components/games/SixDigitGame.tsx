@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Eye, EyeOff, Lock, Send } from 'lucide-react';
 import type { RoomViewState, SixDigitViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface SixDigitGameProps {
   room: RoomViewState;
@@ -13,10 +14,46 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
   const [secretInput, setSecretInput] = useState('');
   const [guessInput, setGuessInput] = useState('');
   const [showOwnSecret, setShowOwnSecret] = useState(false);
+  const [handoffKey, setHandoffKey] = useState<string | null>(null);
 
+  const isLocalPassAndPlay = room.code === 'LOCAL' || room.code === 'OFFLINE';
   const mySeat = room.mySeat ?? 0;
+  const activePlayer = room.players.find((p) => p.seat === mySeat);
   const opponent = room.players.find((p) => p.seat !== mySeat);
   const isMyTurn = room.status === 'playing' && state.phase === 'playing' && state.turnSeat === mySeat;
+  const prevGuessCountRef = useRef<number | null>(null);
+
+  const currentHandoffKey = `${state.phase}-${mySeat}`;
+  const needsHandoffShield =
+    isLocalPassAndPlay &&
+    room.status === 'playing' &&
+    state.phase !== 'finished' &&
+    handoffKey !== currentHandoffKey &&
+    (state.phase === 'setup' ? mySeat === 1 || state.mySecretSet : state.guesses.length >= 0);
+
+  useEffect(() => {
+    setShowOwnSecret(false);
+  }, [mySeat, state.phase]);
+
+  useEffect(() => {
+    if (prevGuessCountRef.current === null) {
+      prevGuessCountRef.current = state.guesses.length;
+      return;
+    }
+    if (state.guesses.length > prevGuessCountRef.current && state.phase === 'playing') {
+      const latest = state.guesses[state.guesses.length - 1];
+      if (latest && latest.seat === mySeat) {
+        if (latest.correctPositions >= 3 || latest.correctDigits >= 4) {
+          soundEngine.playSuccess();
+        } else if (latest.correctDigits > 0 || latest.correctPositions > 0) {
+          soundEngine.playBubblePop();
+        } else {
+          soundEngine.playSoftFail();
+        }
+      }
+    }
+    prevGuessCountRef.current = state.guesses.length;
+  }, [mySeat, state.guesses, state.phase]);
 
   const isValidSixDigit = (val: string) => /^[1-9]\d{5}$/.test(val.trim());
 
@@ -24,36 +61,77 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
     e.preventDefault();
     const clean = secretInput.trim();
     if (!isValidSixDigit(clean)) {
-      soundEngine.playError();
+      soundEngine.playSoftFail();
       return;
     }
-    soundEngine.playMovePop();
+    soundEngine.playConfirm();
     onAction('setSecret', { secret: clean });
+    setSecretInput('');
   };
 
   const handleGuess = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = guessInput.trim();
     if (!isMyTurn || !isValidSixDigit(clean)) {
-      soundEngine.playError();
+      soundEngine.playSoftFail();
       return;
     }
-    soundEngine.playPencilStroke();
+    soundEngine.playConfirm();
     onAction('guess', { guess: clean });
     setGuessInput('');
   };
 
+  if (needsHandoffShield) {
+    return (
+      <div
+        style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
+        className="max-w-md mx-auto rounded-2xl border border-slate-700/80 shadow-2xl p-6 sm:p-8 text-center space-y-5 text-slate-100"
+      >
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/20 border border-indigo-400/50 flex items-center justify-center text-indigo-300">
+          <Lock className="w-7 h-7" />
+        </div>
+        <div className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-widest text-indigo-300">
+            Pass &amp; Play Privacy Shield
+          </p>
+          <h2 className="font-display text-3xl font-bold text-white">
+            Pass Device to {activePlayer?.name || `Player ${mySeat + 1}`}
+          </h2>
+          <p className="text-sm text-slate-300">
+            {state.phase === 'setup'
+              ? 'Keep the previous secret hidden while setting your 6-digit number.'
+              : 'It is your turn to peek at your own code and submit a guess.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playUiClick();
+            setHandoffKey(currentHandoffKey);
+          }}
+          className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-400/60 text-white font-bold text-sm cursor-pointer min-h-[48px] transition-colors"
+        >
+          I&apos;m Ready ({activePlayer?.name || `Player ${mySeat + 1}`})
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {state.phase === 'setup' && (
-        <div className="paper-card bg-notebook-sheet p-6 sm:p-8 max-w-xl mx-auto text-center space-y-5">
+        <div className="paper-card bg-notebook-sheet p-4 sm:p-8 max-w-xl mx-auto text-center space-y-4 sm:space-y-5 overflow-hidden">
           <div className="w-12 h-12 mx-auto rounded-xl bg-[#FEF3C7] border-2 border-[#1E242B] flex items-center justify-center text-[#B4690E]">
             <Lock className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="font-display text-3xl font-bold text-[#1E242B]">Write Your Secret 6-Digit Number</h2>
-            <p className="text-sm text-[#4F5965] mt-1">
-              Repeated digits allowed · First digit cannot be 0 · Kept folded privately on the server.
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">
+              {isLocalPassAndPlay
+                ? `${activePlayer?.name || `Player ${mySeat + 1}`}: Secret 6-Digit Number`
+                : 'Write Your Secret 6-Digit Number'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#4F5965] mt-1">
+              Repeated digits allowed · First digit cannot be 0 · Kept folded privately until revealed.
             </p>
           </div>
 
@@ -64,9 +142,13 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                 inputMode="numeric"
                 maxLength={6}
                 value={secretInput}
-                onChange={(e) => setSecretInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={(e) => {
+                  const next = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  if (next !== secretInput) soundEngine.playDigitClick();
+                  setSecretInput(next);
+                }}
                 placeholder="e.g. 482915"
-                className="w-full px-4 py-3.5 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] text-center font-display text-3xl tracking-[0.35em] text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
+                className="w-full px-3 sm:px-4 py-3.5 rounded-xl bg-[#FFFDF9]/35 border border-[#1E242B]/60 text-center font-display text-2xl sm:text-3xl tracking-[0.2em] sm:tracking-[0.35em] text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
               />
               {secretInput.length > 0 && !isValidSixDigit(secretInput) && (
                 <p className="text-xs font-semibold text-[#BE123C]">Must be 6 digits and cannot start with 0.</p>
@@ -86,26 +168,37 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
             </div>
           )}
 
-          <div className="flex justify-center gap-6 text-xs font-semibold text-[#5B6472] pt-2">
-            <span>You: {state.mySecretSet ? 'Locked' : 'Writing...'}</span>
+          <div className="flex justify-center gap-6 text-xs font-semibold text-[#5B6472] pt-2 flex-wrap">
             <span>
-              {opponent?.name || 'Opponent'}: {state.opponentSecretSet ? 'Locked' : 'Writing...'}
+              {isLocalPassAndPlay ? activePlayer?.name || 'You' : 'You'}: {state.mySecretSet ? 'Locked' : 'Writing...'}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span>{opponent?.name || 'Opponent'}</span>
+              {opponent?.isFounder && <FounderBadge label={opponent.founderBadge} size="xs" compact />}
+              <span>: {state.opponentSecretSet ? 'Locked' : 'Writing...'}</span>
             </span>
           </div>
         </div>
       )}
 
       {state.phase !== 'setup' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 paper-card bg-notebook-sheet p-5 sm:p-6 space-y-5">
-            <div className="pl-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-2xl font-bold text-[#1E242B]">Crack Opponent&apos;s Code</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+          <div className="lg:col-span-5 paper-card bg-notebook-sheet p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-hidden">
+            <div className="pl-2 sm:pl-4 space-y-4 min-w-0">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1E242B]">
+                  {isLocalPassAndPlay
+                    ? `${activePlayer?.name || `Player ${mySeat + 1}`}'s Turn`
+                    : "Crack Opponent's Code"}
+                </h2>
                 {state.mySecret && (
                   <button
                     type="button"
-                    onClick={() => setShowOwnSecret((v) => !v)}
-                    className="paper-btn px-2.5 py-1 bg-[#FFFDF9] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setShowOwnSecret((v) => !v);
+                    }}
+                    className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/35 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     {showOwnSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     <span className="font-mono">{showOwnSecret ? state.mySecret : '••••••'}</span>
@@ -114,7 +207,8 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
               </div>
 
               <div
-                className={`px-3.5 py-2.5 rounded-xl border text-sm font-semibold ${
+                key={`${room.status}-${state.turnSeat}`}
+                className={`animate-turn-pop px-3.5 py-2.5 rounded-xl border text-sm font-semibold break-words ${
                   room.status === 'finished'
                     ? 'bg-[#FEF3C7] border-[#B4690E] text-[#1E242B]'
                     : isMyTurn
@@ -125,7 +219,9 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                 {room.status === 'finished'
                   ? 'Match Finished — Secrets Revealed!'
                   : isMyTurn
-                    ? 'Your turn to scribble a 6-digit guess'
+                    ? isLocalPassAndPlay
+                      ? `${activePlayer?.name || `Player ${mySeat + 1}`}, scribble a 6-digit guess`
+                      : 'Your turn to scribble a 6-digit guess'
                     : `${opponent?.name || 'Opponent'} is guessing...`}
               </div>
 
@@ -136,9 +232,13 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                   maxLength={6}
                   disabled={!isMyTurn}
                   value={guessInput}
-                  onChange={(e) => setGuessInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onChange={(e) => {
+                    const next = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    if (next !== guessInput) soundEngine.playDigitClick();
+                    setGuessInput(next);
+                  }}
                   placeholder="Enter 6 digits"
-                  className="w-full px-4 py-3 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] text-center font-display text-3xl tracking-[0.3em] text-[#1E242B] disabled:opacity-50 focus:outline-none focus:border-[#1D63B8]"
+                  className="w-full px-3 sm:px-4 py-3 rounded-xl bg-[#FFFDF9]/35 border border-[#1E242B]/60 text-center font-display text-2xl sm:text-3xl tracking-[0.2em] sm:tracking-[0.3em] text-[#1E242B] disabled:opacity-50 focus:outline-none focus:border-[#1D63B8]"
                 />
                 <button
                   type="submit"
@@ -154,9 +254,12 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                 <div className="paper-card-soft p-3.5 text-xs space-y-1">
                   <div className="font-bold uppercase tracking-wider text-[#5B6472]">Revealed Codes</div>
                   {room.players.map((p) => (
-                    <div key={p.id} className="flex justify-between font-mono font-bold text-sm text-[#1E242B]">
-                      <span>{p.name}</span>
-                      <span className="text-[#1D63B8]">{state.revealedSecrets[p.seat] || '------'}</span>
+                    <div key={p.id} className="flex justify-between items-center font-mono font-bold text-sm text-[#1E242B] gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-sans">
+                        <span>{p.name}</span>
+                        {p.isFounder && <FounderBadge label={p.founderBadge} size="xs" compact />}
+                      </span>
+                      <span className="text-[#1D63B8]">{state.revealedSecrets[p.seat as 0 | 1] || '------'}</span>
                     </div>
                   ))}
                 </div>

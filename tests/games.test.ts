@@ -145,14 +145,22 @@ describe('Rock Paper Scissors Engine', () => {
 });
 
 describe('Dots and Boxes & DotBot AI', () => {
-  it('supports exact 50, 100, and 200 dot grids and grants extra turn on box capture', () => {
-    const s50 = createDotsAndBoxesState(50);
-    const s100 = createDotsAndBoxesState(100);
-    const s200 = createDotsAndBoxesState(200);
-
-    expect(s50.cols * s50.rows).toBe(50);
-    expect(s100.cols * s100.rows).toBe(100);
-    expect(s200.cols * s200.rows).toBe(200);
+  it('supports exact 50, 100, 150, 200, 250, and 300 dot grids and grants extra turn on box capture', () => {
+    const expected: Array<[50 | 100 | 150 | 200 | 250 | 300, number, number]> = [
+      [50, 10, 5],
+      [100, 10, 10],
+      [150, 15, 10],
+      [200, 20, 10],
+      [250, 25, 10],
+      [300, 20, 15],
+    ];
+    for (const [dotCount, cols, rows] of expected) {
+      const s = createDotsAndBoxesState(dotCount);
+      expect(s.cols).toBe(cols);
+      expect(s.rows).toBe(rows);
+      expect(s.cols * s.rows).toBe(dotCount);
+      expect(s.boxes.length).toBe((cols - 1) * (rows - 1));
+    }
 
     // Complete top-left box on 50-dot (cols=10, boxCols=9)
     let st = createDotsAndBoxesState(50, 'expert');
@@ -170,6 +178,49 @@ describe('Dots and Boxes & DotBot AI', () => {
     }
   });
 
+  it('supports 3-player and 4-player turn rotation, seat scoring, and multi-way tie detection', () => {
+    let st3 = createDotsAndBoxesState(50, 'normal', 3);
+    expect(st3.scores).toEqual([0, 0, 0]);
+    expect(st3.turnSeat).toBe(0);
+    st3 = (applyDotsMove(st3, 0, 'h', 0) as { ok: true; state: typeof st3 }).state;
+    expect(st3.turnSeat).toBe(1);
+    st3 = (applyDotsMove(st3, 1, 'h', 9) as { ok: true; state: typeof st3 }).state;
+    expect(st3.turnSeat).toBe(2);
+    st3 = (applyDotsMove(st3, 2, 'v', 0) as { ok: true; state: typeof st3 }).state;
+    expect(st3.turnSeat).toBe(0);
+    // Out-of-turn seat 2 must be rejected
+    expect(applyDotsMove(st3, 2, 'v', 1).ok).toBe(false);
+    // Seat 0 completes box 0 -> extra turn stays on seat 0
+    const cap3 = applyDotsMove(st3, 0, 'v', 1);
+    expect(cap3.ok).toBe(true);
+    if (cap3.ok) {
+      expect(cap3.state.scores).toEqual([1, 0, 0]);
+      expect(cap3.state.turnSeat).toBe(0);
+    }
+
+    // 4-player rotation & final multi-way tie check (pre-fill all but 1 edge)
+    const st4 = createDotsAndBoxesState(50, 'normal', 4);
+    expect(st4.scores).toEqual([0, 0, 0, 0]);
+    const hCount = st4.hEdges.length;
+    const vCount = st4.vEdges.length;
+    // Leave only last horizontal edge open, score 9 boxes each for seat 0 & seat 1, 8 each for seat 2 & 3 (34 total + 2 last boxes?) -> 36 boxes total
+    for (let i = 0; i < hCount - 1; i++) st4.hEdges[i] = (i % 4) as 0 | 1 | 2 | 3;
+    for (let i = 0; i < vCount; i++) st4.vEdges[i] = (i % 4) as 0 | 1 | 2 | 3;
+    for (let i = 0; i < st4.boxes.length - 1; i++) st4.boxes[i] = 0;
+    // Set scores so seat 0 & 1 tie at 10 after final box (currently 9 each, seat 2 & 3 at 8 each)
+    st4.scores = [9, 10, 8, 8];
+    st4.boxes[st4.boxes.length - 1] = null;
+    st4.turnSeat = 0;
+    const endTie = applyDotsMove(st4, 0, 'h', hCount - 1);
+    expect(endTie.ok).toBe(true);
+    if (endTie.ok) {
+      expect(endTie.finished).toBe(true);
+      expect(endTie.state.isDraw).toBe(true);
+      expect(endTie.state.winnerSeat).toBeNull();
+      expect(endTie.state.winners).toEqual([0, 1]);
+    }
+  });
+
   it('DotBot Expert spots immediate 3-sided box completions', () => {
     let st = createDotsAndBoxesState(50, 'expert');
     st = (applyDotsMove(st, 0, 'h', 0) as { ok: true; state: typeof st }).state;
@@ -182,7 +233,7 @@ describe('Dots and Boxes & DotBot AI', () => {
   });
 });
 
-describe('Hollywood Movie Battle Engine', () => {
+describe('Kollywood Movie Battle Engine', () => {
   it('validates simultaneous guesses and handles tie/skip voting', () => {
     let state = createMovieBattleState(2);
     const title = state.rounds[0].title;

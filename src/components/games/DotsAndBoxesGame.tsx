@@ -3,19 +3,27 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Move,
   Pause,
+  Pencil,
   Play,
+  QrCode,
   RotateCcw,
   Trophy,
   Volume2,
   VolumeX,
+  WifiOff,
+  ZoomIn,
 } from 'lucide-react';
 import type {
   DotsAndBoxesViewState,
+  DotsPlayerSeat,
   RoomViewState,
   UserSettings,
 } from '../../../shared/types.ts';
+import type { P2PConnectionState } from '../../utils/p2pTransport.ts';
 import { DotBotFace } from '../DotBotFace.tsx';
+import { FounderBadge } from '../FounderBadge.tsx';
 import { soundEngine } from '../../utils/sound.ts';
 import {
   canonicalEdgeToDisplayDots,
@@ -26,58 +34,84 @@ import {
   resolvePatternLockTarget,
   type DisplayDot,
 } from '../../utils/dotsGeometry.ts';
-import { VictorySketchCelebration } from '../PaperEffects.tsx';
+import {
+  DefeatSketchEncouragement,
+  DrawSketchCelebration,
+  VictorySketchCelebration,
+} from '../PaperEffects.tsx';
+
+interface DotsP2PStatus {
+  connectionState: P2PConnectionState;
+  latencyMs: number | null;
+  onOpenReconnect: () => void;
+}
 
 interface DotsAndBoxesGameProps {
   room: RoomViewState;
   playerId: string;
   state: DotsAndBoxesViewState;
   settings: UserSettings;
+  p2pStatus?: DotsP2PStatus | null;
   onUpdateSettings: (next: UserSettings) => void;
   onAction: (type: string, data?: Record<string, unknown>) => void;
   onRematch: () => void;
   onLeave: () => void;
+  onSwitchToOnline?: () => void;
+  onSwitchToOffline?: () => void;
 }
 
 interface StrokeAnimation {
   key: string;
   type: 'h' | 'v';
   index: number;
-  seat: 0 | 1;
+  seat: DotsPlayerSeat;
   startedAt: number;
 }
 
 interface BoxPopAnimation {
   boxIndex: number;
-  seat: 0 | 1;
+  seat: DotsPlayerSeat;
   startedAt: number;
+}
+
+interface SeatPalette {
+  stroke: string;
+  box: string;
+  activeBg: string;
+  activeBorder: string;
 }
 
 function getPalette(theme: UserSettings['dotsPaperTheme']) {
   if (theme === 'obsidian') {
+    const seats: SeatPalette[] = [
+      { stroke: '#7DD3FC', box: 'rgba(125, 211, 252, 0.17)', activeBg: 'bg-[#1E3A5F]', activeBorder: 'border-[#7DD3FC]' },
+      { stroke: '#FDA4AF', box: 'rgba(253, 164, 175, 0.17)', activeBg: 'bg-[#5A1E2D]', activeBorder: 'border-[#FDA4AF]' },
+      { stroke: '#6EE7B7', box: 'rgba(110, 231, 183, 0.17)', activeBg: 'bg-[#164E3B]', activeBorder: 'border-[#6EE7B7]' },
+      { stroke: '#FCD34D', box: 'rgba(252, 211, 77, 0.17)', activeBg: 'bg-[#5A4212]', activeBorder: 'border-[#FCD34D]' },
+    ];
     return {
       paperBg: '#2A2E37',
       paperTint: '#232730',
       gridInk: 'rgba(255, 250, 240, 0.06)',
       dotFill: '#F7F0E1',
       dotRing: 'rgba(247, 240, 225, 0.28)',
-      p1Stroke: '#7DD3FC',
-      p1Box: 'rgba(125, 211, 252, 0.17)',
-      p2Stroke: '#FDA4AF',
-      p2Box: 'rgba(253, 164, 175, 0.17)',
+      seats,
       guideInk: 'rgba(247, 240, 225, 0.35)',
     };
   }
+  const seats: SeatPalette[] = [
+    { stroke: '#1D63B8', box: 'rgba(29, 99, 184, 0.14)', activeBg: 'bg-[#DBEAFE]', activeBorder: 'border-[#1D63B8]' },
+    { stroke: '#BE123C', box: 'rgba(190, 18, 60, 0.13)', activeBg: 'bg-[#FCE7F3]', activeBorder: 'border-[#BE123C]' },
+    { stroke: '#059669', box: 'rgba(5, 150, 105, 0.14)', activeBg: 'bg-[#ECFDF5]', activeBorder: 'border-[#059669]' },
+    { stroke: '#D97706', box: 'rgba(217, 119, 6, 0.14)', activeBg: 'bg-[#FEF3C7]', activeBorder: 'border-[#D97706]' },
+  ];
   return {
     paperBg: '#F7F0DF',
     paperTint: '#EFE4CC',
     gridInk: 'rgba(59, 130, 246, 0.11)',
     dotFill: '#1E242B',
     dotRing: 'rgba(30, 36, 43, 0.18)',
-    p1Stroke: '#1D63B8',
-    p1Box: 'rgba(29, 99, 184, 0.14)',
-    p2Stroke: '#BE123C',
-    p2Box: 'rgba(190, 18, 60, 0.13)',
+    seats,
     guideInk: 'rgba(30, 36, 43, 0.22)',
   };
 }
@@ -166,19 +200,33 @@ export function DotsAndBoxesGame({
   playerId,
   state,
   settings,
+  p2pStatus = null,
   onUpdateSettings,
   onAction,
   onRematch,
   onLeave,
+  onSwitchToOnline,
+  onSwitchToOffline,
 }: DotsAndBoxesGameProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paperCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [stageSize, setStageSize] = useState({ width: 360, height: 480 });
+  const [containerSize, setContainerSize] = useState({ width: 360, height: 480 });
+  const [zoom, setZoom] = useState<1 | 1.5 | 2>(1);
+  const [panMode, setPanMode] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeDragRef = useRef<{
     pointerId: number;
@@ -193,18 +241,61 @@ export function DotsAndBoxesGame({
   const boxAnimsRef = useRef<Map<number, BoxPopAnimation>>(new Map());
   const prevEdgesRef = useRef<Set<string>>(new Set());
   const prevBoxesRef = useRef<Set<number>>(new Set());
+  const boardInitializedRef = useRef(false);
+  const lastRoomCodeRef = useRef(room.code);
   const wakeLoopRef = useRef<() => void>(() => {});
+
+  const stageSize = useMemo(
+    () => ({
+      width: Math.max(120, Math.round(containerSize.width * zoom)),
+      height: Math.max(120, Math.round(containerSize.height * zoom)),
+    }),
+    [containerSize.height, containerSize.width, zoom]
+  );
+
+  // Cap backing-store DPR when zoomed so 200-300 dot boards stay smooth & memory-safe on mid-range Android phones
+  const getEffectiveDpr = useCallback(() => {
+    const raw = window.devicePixelRatio || 1;
+    const zoomCap = zoom >= 2 ? 1.25 : zoom > 1 ? 1.5 : 2;
+    return Math.min(raw, zoomCap);
+  }, [zoom]);
 
   const metrics = useMemo(
     () => computeGridMetrics(state.cols, state.rows, stageSize.width, stageSize.height),
     [state.cols, state.rows, stageSize.width, stageSize.height]
   );
 
-  const p1 = room.players[0];
-  const p2 = room.players[1];
-  const mySeat: 0 | 1 = room.mySeat ?? (p1?.id === playerId ? 0 : 1);
-  const isMyTurn = room.status === 'playing' && state.turnSeat === mySeat && !pauseOpen;
+  const isLocalPassAndPlay = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const isRobotMode = room.code === 'ROBOT';
+  const isNonMultiplayer = isLocalPassAndPlay || isRobotMode;
+  const players = room.players;
+  const playerCount = players.length;
+  const botCount = players.filter((p) => p.isBot).length;
+  const hasBot = botCount > 0;
+  const p1 = players[0];
+  const ownSeat: DotsPlayerSeat = (room.mySeat ?? players.find((p) => p.id === playerId)?.seat ?? 0) as DotsPlayerSeat;
+  const activeSeat: DotsPlayerSeat = (isLocalPassAndPlay ? state.turnSeat : ownSeat) as DotsPlayerSeat;
+  const isMyTurn = room.status === 'playing' && (isLocalPassAndPlay || state.turnSeat === ownSeat) && !pauseOpen;
+  const canDrawOnCanvas = isMyTurn && (!panMode || zoom === 1);
   const palette = useMemo(() => getPalette(settings.dotsPaperTheme), [settings.dotsPaperTheme]);
+  const getSeatPalette = useCallback(
+    (seat: DotsPlayerSeat) => palette.seats[seat % palette.seats.length] ?? palette.seats[0],
+    [palette.seats]
+  );
+  const getSeatBoxLabel = useCallback(
+    (seat: DotsPlayerSeat) => {
+      const p = players.find((pl) => pl.seat === seat);
+      if (p?.isBot) return botCount > 1 ? `B${seat}` : 'AI';
+      return `P${seat + 1}`;
+    },
+    [botCount, players]
+  );
+
+  useEffect(() => {
+    if (zoom === 1 && panMode) {
+      setPanMode(false);
+    }
+  }, [zoom, panMode]);
 
   useEffect(() => {
     document.documentElement.classList.add('game-fullscreen-lock');
@@ -221,7 +312,7 @@ export function DotsAndBoxesGame({
     const update = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 40 && rect.height > 40) {
-        setStageSize({ width: rect.width, height: rect.height });
+        setContainerSize({ width: rect.width, height: rect.height });
       }
     };
     update();
@@ -238,14 +329,48 @@ export function DotsAndBoxesGame({
   useEffect(() => {
     const now = performance.now();
     const nextEdges = new Set<string>();
+    const nextBoxes = new Set<number>();
 
+    if (lastRoomCodeRef.current !== room.code) {
+      lastRoomCodeRef.current = room.code;
+      boardInitializedRef.current = false;
+      prevEdgesRef.current = new Set();
+      prevBoxesRef.current = new Set();
+      strokeAnimsRef.current.clear();
+      boxAnimsRef.current.clear();
+    }
+
+    const hadPriorEdges = prevEdgesRef.current.size > 0;
+    const isFreshReset =
+      boardInitializedRef.current &&
+      hadPriorEdges &&
+      state.hEdges.every((s) => s === null) &&
+      state.vEdges.every((s) => s === null);
+
+    if (!boardInitializedRef.current || isFreshReset) {
+      state.hEdges.forEach((seat, idx) => {
+        if (seat !== null) nextEdges.add(`h:${idx}`);
+      });
+      state.vEdges.forEach((seat, idx) => {
+        if (seat !== null) nextEdges.add(`v:${idx}`);
+      });
+      state.boxes.forEach((seat, idx) => {
+        if (seat !== null) nextBoxes.add(idx);
+      });
+      prevEdgesRef.current = nextEdges;
+      prevBoxesRef.current = nextBoxes;
+      boardInitializedRef.current = true;
+      return;
+    }
+
+    let drewNewEdge = false;
     state.hEdges.forEach((seat, idx) => {
       if (seat !== null) {
         const key = `h:${idx}`;
         nextEdges.add(key);
         if (!prevEdgesRef.current.has(key)) {
           strokeAnimsRef.current.set(key, { key, type: 'h', index: idx, seat, startedAt: now });
-          soundEngine.playPencilStroke();
+          drewNewEdge = true;
         }
       }
     });
@@ -256,13 +381,12 @@ export function DotsAndBoxesGame({
         nextEdges.add(key);
         if (!prevEdgesRef.current.has(key)) {
           strokeAnimsRef.current.set(key, { key, type: 'v', index: idx, seat, startedAt: now });
-          soundEngine.playPencilStroke();
+          drewNewEdge = true;
         }
       }
     });
     prevEdgesRef.current = nextEdges;
 
-    const nextBoxes = new Set<number>();
     let claimedNew = false;
     state.boxes.forEach((seat, idx) => {
       if (seat !== null) {
@@ -273,18 +397,22 @@ export function DotsAndBoxesGame({
         }
       }
     });
+    prevBoxesRef.current = nextBoxes;
+
+    if (drewNewEdge) {
+      soundEngine.playPencilStroke();
+    }
     if (claimedNew) {
       soundEngine.playBoxClaim();
     }
-    prevBoxesRef.current = nextBoxes;
     if (strokeAnimsRef.current.size > 0 || boxAnimsRef.current.size > 0) {
       wakeLoopRef.current();
     }
-  }, [state.hEdges, state.vEdges, state.boxes]);
+  }, [room.code, state.hEdges, state.vEdges, state.boxes]);
 
   // Cache static paper texture background
   useEffect(() => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = getEffectiveDpr();
     const w = Math.max(1, Math.floor(stageSize.width * dpr));
     const h = Math.max(1, Math.floor(stageSize.height * dpr));
 
@@ -314,11 +442,11 @@ export function DotsAndBoxesGame({
       }
     }
     paperCanvasRef.current = off;
-  }, [stageSize.width, stageSize.height, metrics.originY, palette]);
+  }, [getEffectiveDpr, stageSize.width, stageSize.height, metrics.originY, palette]);
 
   // Rebuild static board layer
   const rebuildStaticLayer = useCallback(() => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = getEffectiveDpr();
     const w = Math.max(1, Math.floor(stageSize.width * dpr));
     const h = Math.max(1, Math.floor(stageSize.height * dpr));
 
@@ -345,8 +473,9 @@ export function DotsAndBoxesGame({
 
       const bx = metrics.originX + dc * metrics.step;
       const by = metrics.originY + dr * metrics.step;
-      const fill = seat === 0 ? palette.p1Box : palette.p2Box;
-      const strokeColor = seat === 0 ? palette.p1Stroke : palette.p2Stroke;
+      const seatPal = getSeatPalette(seat);
+      const fill = seatPal.box;
+      const strokeColor = seatPal.stroke;
 
       ctx.fillStyle = fill;
       ctx.fillRect(bx + 2, by + 2, metrics.step - 4, metrics.step - 4);
@@ -367,19 +496,19 @@ export function DotsAndBoxesGame({
       ctx.stroke();
       ctx.restore();
 
-      if (metrics.step >= 20) {
+      if (metrics.step >= 18) {
         ctx.save();
         ctx.fillStyle = strokeColor;
-        ctx.globalAlpha = 0.85;
-        ctx.font = `700 ${Math.max(10, Math.round(metrics.step * 0.36))}px "Patrick Hand", sans-serif`;
+        ctx.globalAlpha = 0.88;
+        ctx.font = `700 ${Math.max(9, Math.round(metrics.step * 0.34))}px "Patrick Hand", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(seat === 0 ? 'P1' : p2?.isBot ? 'AI' : 'P2', bx + metrics.step / 2, by + metrics.step / 2);
+        ctx.fillText(getSeatBoxLabel(seat), bx + metrics.step / 2, by + metrics.step / 2);
         ctx.restore();
       }
     });
 
-    const drawSettledList = (type: 'h' | 'v', edges: Array<0 | 1 | null>) => {
+    const drawSettledList = (type: 'h' | 'v', edges: Array<DotsPlayerSeat | null>) => {
       edges.forEach((seat, idx) => {
         if (seat === null) return;
         const key = `${type}:${idx}`;
@@ -387,7 +516,7 @@ export function DotsAndBoxesGame({
         const [d1, d2] = canonicalEdgeToDisplayDots(type, idx, state.cols, metrics.rotated);
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
-        const color = seat === 0 ? palette.p1Stroke : palette.p2Stroke;
+        const color = getSeatPalette(seat).stroke;
         const isLast = state.lastEdge?.type === type && state.lastEdge.index === idx;
         drawColoredPencilSegment(ctx, pA.x, pA.y, pB.x, pB.y, color, 1, hashEdgeSeed(key), metrics.lineWidth, isLast);
       });
@@ -410,7 +539,7 @@ export function DotsAndBoxesGame({
         ctx.fill();
       }
     }
-  }, [metrics, palette, p2?.isBot, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
+  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, metrics, palette, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
 
   useEffect(() => {
     rebuildStaticLayer();
@@ -436,7 +565,7 @@ export function DotsAndBoxesGame({
       if (disposed) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getEffectiveDpr();
       const targetW = Math.max(1, Math.floor(stageSize.width * dpr));
       const targetH = Math.max(1, Math.floor(stageSize.height * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -467,7 +596,7 @@ export function DotsAndBoxesGame({
         const [d1, d2] = canonicalEdgeToDisplayDots(anim.type, anim.index, state.cols, metrics.rotated);
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
-        const color = anim.seat === 0 ? palette.p1Stroke : palette.p2Stroke;
+        const color = getSeatPalette(anim.seat).stroke;
 
         drawColoredPencilSegment(ctx, pA.x, pA.y, pB.x, pB.y, color, progress, hashEdgeSeed(key), metrics.lineWidth, true);
 
@@ -486,21 +615,29 @@ export function DotsAndBoxesGame({
       const boxCols = state.cols - 1;
       for (const [boxIdx, anim] of boxAnimsRef.current.entries()) {
         const elapsed = now - anim.startedAt;
-        const duration = settings.animationsEnabled ? 320 : 1;
+        const duration = settings.animationsEnabled ? 340 : 1;
         const t = Math.min(1, elapsed / duration);
+        const easeOut = 1 - Math.pow(1 - t, 3);
         const cr = Math.floor(boxIdx / boxCols);
         const cc = boxIdx % boxCols;
         const dr = metrics.rotated ? cc : cr;
         const dc = metrics.rotated ? cr : cc;
         const cx = metrics.originX + (dc + 0.5) * metrics.step;
         const cy = metrics.originY + (dr + 0.5) * metrics.step;
-        const color = anim.seat === 0 ? palette.p1Stroke : palette.p2Stroke;
+        const seatPal = getSeatPalette(anim.seat);
+        const color = seatPal.stroke;
+        const boxFill = seatPal.box;
 
         ctx.save();
+        ctx.fillStyle = boxFill;
+        ctx.globalAlpha = (1 - t * 0.4) * 0.9;
+        const innerR = metrics.step * 0.44 * easeOut;
+        ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+
         ctx.strokeStyle = color;
-        ctx.globalAlpha = (1 - t) * 0.65;
-        ctx.lineWidth = 2;
-        const r = metrics.step * (0.28 + t * 0.36);
+        ctx.globalAlpha = (1 - t) * 0.72;
+        ctx.lineWidth = 2.2;
+        const r = metrics.step * (0.28 + easeOut * 0.34);
         ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
         ctx.restore();
 
@@ -512,10 +649,10 @@ export function DotsAndBoxesGame({
       }
 
       const drag = activeDragRef.current;
-      if (drag && isMyTurn) {
+      if (drag && canDrawOnCanvas) {
         hasActiveAnimations = true;
         const startPt = displayDotToCanvasPoint(drag.anchor, metrics);
-        const myColor = mySeat === 1 ? palette.p2Stroke : palette.p1Stroke;
+        const myColor = getSeatPalette(activeSeat).stroke;
 
         const neighbors: DisplayDot[] = [
           { dr: drag.anchor.dr - 1, dc: drag.anchor.dc },
@@ -592,10 +729,12 @@ export function DotsAndBoxesGame({
       }
     };
   }, [
+    activeSeat,
+    canDrawOnCanvas,
+    getEffectiveDpr,
+    getSeatPalette,
     isDisplayEdgeAvailable,
-    isMyTurn,
     metrics,
-    mySeat,
     palette,
     rebuildStaticLayer,
     settings.animationsEnabled,
@@ -626,7 +765,7 @@ export function DotsAndBoxesGame({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isMyTurn) return;
+    if (!canDrawOnCanvas) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const { x, y } = getLocalCoords(e);
     const touchedDot = findTouchedDot(x, y, metrics);
@@ -659,7 +798,7 @@ export function DotsAndBoxesGame({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
-    if (!cancelled && isMyTurn) {
+    if (!cancelled && canDrawOnCanvas) {
       const { x, y } = getLocalCoords(e);
       evaluatePatternDrag(x, y);
       if (drag.snapTarget) {
@@ -682,50 +821,52 @@ export function DotsAndBoxesGame({
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(room.code);
+      soundEngine.playConfirm();
       setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedCode(false), 1600);
     } catch {
       // Clipboard blocked
     }
   };
 
-  const winnerName =
-    state.winnerSeat === 0 ? p1?.name : state.winnerSeat === 1 ? p2?.name : null;
+  const activePlayer = players.find((p) => p.seat === state.turnSeat);
+  const winnerPlayer =
+    state.winnerSeat !== null ? players.find((p) => p.seat === state.winnerSeat) ?? null : null;
+  const tiedWinners =
+    state.winners && state.winners.length > 1
+      ? players.filter((p) => state.winners!.includes(p.seat))
+      : [];
 
   const turnOwnerLabel =
     room.status === 'finished'
       ? state.isDraw || state.winnerSeat === null
-        ? 'Draw'
-        : state.winnerSeat === mySeat
+        ? tiedWinners.length > 1
+          ? `Tie (${tiedWinners.length})`
+          : 'Draw'
+        : !isLocalPassAndPlay && state.winnerSeat === ownSeat
           ? 'You Win!'
-          : `${winnerName || 'Opponent'} Wins`
-      : isMyTurn
-        ? 'Your Turn'
-        : `${state.turnSeat === 0 ? p1?.name : p2?.isBot ? 'DotBot' : p2?.name} Turn`;
+          : `${winnerPlayer?.name || 'Winner'} Wins`
+      : isLocalPassAndPlay
+        ? `${activePlayer?.name || `P${state.turnSeat + 1}`}'s Turn`
+        : isMyTurn
+          ? 'Your Turn'
+          : `${activePlayer?.name || 'Opponent'} Turn`;
+
+  const leaderboard = [...players].sort(
+    (a, b) => (state.scores[b.seat] ?? 0) - (state.scores[a.seat] ?? 0)
+  );
+  const showZoomControls = state.dotCount >= 100;
 
   return (
     <div className="fixed inset-0 h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B] flex flex-col lg:flex-row select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-      {/* Compact Top HUD on mobile / Left HUD panel on landscape desktop */}
-      <aside className="shrink-0 bg-[#FFFDF9]/95 border-b-2 lg:border-b-0 lg:border-r-2 border-[#1E242B] px-3 py-2 lg:w-72 lg:p-4 flex flex-row lg:flex-col items-center lg:items-stretch justify-between gap-2 lg:gap-4 z-20">
-        <div
-          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border-2 transition-colors min-w-0 ${
-            state.turnSeat === 0 && room.status === 'playing'
-              ? 'bg-[#DBEAFE] border-[#1D63B8]'
-              : 'bg-[#FBF6EC] border-[#1E242B]/35'
-          }`}
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-[#1D63B8] shrink-0" />
-          <span className="text-xs sm:text-sm font-bold truncate max-w-[82px] sm:max-w-[140px]">
-            {p1?.name || 'Player 1'}
-          </span>
-          <span className="ml-auto font-display text-xl sm:text-2xl font-bold tabular-nums text-[#1D63B8]">
-            {state.scores[0]}
-          </span>
-        </div>
-
-        <div className="flex flex-col items-center lg:items-stretch text-center lg:text-left shrink-0">
+      {/* Adaptive Top HUD on mobile / Left HUD panel on landscape desktop */}
+      <aside className="shrink-0 bg-[#FFFDF9]/95 border-b-2 lg:border-b-0 lg:border-r-2 border-[#1E242B] px-2.5 sm:px-3 py-2 lg:w-72 lg:p-4 flex flex-col gap-2 lg:gap-3.5 z-20">
+        {/* Top row on mobile: Turn badge + compact Zoom/Pause actions */}
+        <div className="flex items-center justify-between gap-2">
           <div
-            className={`px-3 py-1 rounded-lg border text-[11px] sm:text-xs font-bold uppercase tracking-wider ${
+            key={turnOwnerLabel}
+            className={`px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-bold uppercase tracking-wider animate-turn-pop truncate ${
               isMyTurn
                 ? 'bg-[#ECFDF5] border-[#1E7F6B] text-[#1E7F6B]'
                 : 'bg-[#F1E8D5] border-[#1E242B]/35 text-[#4F5965]'
@@ -733,29 +874,141 @@ export function DotsAndBoxesGame({
           >
             {turnOwnerLabel}
           </div>
-          <div className="hidden lg:flex items-center justify-between text-xs text-[#5B6472] mt-2 px-1">
-            <span>{state.dotCount} Dots Sheet</span>
-            <span className="font-mono font-bold">Code {room.code}</span>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {p2pStatus && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  p2pStatus.onOpenReconnect();
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] sm:text-[11px] font-bold cursor-pointer min-h-[34px] shrink-0 ${
+                  p2pStatus.connectionState === 'connected'
+                    ? 'border-emerald-500/60 bg-emerald-500/18 text-emerald-950'
+                    : 'border-amber-500/70 bg-amber-400/30 text-amber-950'
+                }`}
+                title="Direct P2P connection status / reconnect"
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {p2pStatus.connectionState === 'connected'
+                    ? p2pStatus.latencyMs !== null
+                      ? `${p2pStatus.latencyMs}ms`
+                      : 'P2P'
+                    : 'Retry'}
+                </span>
+              </button>
+            )}
+            {showZoomControls && (
+              <div className="flex items-center rounded-lg border border-[#1E242B]/35 bg-[#FBF6EC] overflow-hidden text-[11px] font-bold">
+                {([1, 1.5, 2] as const).map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playOptionSelect();
+                      setZoom(level);
+                    }}
+                    className={`px-2 py-1 cursor-pointer transition-colors ${
+                      zoom === level
+                        ? 'bg-[#1D63B8] text-[#FFFDF9]'
+                        : 'text-[#4F5965] hover:bg-[#EFE4CC]'
+                    }`}
+                    title={level === 1 ? 'Fit full grid' : `Zoom ${level}x`}
+                  >
+                    {level === 1 ? 'Fit' : `${level}×`}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {zoom > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playToggle(!panMode);
+                  setPanMode((v) => !v);
+                }}
+                aria-label={panMode ? 'Switch to draw mode' : 'Switch to pan mode'}
+                className={`paper-btn px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer min-h-[34px] ${
+                  panMode ? 'bg-[#FEF3C7] border-[#D97706] text-[#92400E]' : 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
+                }`}
+              >
+                {panMode ? <Move className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+                <span>{panMode ? 'Pan' : 'Draw'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playMenuOpen();
+                setPauseOpen(true);
+              }}
+              aria-label="Pause and settings"
+              className="lg:hidden paper-btn p-1.5 bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#1E242B] flex items-center justify-center cursor-pointer min-h-[34px] min-w-[34px]"
+            >
+              <Pause className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        <div
-          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border-2 transition-colors min-w-0 ${
-            state.turnSeat === 1 && room.status === 'playing'
-              ? 'bg-[#FCE7F3] border-[#BE123C]'
-              : 'bg-[#FBF6EC] border-[#1E242B]/35'
-          }`}
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-[#BE123C] shrink-0" />
-          <span className="text-xs sm:text-sm font-bold truncate max-w-[82px] sm:max-w-[140px]">
-            {p2?.name || 'Player 2'}
+        <div className="hidden lg:flex items-center justify-between text-xs text-[#5B6472] px-1">
+          <span>
+            {state.dotCount} Dots · {playerCount}P
           </span>
-          <span className="ml-auto font-display text-xl sm:text-2xl font-bold tabular-nums text-[#BE123C]">
-            {state.scores[1]}
-          </span>
+          {!isNonMultiplayer ? (
+            <span className="font-mono font-bold">Code {room.code}</span>
+          ) : (
+            <span className="font-semibold text-[#1E7F6B]">
+              {isRobotMode ? 'Offline Robot' : 'Offline Pass & Play'}
+            </span>
+          )}
         </div>
 
-        {p2?.isBot && (
+        {/* Dynamic 2-4 Player Scoreboard */}
+        <div
+          className={
+            playerCount > 2
+              ? 'grid grid-cols-2 lg:grid-cols-1 gap-1.5 lg:gap-2'
+              : 'grid grid-cols-2 lg:grid-cols-1 gap-2'
+          }
+        >
+          {players.map((p) => {
+            const seatPal = getSeatPalette(p.seat);
+            const isActive = state.turnSeat === p.seat && room.status === 'playing';
+            const score = state.scores[p.seat] ?? 0;
+            return (
+              <div
+                key={p.id}
+                className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border-2 transition-colors min-w-0 ${
+                  isActive
+                    ? `${seatPal.activeBg} ${seatPal.activeBorder}`
+                    : 'bg-[#FBF6EC] border-[#1E242B]/30'
+                }`}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: seatPal.stroke }}
+                />
+                <span className="text-[11px] sm:text-xs font-bold truncate">
+                  {p.name}
+                </span>
+                {p.isFounder && <FounderBadge label={p.founderBadge} size="xs" compact />}
+                <span
+                  key={`p${p.seat}-score-${score}`}
+                  className="ml-auto font-display text-lg sm:text-xl font-bold tabular-nums animate-score-bump shrink-0"
+                  style={{ color: seatPal.stroke }}
+                >
+                  {score}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {hasBot && (
           <div className="hidden lg:block">
             <DotBotFace
               mood={state.botMood}
@@ -766,23 +1019,28 @@ export function DotsAndBoxesGame({
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 lg:mt-auto shrink-0">
+        <div className="hidden lg:flex items-center gap-1.5 mt-auto shrink-0">
           <button
             type="button"
-            onClick={() => setPauseOpen(true)}
+            onClick={() => {
+              soundEngine.playMenuOpen();
+              setPauseOpen(true);
+            }}
             aria-label="Pause and settings"
-            className="paper-btn p-2 lg:w-full lg:py-2.5 lg:px-3 bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#1E242B] flex items-center justify-center gap-2 cursor-pointer min-h-[40px] min-w-[40px]"
+            className="paper-btn w-full py-2.5 px-3 bg-[#FFFDF9] hover:bg-[#F7F0E1] text-[#1E242B] flex items-center justify-center gap-2 cursor-pointer min-h-[42px]"
           >
             <Pause className="w-4 h-4" />
-            <span className="hidden lg:inline text-xs font-bold">Pause &amp; Paper</span>
+            <span className="text-xs font-bold">Pause &amp; Paper</span>
           </button>
         </div>
       </aside>
 
-      {/* Maximum-Size Paper Game Stage */}
+      {/* Maximum-Size Paper Game Stage (scrollable when zoomed > 1x) */}
       <main
         ref={stageRef}
-        className="relative flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden touch-none"
+        className={`relative flex-1 min-h-0 min-w-0 ${
+          zoom > 1 ? 'overflow-auto' : 'overflow-hidden flex items-center justify-center'
+        }`}
       >
         <canvas
           ref={canvasRef}
@@ -791,43 +1049,102 @@ export function DotsAndBoxesGame({
           onPointerUp={(e) => finishDrag(e, false)}
           onPointerCancel={(e) => finishDrag(e, true)}
           style={{ width: stageSize.width, height: stageSize.height }}
-          className="block touch-none select-none cursor-crosshair"
+          className={`block select-none ${
+            panMode && zoom > 1
+              ? 'touch-pan-x touch-pan-y cursor-grab'
+              : 'touch-none cursor-crosshair'
+          }`}
         />
+        {showZoomControls && zoom === 1 && state.dotCount >= 200 && (
+          <div className="pointer-events-none absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-[#0B1220]/80 text-[#F1F5F9] text-[10px] font-semibold inline-flex items-center gap-1">
+            <ZoomIn className="w-3 h-3" />
+            <span>Use 1.5× / 2× to zoom in</span>
+          </div>
+        )}
       </main>
 
       {pauseOpen && (
-        <div className="fixed inset-0 z-50 bg-[#1E242B]/45 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="paper-card w-full max-w-sm p-5 sm:p-6 space-y-4 animate-paper-settle">
-            <div className="flex items-center justify-between border-b border-[#1E242B]/15 pb-3">
-              <h2 className="font-display text-2xl font-bold text-[#1E242B]">Sketchpad Menu</h2>
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="paper-btn px-2.5 py-1 bg-[#F7F0E1] text-xs font-mono font-bold text-[#1E242B] inline-flex items-center gap-1 cursor-pointer"
-              >
-                {copiedCode ? <Check className="w-3.5 h-3.5 text-[#1E7F6B]" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{room.code}</span>
-              </button>
+        <div className="fixed inset-0 z-50 bg-slate-950/82 backdrop-blur-[6px] flex items-center justify-center p-4">
+          <div
+            style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
+            className="w-full max-w-sm rounded-2xl border border-slate-700/80 shadow-2xl p-5 sm:p-6 space-y-4 text-slate-100 animate-paper-settle"
+          >
+            <div className="flex items-center justify-between border-b border-slate-700/70 pb-3 gap-2">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-white">Sketchpad Menu</h2>
+                <p className="text-[11px] text-slate-400">
+                  {state.dotCount} Dots · {playerCount} Players
+                </p>
+              </div>
+              {!isNonMultiplayer && (
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-mono font-bold text-slate-100 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{room.code}</span>
+                </button>
+              )}
             </div>
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-sm font-semibold">
+              {isNonMultiplayer && onSwitchToOnline && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setPauseOpen(false);
+                    onSwitchToOnline();
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-400/50 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <QrCode className="w-4 h-4" />
+                  <span>Play Multiplayer</span>
+                </button>
+              )}
+              {!isNonMultiplayer && onSwitchToOffline && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setPauseOpen(false);
+                    onSwitchToOffline();
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/50 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <WifiOff className="w-4 h-4" />
+                  <span>Switch to Offline Mode</span>
+                </button>
+              )}
+
+              <div className="flex items-center justify-between text-sm font-semibold text-slate-200">
                 <span>Paper Surface</span>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onUpdateSettings({ ...settings, dotsPaperTheme: 'cream' })}
-                    className={`paper-btn px-2.5 py-1 text-xs cursor-pointer ${
-                      settings.dotsPaperTheme === 'cream' ? 'bg-[#DBEAFE] border-[#1D63B8]' : 'bg-[#FFFDF9]'
+                    onClick={() => {
+                      soundEngine.playOptionSelect();
+                      onUpdateSettings({ ...settings, dotsPaperTheme: 'cream' });
+                    }}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                      settings.dotsPaperTheme === 'cream'
+                        ? 'bg-blue-600 border-blue-400 text-white'
+                        : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
                     }`}
                   >
                     Cream
                   </button>
                   <button
                     type="button"
-                    onClick={() => onUpdateSettings({ ...settings, dotsPaperTheme: 'obsidian' })}
-                    className={`paper-btn px-2.5 py-1 text-xs cursor-pointer ${
-                      settings.dotsPaperTheme === 'obsidian' ? 'bg-[#DBEAFE] border-[#1D63B8]' : 'bg-[#FFFDF9]'
+                    onClick={() => {
+                      soundEngine.playOptionSelect();
+                      onUpdateSettings({ ...settings, dotsPaperTheme: 'obsidian' });
+                    }}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                      settings.dotsPaperTheme === 'obsidian'
+                        ? 'bg-blue-600 border-blue-400 text-white'
+                        : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
                     }`}
                   >
                     Charcoal
@@ -837,14 +1154,20 @@ export function DotsAndBoxesGame({
 
               <button
                 type="button"
-                onClick={() => onUpdateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
-                className="paper-btn w-full py-2.5 px-3 bg-[#F7F0E1] text-sm font-semibold flex items-center justify-between cursor-pointer"
+                onClick={() => {
+                  const nextEnabled = !settings.soundEnabled;
+                  const next = { ...settings, soundEnabled: nextEnabled };
+                  soundEngine.updateSettings(next);
+                  soundEngine.playToggle(nextEnabled);
+                  onUpdateSettings(next);
+                }}
+                className="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm font-semibold text-slate-100 flex items-center justify-between cursor-pointer transition-colors"
               >
                 <span>Sound &amp; Pencil Audio</span>
                 {settings.soundEnabled ? (
-                  <Volume2 className="w-4 h-4 text-[#1D63B8]" />
+                  <Volume2 className="w-4 h-4 text-sky-400" />
                 ) : (
-                  <VolumeX className="w-4 h-4 text-[#5B6472]" />
+                  <VolumeX className="w-4 h-4 text-slate-400" />
                 )}
               </button>
             </div>
@@ -852,8 +1175,11 @@ export function DotsAndBoxesGame({
             <div className="flex flex-col gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setPauseOpen(false)}
-                className="paper-btn w-full py-2.5 bg-[#1D63B8] text-[#FFFDF9] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                onClick={() => {
+                  soundEngine.playMenuClose();
+                  setPauseOpen(false);
+                }}
+                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-400/50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors min-h-[44px]"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>Resume Drawing</span>
@@ -864,7 +1190,7 @@ export function DotsAndBoxesGame({
                   setPauseOpen(false);
                   onLeave();
                 }}
-                className="paper-btn w-full py-2.5 bg-[#FFFDF9] hover:bg-[#FCE7F3] text-[#BE123C] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950/80 border border-rose-500/40 text-rose-300 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors min-h-[44px]"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Exit to Notebook Hub</span>
@@ -875,27 +1201,74 @@ export function DotsAndBoxesGame({
       )}
 
       {room.status === 'finished' && !pauseOpen && (
-        <div className="fixed inset-0 z-40 bg-[#1E242B]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="paper-card bg-notebook-sheet w-full max-w-sm p-6 text-center space-y-4 animate-paper-settle">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FEF3C7] border-2 border-[#1E242B] flex items-center justify-center text-[#B4690E]">
+        <div className="fixed inset-0 z-40 bg-slate-950/82 backdrop-blur-[6px] flex items-center justify-center p-4">
+          <div
+            style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
+            className="w-full max-w-sm rounded-2xl border border-slate-700/80 shadow-2xl p-6 text-center space-y-4 text-slate-100 animate-paper-settle"
+          >
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-amber-300">
               <Trophy className="w-7 h-7" />
             </div>
-            {state.winnerSeat === mySeat && !state.isDraw && <VictorySketchCelebration />}
+            {state.isDraw || state.winnerSeat === null ? (
+              <DrawSketchCelebration className="w-32 h-16 mx-auto" />
+            ) : !isLocalPassAndPlay && state.winnerSeat === ownSeat ? (
+              <VictorySketchCelebration className="w-32 h-16 mx-auto" />
+            ) : isLocalPassAndPlay ? (
+              <VictorySketchCelebration className="w-32 h-16 mx-auto" />
+            ) : (
+              <DefeatSketchEncouragement className="w-32 h-16 mx-auto" />
+            )}
             <div>
-              <h2 className="font-display text-3xl font-bold text-[#1E242B]">
+              <h2 className="font-display text-3xl font-bold text-white">
                 {state.isDraw || state.winnerSeat === null
-                  ? 'Sketchbook Draw!'
-                  : state.winnerSeat === mySeat
+                  ? tiedWinners.length > 1
+                    ? 'Multi-Way Tie!'
+                    : 'Sketchbook Draw!'
+                  : !isLocalPassAndPlay && state.winnerSeat === ownSeat
                     ? 'You Won!'
-                    : `${winnerName || 'Opponent'} Wins!`}
+                    : `${winnerPlayer?.name || 'Winner'} Wins!`}
               </h2>
-              <p className="text-sm text-[#4F5965] mt-1 tabular-nums">
-                Final Score: <strong className="text-[#1D63B8]">{state.scores[0]}</strong> –{' '}
-                <strong className="text-[#BE123C]">{state.scores[1]}</strong>
-              </p>
+              {winnerPlayer?.isFounder && (
+                <div className="mt-1.5 flex justify-center">
+                  <FounderBadge size="xs" />
+                </div>
+              )}
             </div>
 
-            {p2?.isBot && (
+            <div className="space-y-1.5 text-left">
+              {leaderboard.map((p, idx) => {
+                const seatPal = getSeatPalette(p.seat);
+                const isWinner =
+                  state.winnerSeat === p.seat || (state.winners?.includes(p.seat) ?? false);
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-sm ${
+                      isWinner
+                        ? 'bg-slate-800/95 border-amber-400/60 text-white'
+                        : 'bg-slate-900/90 border-slate-700/70 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-mono font-bold text-slate-400 w-4">
+                        #{idx + 1}
+                      </span>
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: seatPal.stroke }}
+                      />
+                      <span className="font-semibold truncate">{p.name}</span>
+                      {p.isFounder && <FounderBadge label={p.founderBadge} size="xs" compact />}
+                    </div>
+                    <span className="font-display text-xl font-bold tabular-nums shrink-0" style={{ color: seatPal.stroke }}>
+                      {state.scores[p.seat] ?? 0}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {hasBot && (
               <DotBotFace
                 mood={state.botMood}
                 difficulty={state.botDifficulty || room.options.botDifficulty || 'normal'}
@@ -908,7 +1281,7 @@ export function DotsAndBoxesGame({
               <button
                 type="button"
                 onClick={onRematch}
-                className="paper-btn flex-1 py-2.5 bg-[#1D63B8] text-[#FFFDF9] text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-400/50 text-white text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px]"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Rematch</span>
@@ -916,7 +1289,7 @@ export function DotsAndBoxesGame({
               <button
                 type="button"
                 onClick={onLeave}
-                className="paper-btn px-4 py-2.5 bg-[#F7F0E1] text-[#1E242B] text-sm font-semibold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-sm font-semibold cursor-pointer min-h-[44px]"
               >
                 Hub
               </button>

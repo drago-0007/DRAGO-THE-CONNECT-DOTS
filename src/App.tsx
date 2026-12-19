@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { io, type Socket } from 'socket.io-client';
-import { AlertCircle, Bell, Check, RefreshCw, WifiOff, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import type {
   GameId,
   MatchRecord,
-  OnlinePlayerSummary,
+  PlayMode,
   PlayerProfile,
-  RoomInvitePayload,
+  PublicFounderProfile,
   RoomOptions,
-  RoomSummary,
   RoomViewState,
   UserSettings,
 } from '../shared/types.ts';
@@ -17,19 +15,53 @@ import { TopBar, type NavTab } from './components/TopBar.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { RoomsView } from './components/RoomsView.tsx';
 import { HistoryView } from './components/HistoryView.tsx';
-import { ProfileView } from './components/ProfileView.tsx';
+import { ProfileView, type AccountProfilePatch } from './components/ProfileView.tsx';
 import { AboutView } from './components/AboutView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
-import { GameArena } from './components/GameArena.tsx';
-import { PaperDoodleBackdrop } from './components/PaperDoodleBackdrop.tsx';
+import { GameArena, type ArenaP2PStatus } from './components/GameArena.tsx';
+import { GameSetupModal } from './components/GameSetupModal.tsx';
+import { P2PConnectPanel, type P2PHostOfferRequest } from './components/P2PConnectPanel.tsx';
+import {
+  FloatingInstagramBadge,
+  LivingNotebookBackground,
+} from './components/LivingNotebookBackground.tsx';
 import { CreatorIntro } from './components/CreatorIntro.tsx';
+import { ExitConfirmModal } from './components/ExitConfirmModal.tsx';
 import { soundEngine } from './utils/sound.ts';
 import {
+  detectMatchKind,
+  isMatchInProgress,
+  resolveBackAction,
+  type ExitDialogRequest,
+} from './utils/exitManager.ts';
+import {
+  enableWebBackGuard,
+  exitNativeApp,
   initAndroidAppShell,
   setImmersiveGameplay,
-  subscribeNetworkStatus,
+  subscribeAppLifecycle,
+  type WebBackGuardHandle,
 } from './utils/nativeAndroid.ts';
-import { apiUrl, getSocketUrl } from './utils/networkConfig.ts';
+import { Capacitor } from '@capacitor/core';
+import {
+  authFetchJson,
+  createInFlightGuard,
+  META_REQUEST_TIMEOUT_MS,
+  validateAuthSessionPayload,
+} from './utils/authClient.ts';
+import { OfflineGameSession } from './utils/offlineGameEngine.ts';
+import {
+  buildEffectiveProfile,
+  loadLocalMatches,
+  loadLocalStats,
+  mergeMatches,
+  recordLocalMatch,
+  type LocalPlayerStats,
+} from './utils/offlineStore.ts';
+import type { IceCandidateType, P2PIceDiagnostics, P2PNetworkMode } from './utils/p2pIce.ts';
+import type { P2POfferPayload, P2PPeerInfo } from './utils/p2pSignal.ts';
+import { P2PHostEngine } from './utils/p2pHostEngine.ts';
+import { P2PPeerTransport, type P2PConnectionState } from './utils/p2pTransport.ts';
 
 const PLAYER_ID_KEY = 'connect_dots_player_id';
 const PLAYER_NAME_KEY = 'connect_dots_player_name';
@@ -38,7 +70,8 @@ const INTRO_SEEN_SESSION_KEY = 'connect_dots_intro_seen_session';
 
 const DEFAULT_SETTINGS: UserSettings = {
   soundEnabled: true,
-  soundVolume: 0.7,
+  soundVolume: 0.6,
+  sfxVolume: 0.85,
   animationsEnabled: true,
   pencilSoundEnabled: true,
   dotsPaperTheme: 'cream',
@@ -73,10 +106,120 @@ function loadSettings(): UserSettings {
   }
 }
 
+function playRoomFinishCue(room: RoomViewState): void {
+  const g = room.game;
+  if (!g) {
+    soundEngine.playVictory();
+    return;
+  }
+  let winnerSeat: number | null = null;
+  let isDraw = false;
+
+  if (
+    g.gameId === 'tictactoe' ||
+    g.gameId === 'sixdigit' ||
+    g.gameId === 'memory' ||
+    g.gameId === '2048' ||
+    g.gameId === 'dotsandboxes' ||
+    g.gameId === 'movies'
+  ) {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+  } else if (g.gameId === 'rps' || g.gameId === 'bingo') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = winnerSeat === null;
+  }
+
+  if (isDraw || winnerSeat === null) {
+    soundEngine.playDraw();
+  } else if (room.code === 'LOCAL' || room.code === 'OFFLINE') {
+    soundEngine.playVictory();
+  } else if (room.mySeat !== null && winnerSeat === room.mySeat) {
+    soundEngine.playVictory();
+  } else {
+    soundEngine.playSoftFail();
+  }
+}
+
+function buildGuestP2PMatchRecord(room: RoomViewState): MatchRecord | null {
+  const g = room.game;
+  if (!g) return null;
+  const p0 = room.players[0];
+  const p1 = room.players[1];
+  if (!p0 || !p1) return null;
+
+  let winnerSeat: number | null = null;
+  let isDraw = false;
+  let scores: [number, number] = [0, 0];
+
+  if (g.gameId === 'tictactoe') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+    scores = [winnerSeat === 0 ? 1 : 0, winnerSeat === 1 ? 1 : 0];
+  } else if (g.gameId === 'sixdigit') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+    scores = [winnerSeat === 0 ? 1 : 0, winnerSeat === 1 ? 1 : 0];
+  } else if (g.gameId === 'memory') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+    scores = g.data.scores;
+  } else if (g.gameId === '2048') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+    scores = [g.data.players[0].score, g.data.players[1].score];
+  } else if (g.gameId === 'rps') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = winnerSeat === null;
+    scores = g.data.scores;
+  } else if (g.gameId === 'dotsandboxes') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+    scores = [g.data.scores[0] ?? 0, g.data.scores[1] ?? 0];
+  } else if (g.gameId === 'movies') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = g.data.isDraw;
+    scores = g.data.scores;
+  } else if (g.gameId === 'bingo') {
+    winnerSeat = g.data.winnerSeat;
+    isDraw = winnerSeat === null;
+    scores = [winnerSeat === 0 ? 1 : 0, winnerSeat === 1 ? 1 : 0];
+  }
+
+  const winner = winnerSeat !== null ? room.players[winnerSeat] : null;
+  const title = GAME_CATALOG.find((c) => c.id === room.gameId)?.title ?? room.gameId;
+  return {
+    id: `p2p-guest-${room.code}-${Date.now()}`,
+    roomCode: room.code,
+    gameId: room.gameId,
+    player1Id: p0.id,
+    player1Name: p0.name,
+    player2Id: p1.id,
+    player2Name: p1.name,
+    player1Score: scores[0],
+    player2Score: scores[1],
+    winnerId: isDraw || !winner ? null : winner.id,
+    winnerName: isDraw || !winner ? null : winner.name,
+    isDraw,
+    isBotMatch: false,
+    summary: `${title}: ${scores[0]}–${scores[1]} (Direct P2P)`,
+    createdAt: Date.now(),
+  };
+}
+
 export default function App() {
-  const [playerId] = useState<string>(() => getOrCreatePlayerId());
+  const [guestPlayerId] = useState<string>(() => getOrCreatePlayerId());
   const [playerName, setPlayerName] = useState<string>(() => getOrCreatePlayerName());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
+
+  // Authenticated session token & account live strictly in JS/React memory (never localStorage)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authAccount, setAuthAccount] = useState<PlayerProfile | null>(null);
+  const [publicFounder, setPublicFounder] = useState<PublicFounderProfile | null>(null);
+  const [founderBootstrap, setFounderBootstrap] = useState<{
+    founderClaimed: boolean;
+    requiresClaimSecret: boolean;
+  }>({ founderClaimed: false, requiresClaimSecret: false });
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
@@ -88,44 +231,173 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [publicRooms, setPublicRooms] = useState<RoomSummary[]>([]);
-  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerSummary[]>([]);
+  const [localStats, setLocalStats] = useState<LocalPlayerStats>(() => loadLocalStats());
+  const [localMatches, setLocalMatches] = useState<MatchRecord[]>(() => loadLocalMatches());
   const [recentMatches, setRecentMatches] = useState<MatchRecord[]>([]);
-  const [activeRoom, setActiveRoom] = useState<RoomViewState | null>(null);
-  const [queueStatus, setQueueStatus] = useState<{ inQueue: boolean; gameId?: GameId | 'any' }>({ inQueue: false });
-  const [incomingInvite, setIncomingInvite] = useState<RoomInvitePayload | null>(null);
-  const [toastError, setToastError] = useState<string | null>(null);
-  const [isNetworkOnline, setIsNetworkOnline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
-  const [socketState, setSocketState] = useState<'connecting' | 'connected' | 'reconnecting' | 'disconnected'>('connecting');
-  const [serverEpoch, setServerEpoch] = useState(0);
+  const [offlineRoom, setOfflineRoom] = useState<RoomViewState | null>(null);
 
-  const socketRef = useRef<Socket | null>(null);
-  const playerNameRef = useRef(playerName);
+  // Per-game standardized 3-mode setup modal
+  const [setupGameId, setSetupGameId] = useState<GameId | null>(null);
+
+  // True Serverless WebRTC P2P Multiplayer State
+  const [p2pRoom, setP2pRoom] = useState<RoomViewState | null>(null);
+  const [p2pRole, setP2pRole] = useState<'host' | 'guest' | null>(null);
+  const [p2pState, setP2pState] = useState<P2PConnectionState>('idle');
+  const [p2pDetail, setP2pDetail] = useState<string | null>(null);
+  const [p2pDiagnostics, setP2pDiagnostics] = useState<P2PIceDiagnostics | null>(null);
+  const [p2pLatencyMs, setP2pLatencyMs] = useState<number | null>(null);
+  const [p2pCandidateType, setP2pCandidateType] = useState<IceCandidateType | null>(null);
+  const [p2pReconnectOpen, setP2pReconnectOpen] = useState(false);
+  const [p2pSetupOpen, setP2pSetupOpen] = useState(false);
+  const [p2pPreferredGame, setP2pPreferredGame] = useState<GameId>('dotsandboxes');
+
+  const [toastError, setToastError] = useState<string | null>(null);
+  const [toastIsError, setToastIsError] = useState(true);
+  const toastTimerRef = useRef<number | null>(null);
+  const authGuardRef = useRef(createInFlightGuard());
+  const authAbortRef = useRef<AbortController | null>(null);
+
+  // Global Exit / Leave-Game Confirmation Dialog State
+  const [exitDialog, setExitDialog] = useState<ExitDialogRequest | null>(null);
+  const [exitPulseKey, setExitPulseKey] = useState(0);
+
+  const playerId = authAccount ? authAccount.id : guestPlayerId;
+  const displayedRoom = p2pRoom ?? offlineRoom;
+
+  const effectiveProfile = useMemo(
+    () => buildEffectiveProfile(authAccount ?? profile, playerId, playerName, localStats),
+    [authAccount, profile, playerId, playerName, localStats]
+  );
+
+  const localP2PPeer: P2PPeerInfo = useMemo(
+    () => ({
+      id: playerId,
+      name: effectiveProfile.name,
+      avatarColor: effectiveProfile.avatarColor || '#1D63B8',
+    }),
+    [playerId, effectiveProfile.name, effectiveProfile.avatarColor]
+  );
+
+  const effectiveMatches = useMemo(
+    () => mergeMatches(recentMatches, localMatches),
+    [recentMatches, localMatches]
+  );
+
+  const p2pTransportRef = useRef<P2PPeerTransport | null>(null);
+  const p2pHostEngineRef = useRef<P2PHostEngine | null>(null);
+  const offlineSessionRef = useRef<OfflineGameSession | null>(null);
+  const p2pLastSeqRef = useRef<number>(0);
+  const p2pSessionRef = useRef<{
+    role: 'host' | 'guest';
+    roomCode: string;
+    reconnectKey: string;
+    gameId: GameId;
+    mode: P2PNetworkMode;
+    options: RoomOptions;
+    guestPeer: P2PPeerInfo | null;
+  } | null>(null);
+  const p2pLocalPeerRef = useRef(localP2PPeer);
+  const p2pHostFounderRef = useRef<{ isFounder: boolean; founderBadge: string | null }>({
+    isFounder: Boolean(effectiveProfile.isFounder),
+    founderBadge: effectiveProfile.founderBadge ?? null,
+  });
   const backStateRef = useRef({
     showIntro,
-    activeRoom,
+    activeRoom: displayedRoom,
     activeTab,
-    lastExitPressAt: 0,
+    modalOpen: false,
+    exitDialogOpen: false,
+    isExiting: false,
+  });
+  const webBackGuardRef = useRef<WebBackGuardHandle | null>(null);
+  const backHandlersRef = useRef({
+    finishIntro: () => {},
+    closeModals: () => {},
+    leaveRoomNow: () => {},
+    openExitDialog: (_req: ExitDialogRequest) => {},
+    pulseExitDialog: () => {},
+    navigateHome: () => {},
   });
 
   useEffect(() => {
-    playerNameRef.current = playerName;
-  }, [playerName]);
+    p2pLocalPeerRef.current = localP2PPeer;
+  }, [localP2PPeer]);
+
+  useEffect(() => {
+    p2pHostFounderRef.current = {
+      isFounder: Boolean(effectiveProfile.isFounder),
+      founderBadge: effectiveProfile.founderBadge ?? null,
+    };
+  }, [effectiveProfile.isFounder, effectiveProfile.founderBadge]);
+
+  const isAnyModalOpen =
+    Boolean(setupGameId) ||
+    p2pSetupOpen ||
+    (p2pReconnectOpen && Boolean(p2pRoom && p2pRole)) ||
+    Boolean(exitDialog);
 
   useEffect(() => {
     backStateRef.current.showIntro = showIntro;
-    backStateRef.current.activeRoom = activeRoom;
+    backStateRef.current.activeRoom = displayedRoom;
     backStateRef.current.activeTab = activeTab;
-  }, [showIntro, activeRoom, activeTab]);
+    backStateRef.current.modalOpen =
+      Boolean(setupGameId) ||
+      p2pSetupOpen ||
+      (p2pReconnectOpen && Boolean(p2pRoom && p2pRole));
+    backStateRef.current.exitDialogOpen = Boolean(exitDialog);
+  }, [
+    showIntro,
+    displayedRoom,
+    activeTab,
+    setupGameId,
+    p2pSetupOpen,
+    p2pReconnectOpen,
+    p2pRoom,
+    p2pRole,
+    exitDialog,
+  ]);
+
+  // Lock background page scroll while any modal overlay is open
+  useEffect(() => {
+    if (!isAnyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isAnyModalOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      authAbortRef.current?.abort();
+      authAbortRef.current = null;
+      authGuardRef.current.release();
+      offlineSessionRef.current?.dispose();
+      offlineSessionRef.current = null;
+      p2pHostEngineRef.current?.dispose();
+      p2pHostEngineRef.current = null;
+      p2pTransportRef.current?.close();
+      p2pTransportRef.current = null;
+    };
+  }, []);
 
   const showToast = useCallback((msg: string, isError = true) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastIsError(isError);
     setToastError(msg);
     if (isError) {
       soundEngine.playError();
     }
-    setTimeout(() => setToastError((cur) => (cur === msg ? null : cur)), 3400);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastError((cur) => (cur === msg ? null : cur));
+      toastTimerRef.current = null;
+    }, 3400);
   }, []);
 
   useEffect(() => {
@@ -134,32 +406,46 @@ export default function App() {
     document.documentElement.classList.toggle('reduced-motion', !settings.animationsEnabled);
   }, [settings]);
 
-  const refreshHistory = useCallback(async () => {
-    try {
-      const res = await fetch(apiUrl('/api/matches?limit=50'));
-      if (res.ok) {
-        const data = await res.json();
-        setRecentMatches(data.matches || []);
-      }
-    } catch {
-      // Ignore transient fetch errors
+  useEffect(() => soundEngine.attachGestureListeners(), []);
+
+  const refreshFounderMeta = useCallback(async () => {
+    const [founderRes, statusRes] = await Promise.all([
+      authFetchJson<{ founder?: PublicFounderProfile | null }>('/api/founder', {
+        timeoutMs: META_REQUEST_TIMEOUT_MS,
+      }),
+      authFetchJson<{ founderClaimed?: boolean; requiresClaimSecret?: boolean }>(
+        '/api/auth/bootstrap-status',
+        { timeoutMs: META_REQUEST_TIMEOUT_MS }
+      ),
+    ]);
+    if (founderRes.ok) {
+      setPublicFounder(founderRes.data.founder ?? null);
+    }
+    if (statusRes.ok) {
+      setFounderBootstrap({
+        founderClaimed: Boolean(statusRes.data.founderClaimed),
+        requiresClaimSecret: Boolean(statusRes.data.requiresClaimSecret),
+      });
     }
   }, []);
 
-  const refreshLobby = useCallback(async () => {
-    try {
-      const res = await fetch(apiUrl('/api/rooms'));
-      if (res.ok) {
-        const data = await res.json();
-        setPublicRooms(data.rooms || []);
-        setOnlinePlayers(data.online || []);
-      }
-    } catch {
-      // Ignore transient fetch errors
+  const refreshHistory = useCallback(async () => {
+    const res = await authFetchJson<{ matches?: MatchRecord[] }>('/api/matches?limit=50', {
+      timeoutMs: META_REQUEST_TIMEOUT_MS,
+    });
+    if (res.ok) {
+      setRecentMatches(res.data.matches || []);
     }
   }, []);
+
+  useEffect(() => {
+    void refreshHistory();
+    void refreshFounderMeta();
+  }, [refreshFounderMeta, refreshHistory]);
 
   const handleFinishIntro = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playConfirm();
     try {
       sessionStorage.setItem(INTRO_SEEN_SESSION_KEY, '1');
     } catch {
@@ -168,460 +454,1060 @@ export default function App() {
     setShowIntro(false);
   }, []);
 
-  const handleLeaveRoom = useCallback(() => {
-    socketRef.current?.emit('room:leave', {}, () => {
-      setActiveRoom(null);
-      refreshHistory();
-      refreshLobby();
-    });
-    setActiveRoom(null);
-  }, [refreshHistory, refreshLobby]);
+  const cleanupP2PSession = useCallback((notifyPeer = false) => {
+    if (notifyPeer && p2pTransportRef.current) {
+      p2pTransportRef.current.send({ type: 'leave' });
+    }
+    p2pHostEngineRef.current?.dispose();
+    p2pHostEngineRef.current = null;
+    p2pTransportRef.current?.close();
+    p2pTransportRef.current = null;
+    p2pSessionRef.current = null;
+    p2pLastSeqRef.current = 0;
+    setP2pRoom(null);
+    setP2pRole(null);
+    setP2pState('idle');
+    setP2pDetail(null);
+    setP2pDiagnostics(null);
+    setP2pLatencyMs(null);
+    setP2pCandidateType(null);
+    setP2pReconnectOpen(false);
+  }, []);
 
-  // Native Android lifecycle: status bar, splash screen, hardware back button, network events
+  const handleLeaveRoom = useCallback(
+    (targetTab?: NavTab | null) => {
+      soundEngine.playBackNav();
+      if (p2pRoom) {
+        cleanupP2PSession(true);
+      } else if (offlineRoom) {
+        offlineSessionRef.current?.dispose();
+        offlineSessionRef.current = null;
+        setOfflineRoom(null);
+      }
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
+    },
+    [cleanupP2PSession, offlineRoom, p2pRoom]
+  );
+
+  const openLeaveOrExecute = useCallback(
+    (targetTab?: NavTab | null) => {
+      if (!displayedRoom) {
+        if (targetTab) setActiveTab(targetTab);
+        return;
+      }
+      if (!isMatchInProgress(displayedRoom)) {
+        handleLeaveRoom(targetTab);
+        return;
+      }
+      const gameTitle = GAME_CATALOG.find((g) => g.id === displayedRoom.gameId)?.title;
+      soundEngine.playMenuOpen();
+      setExitDialog({
+        kind: 'leave-game',
+        matchKind: detectMatchKind(displayedRoom),
+        gameTitle,
+        pendingTab: targetTab ?? null,
+      });
+    },
+    [displayedRoom, handleLeaveRoom]
+  );
+
+  const handleRequestExitApp = useCallback(() => {
+    const gameTitle = displayedRoom
+      ? GAME_CATALOG.find((g) => g.id === displayedRoom.gameId)?.title
+      : undefined;
+    soundEngine.playMenuOpen();
+    setExitDialog({
+      kind: 'exit-app',
+      matchKind: isMatchInProgress(displayedRoom) ? detectMatchKind(displayedRoom) : 'none',
+      gameTitle: isMatchInProgress(displayedRoom) ? gameTitle : undefined,
+      pendingTab: null,
+    });
+  }, [displayedRoom]);
+
+  const handleConfirmExitDialog = useCallback(() => {
+    const req = exitDialog;
+    setExitDialog(null);
+    if (!req) return;
+
+    if (req.kind === 'leave-game') {
+      handleLeaveRoom(req.pendingTab);
+      return;
+    }
+
+    // Confirmed EXIT APP — mark exiting flag first to prevent infinite back loops
+    backStateRef.current.isExiting = true;
+    if (p2pTransportRef.current) {
+      p2pTransportRef.current.send({ type: 'leave' });
+    }
+    offlineSessionRef.current?.dispose();
+    offlineSessionRef.current = null;
+    p2pHostEngineRef.current?.dispose();
+    p2pHostEngineRef.current = null;
+    p2pTransportRef.current?.close();
+    p2pTransportRef.current = null;
+    p2pSessionRef.current = null;
+
+    if (Capacitor.isNativePlatform()) {
+      void exitNativeApp();
+      return;
+    }
+
+    // Browser fallback: disarm guard and allow one clean back navigation; never loop
+    webBackGuardRef.current?.allowExit();
+    webBackGuardRef.current = null;
+    showToast('You can safely close this tab now.', false);
+    window.setTimeout(() => {
+      backStateRef.current.isExiting = false;
+    }, 600);
+  }, [exitDialog, handleLeaveRoom, showToast]);
+
+  const handleCancelExitDialog = useCallback(() => {
+    setExitDialog(null);
+  }, []);
+
+  // Keep latest handlers in a ref so Back listeners register strictly once on mount
   useEffect(() => {
+    backHandlersRef.current = {
+      finishIntro: handleFinishIntro,
+      closeModals: () => {
+        setSetupGameId(null);
+        setP2pSetupOpen(false);
+        setP2pReconnectOpen(false);
+      },
+      leaveRoomNow: () => handleLeaveRoom(null),
+      openExitDialog: (req) => {
+        soundEngine.playMenuOpen();
+        setExitDialog(req);
+      },
+      pulseExitDialog: () => {
+        setExitPulseKey((k) => k + 1);
+      },
+      navigateHome: () => {
+        soundEngine.playBackNav();
+        setActiveTab('dashboard');
+      },
+    };
+  }, [handleFinishIntro, handleLeaveRoom]);
+
+  // Single mount-time registration: Android hardware/predictive back, web back guard, lifecycle health
+  useEffect(() => {
+    const dispatchBack = (): boolean => {
+      const state = backStateRef.current;
+      const decision = resolveBackAction({
+        showIntro: state.showIntro,
+        exitDialogOpen: state.exitDialogOpen,
+        modalOpen: state.modalOpen,
+        activeRoom: state.activeRoom,
+        activeTab: state.activeTab,
+        isExiting: state.isExiting,
+      });
+
+      const handlers = backHandlersRef.current;
+      switch (decision.type) {
+        case 'ignore':
+          if (state.exitDialogOpen) {
+            handlers.pulseExitDialog();
+          }
+          return true;
+        case 'finish-intro':
+          handlers.finishIntro();
+          return true;
+        case 'close-modal':
+          handlers.closeModals();
+          return true;
+        case 'leave-finished-game':
+          handlers.leaveRoomNow();
+          return true;
+        case 'confirm-leave-game': {
+          const room = state.activeRoom;
+          const gameTitle = room
+            ? GAME_CATALOG.find((g) => g.id === room.gameId)?.title
+            : undefined;
+          handlers.openExitDialog({
+            kind: 'leave-game',
+            matchKind: decision.matchKind,
+            gameTitle,
+            pendingTab: null,
+          });
+          return true;
+        }
+        case 'navigate-home':
+          handlers.navigateHome();
+          return true;
+        case 'confirm-exit-app':
+          handlers.openExitDialog({
+            kind: 'exit-app',
+            matchKind: 'none',
+            pendingTab: null,
+          });
+          return true;
+      }
+    };
+
     let cleanupShell: (() => void) | undefined;
-    let cleanupNet: (() => void) | undefined;
+    let cleanupLifecycle: (() => void) | undefined;
 
     void initAndroidAppShell({
-      onHardwareBack: () => {
-        const state = backStateRef.current;
-        if (state.showIntro) {
-          handleFinishIntro();
-          return true;
-        }
-        if (state.activeRoom) {
-          handleLeaveRoom();
-          return true;
-        }
-        if (state.activeTab !== 'dashboard') {
-          setActiveTab('dashboard');
-          return true;
-        }
-        const now = Date.now();
-        if (now - state.lastExitPressAt < 2200) {
-          return false;
-        }
-        state.lastExitPressAt = now;
-        showToast('Press back again to exit THE CONNECT DOTS', false);
-        return true;
-      },
+      onHardwareBack: dispatchBack,
     }).then((fn) => {
       cleanupShell = fn;
     });
 
-    void subscribeNetworkStatus((connected) => {
-      setIsNetworkOnline(connected);
-      if (connected && socketRef.current && !socketRef.current.connected) {
-        setSocketState('reconnecting');
-        socketRef.current.connect();
-      } else if (!connected) {
-        setSocketState('disconnected');
+    const webGuard = enableWebBackGuard(() => {
+      dispatchBack();
+    });
+    webBackGuardRef.current = webGuard;
+
+    void subscribeAppLifecycle((isActive) => {
+      if (!isActive) return;
+      const transport = p2pTransportRef.current;
+      if (!transport) return;
+      const health = transport.checkConnectionHealth();
+      if (health === 'connected' && p2pSessionRef.current?.role === 'guest') {
+        transport.send({
+          type: 'state:request',
+          lastSeq: p2pLastSeqRef.current,
+        });
       }
     }).then((fn) => {
-      cleanupNet = fn;
+      cleanupLifecycle = fn;
     });
 
     return () => {
       cleanupShell?.();
-      cleanupNet?.();
-    };
-  }, [handleFinishIntro, handleLeaveRoom, showToast]);
-
-  useEffect(() => {
-    refreshHistory();
-    refreshLobby();
-
-    const socketUrl = getSocketUrl();
-    const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 700,
-      reconnectionDelayMax: 4500,
-      timeout: 8000,
-    });
-    socketRef.current = socket;
-    setSocketState('connecting');
-
-    const registerPlayer = () => {
-      socket.emit(
-        'auth:register',
-        { playerId, name: playerNameRef.current, avatarColor: '#1D63B8' },
-        (res?: { ok?: boolean; profile?: PlayerProfile; activeRoom?: RoomViewState | null }) => {
-          if (res?.ok && res.profile) {
-            setProfile(res.profile);
-            setPlayerName(res.profile.name);
-            localStorage.setItem(PLAYER_NAME_KEY, res.profile.name);
-          }
-          if (res?.activeRoom) {
-            setActiveRoom(res.activeRoom);
-          }
-        }
-      );
-    };
-
-    socket.on('connect', () => {
-      setSocketState('connected');
-      registerPlayer();
-      refreshLobby();
-    });
-
-    socket.io.on('reconnect_attempt', () => {
-      setSocketState('reconnecting');
-    });
-
-    socket.on('connect_error', () => {
-      setSocketState((prev) => (prev === 'connected' ? 'reconnecting' : 'disconnected'));
-    });
-
-    socket.on('disconnect', () => {
-      setSocketState('reconnecting');
-    });
-
-    socket.on('lobby:rooms', (list: RoomSummary[]) => {
-      setPublicRooms(list);
-    });
-
-    socket.on('lobby:online', (list: OnlinePlayerSummary[]) => {
-      setOnlinePlayers(list);
-    });
-
-    socket.on('room:state', (nextRoom: RoomViewState) => {
-      setActiveRoom((prev) => {
-        if (prev && prev.status !== 'finished' && nextRoom.status === 'finished') {
-          soundEngine.playVictory();
-          refreshHistory();
-        }
-        return nextRoom;
-      });
-    });
-
-    socket.on('matchmaking:matched', (matchedRoom: RoomViewState) => {
-      setQueueStatus({ inQueue: false });
-      setActiveRoom(matchedRoom);
-      soundEngine.playReveal();
-    });
-
-    socket.on('room:invite', (invite: RoomInvitePayload) => {
-      setIncomingInvite(invite);
-      soundEngine.playReveal();
-    });
-
-    return () => {
-      socket.disconnect();
-      socketRef.current = null;
-    };
-  }, [playerId, refreshHistory, refreshLobby, serverEpoch]);
-
-  const handleManualReconnect = () => {
-    setSocketState('reconnecting');
-    if (socketRef.current) {
-      if (!socketRef.current.connected) {
-        socketRef.current.connect();
-      } else {
-        refreshLobby();
-        refreshHistory();
-        setSocketState('connected');
+      cleanupLifecycle?.();
+      webGuard.dispose();
+      if (webBackGuardRef.current === webGuard) {
+        webBackGuardRef.current = null;
       }
-    } else {
-      setServerEpoch((v) => v + 1);
+    };
+  }, []);
+
+  const applyAuthenticatedSession = useCallback(
+    (token: string, account: PlayerProfile) => {
+      setAuthToken(token);
+      setAuthAccount(account);
+      setProfile(account);
+      setPlayerName(account.name);
+      localStorage.setItem(PLAYER_NAME_KEY, account.name);
+      void refreshFounderMeta();
+      void refreshHistory();
+    },
+    [refreshFounderMeta, refreshHistory]
+  );
+
+  const runAuthMutation = async (
+    path: string,
+    payload: Record<string, unknown>,
+    options?: { requireFounder?: boolean }
+  ) => {
+    if (!authGuardRef.current.tryAcquire()) {
+      return { ok: false as const, error: 'A verification request is already in progress.' };
+    }
+    const controller = new AbortController();
+    authAbortRef.current = controller;
+    try {
+      const res = await authFetchJson<{ token?: unknown; account?: unknown }>(path, {
+        method: 'POST',
+        body: payload,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        if (options?.requireFounder && res.status === 409) {
+          void refreshFounderMeta();
+        }
+        return { ok: false as const, error: res.error };
+      }
+      const validated = validateAuthSessionPayload(res.data, options);
+      if (!validated.ok) {
+        return { ok: false as const, error: validated.error };
+      }
+      applyAuthenticatedSession(validated.token, validated.account);
+      return { ok: true as const };
+    } finally {
+      if (authAbortRef.current === controller) {
+        authAbortRef.current = null;
+      }
+      authGuardRef.current.release();
     }
   };
 
-  const handlePlayGame = (gameId: GameId, options?: RoomOptions) => {
-    const socket = socketRef.current;
-    if (!socket || !socket.connected) {
-      showToast('Connecting to multiplayer server...');
-      handleManualReconnect();
-      return;
-    }
-    socket.emit(
-      'room:create',
-      { gameId, options },
-      (res?: { ok?: boolean; room?: RoomViewState; error?: string }) => {
-        if (res?.ok && res.room) {
-          setActiveRoom(res.room);
-          setQueueStatus({ inQueue: false });
-        } else if (res?.error) {
-          showToast(res.error);
-        }
-      }
+  const handleLogin = async (input: { email: string; password: string }) => {
+    return runAuthMutation('/api/auth/login', input);
+  };
+
+  const handleRegisterAccount = async (input: {
+    email: string;
+    password: string;
+    displayName: string;
+  }) => {
+    return runAuthMutation('/api/auth/register', { ...input, linkPlayerId: guestPlayerId });
+  };
+
+  const handleClaimFounder = async (input: {
+    email: string;
+    password: string;
+    displayName: string;
+    claimSecret?: string;
+  }) => {
+    return runAuthMutation(
+      '/api/auth/claim-founder',
+      { ...input, linkPlayerId: guestPlayerId },
+      { requireFounder: true }
     );
   };
 
-  const handleJoinCode = (code: string) => {
-    const socket = socketRef.current;
-    if (!socket || !socket.connected) {
-      showToast('Offline — waiting for server reconnection.');
-      return;
+  const handleUpdateAccountProfile = async (patch: AccountProfilePatch) => {
+    if (!authToken) {
+      return { ok: false as const, error: 'Sign in first to update account settings.' };
     }
-    socket.emit(
-      'room:join',
-      { code },
-      (res?: { ok?: boolean; room?: RoomViewState; error?: string }) => {
-        if (res?.ok && res.room) {
-          setActiveRoom(res.room);
-          setQueueStatus({ inQueue: false });
-        } else if (res?.error) {
-          showToast(res.error);
-        }
-      }
-    );
+    const res = await authFetchJson<{ account?: PlayerProfile }>('/api/account/profile', {
+      method: 'PATCH',
+      bearerToken: authToken,
+      body: patch,
+    });
+    if (!res.ok) {
+      return { ok: false as const, error: res.error };
+    }
+    const updated = res.data.account;
+    if (!updated || typeof updated.id !== 'string') {
+      return { ok: false as const, error: 'Server returned an invalid updated profile.' };
+    }
+    setAuthAccount(updated);
+    setProfile(updated);
+    setPlayerName(updated.name);
+    localStorage.setItem(PLAYER_NAME_KEY, updated.name);
+    offlineSessionRef.current?.updatePlayerIdentity({
+      name: updated.name,
+      avatarUrl: updated.avatarUrl ?? null,
+      isFounder: Boolean(updated.isFounder),
+      founderBadge: updated.isFounder ? updated.founderBadge ?? null : null,
+    });
+    void refreshFounderMeta();
+    return { ok: true as const };
   };
 
-  const handleToggleQueue = (gameId: GameId) => {
-    const socket = socketRef.current;
-    if (!socket || !socket.connected) {
-      showToast('Connect to multiplayer server before queuing.');
-      return;
-    }
-    if (queueStatus.inQueue) {
-      socket.emit('matchmaking:leave', {}, () => {
-        setQueueStatus({ inQueue: false });
-      });
-    } else {
-      socket.emit(
-        'matchmaking:join',
-        { gameId },
-        (res?: { ok?: boolean; status?: string; room?: RoomViewState; error?: string }) => {
-          if (res?.ok && res.status === 'matched' && res.room) {
-            setQueueStatus({ inQueue: false });
-            setActiveRoom(res.room);
-          } else if (res?.ok && res.status === 'queued') {
-            setQueueStatus({ inQueue: true, gameId });
-          } else if (res?.error) {
-            showToast(res.error);
-          }
-        }
-      );
-    }
+  const handleLogout = () => {
+    setAuthToken(null);
+    setAuthAccount(null);
+    setProfile(null);
+    const guestName = localStorage.getItem(PLAYER_NAME_KEY) || 'Player';
+    setPlayerName(guestName);
+    void refreshFounderMeta();
   };
+
+  const persistOfflineFinish = useCallback(
+    (match?: MatchRecord) => {
+      if (!match) return;
+      const saved = recordLocalMatch(match, playerId);
+      setLocalStats(saved.stats);
+      setLocalMatches(saved.matches);
+    },
+    [playerId]
+  );
+
+  const handleP2PCancel = useCallback(() => {
+    p2pTransportRef.current?.close();
+    p2pTransportRef.current = null;
+    if (!p2pRoom) {
+      p2pHostEngineRef.current?.dispose();
+      p2pHostEngineRef.current = null;
+      p2pSessionRef.current = null;
+      setP2pRole(null);
+      setP2pDiagnostics(null);
+    }
+    setP2pState('idle');
+    setP2pDetail(null);
+  }, [p2pRoom]);
+
+  const handleP2PCreateOffer = useCallback(
+    async (req: P2PHostOfferRequest) => {
+      const existingEngine = p2pHostEngineRef.current;
+      const reusingEngine = Boolean(req.isReconnect && existingEngine);
+
+      if (!reusingEngine) {
+        p2pHostEngineRef.current?.dispose();
+        p2pHostEngineRef.current = null;
+      }
+      p2pTransportRef.current?.close();
+
+      p2pSessionRef.current = {
+        role: 'host',
+        roomCode: req.roomCode,
+        reconnectKey: req.reconnectKey,
+        gameId: req.gameId,
+        mode: req.mode,
+        options: req.options,
+        guestPeer: p2pSessionRef.current?.guestPeer ?? null,
+      };
+      setP2pRole('host');
+      setP2pLatencyMs(null);
+      setP2pCandidateType(null);
+
+      const transport = new P2PPeerTransport({
+        onDiagnostics: (diag) => setP2pDiagnostics(diag),
+        onLatency: (rtt, cType) => {
+          setP2pLatencyMs(rtt);
+          setP2pCandidateType(cType);
+        },
+        onStateChange: (nextState, detail) => {
+          setP2pState(nextState);
+          setP2pDetail(detail ?? null);
+          if (nextState === 'connected') {
+            offlineSessionRef.current?.dispose();
+            offlineSessionRef.current = null;
+            setOfflineRoom(null);
+            setP2pReconnectOpen(false);
+            setP2pSetupOpen(false);
+            const session = p2pSessionRef.current;
+            if (!session) return;
+            let engine = p2pHostEngineRef.current;
+            if (engine && engine.roomCode === session.roomCode) {
+              engine.setPeerConnected(1, true);
+              const gView = engine.buildViewForSeat(1);
+              transport.send({
+                type: 'state:sync',
+                seq: engine.getStateSeq(),
+                room: gView,
+              });
+              setP2pRoom(engine.buildViewForSeat(0));
+            } else {
+              engine = new P2PHostEngine({
+                gameId: session.gameId,
+                roomCode: session.roomCode,
+                reconnectKey: session.reconnectKey,
+                options: session.options,
+                hostPlayer: {
+                  ...p2pLocalPeerRef.current,
+                  isFounder: p2pHostFounderRef.current.isFounder,
+                  founderBadge: p2pHostFounderRef.current.founderBadge,
+                },
+                guestPlayer: session.guestPeer ?? {
+                  id: 'p2p-guest',
+                  name: 'Friend',
+                  avatarColor: '#BE123C',
+                },
+                onStateChange: (hostView, guestView, seq) => {
+                  setP2pRoom((prev) => {
+                    if (prev && prev.status !== 'finished' && hostView.status === 'finished') {
+                      playRoomFinishCue(hostView);
+                    }
+                    return hostView;
+                  });
+                  p2pTransportRef.current?.send({
+                    type: 'state:sync',
+                    seq,
+                    room: guestView,
+                  });
+                },
+                onMatchFinished: (record) => {
+                  persistOfflineFinish(record);
+                },
+              });
+              p2pHostEngineRef.current = engine;
+              engine.start();
+              soundEngine.playGameOpen();
+            }
+          } else if (nextState === 'disconnected' || nextState === 'failed') {
+            p2pHostEngineRef.current?.setPeerConnected(1, false);
+          }
+        },
+        onMessage: (msg) => {
+          const engine = p2pHostEngineRef.current;
+          if (!engine) return;
+          if (msg.type === 'hello') {
+            if (msg.reconnectKey !== engine.reconnectKey) {
+              transport.send({ type: 'error', message: 'Reconnect key mismatch.' });
+              return;
+            }
+            if (p2pSessionRef.current) {
+              p2pSessionRef.current.guestPeer = msg.peer;
+            }
+            engine.attachGuest(msg.peer);
+            transport.send({
+              type: 'state:sync',
+              seq: engine.getStateSeq(),
+              room: engine.buildViewForSeat(1),
+            });
+          } else if (msg.type === 'action') {
+            const res = engine.applyAction(1, msg.actionType, msg.data, msg.actionId);
+            if (!res.ok) {
+              transport.send({ type: 'error', message: res.error });
+            }
+          } else if (msg.type === 'rematch') {
+            engine.voteRematch(1);
+          } else if (msg.type === 'state:request') {
+            transport.send({
+              type: 'state:sync',
+              seq: engine.getStateSeq(),
+              room: engine.buildViewForSeat(1),
+            });
+          } else if (msg.type === 'leave') {
+            engine.setPeerConnected(1, false);
+            setP2pState('disconnected');
+            setP2pDetail('Your friend left the direct P2P match.');
+            showToast('Your friend left the direct P2P match.', false);
+          }
+        },
+      });
+
+      p2pTransportRef.current = transport;
+      try {
+        const res = await transport.createOffer({
+          gameId: req.gameId,
+          roomCode: req.roomCode,
+          reconnectKey: req.reconnectKey,
+          mode: req.mode,
+          options: req.options,
+          hostPeer: p2pLocalPeerRef.current,
+          isReconnect: req.isReconnect,
+        });
+        return { ok: true as const, code: res.code, diagnostics: res.diagnostics };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Could not create WebRTC offer.';
+        setP2pState('failed');
+        setP2pDetail(message);
+        return { ok: false as const, error: message };
+      }
+    },
+    [persistOfflineFinish, showToast]
+  );
+
+  const handleP2PApplyAnswer = useCallback(async (answerCode: string) => {
+    const transport = p2pTransportRef.current;
+    if (!transport) {
+      return { ok: false as const, error: 'Generate an Invite Offer first.' };
+    }
+    const res = await transport.applyAnswer(answerCode);
+    if (!res.ok) {
+      return { ok: false as const, error: res.error };
+    }
+    if (p2pSessionRef.current) {
+      p2pSessionRef.current.guestPeer = res.answer.p;
+    }
+    return { ok: true as const };
+  }, []);
+
+  const handleP2PAcceptOffer = useCallback(
+    async (offerCode: string) => {
+      p2pHostEngineRef.current?.dispose();
+      p2pHostEngineRef.current = null;
+      p2pTransportRef.current?.close();
+      setP2pRole('guest');
+      setP2pLatencyMs(null);
+      setP2pCandidateType(null);
+
+      const transport = new P2PPeerTransport({
+        onDiagnostics: (diag) => setP2pDiagnostics(diag),
+        onLatency: (rtt, cType) => {
+          setP2pLatencyMs(rtt);
+          setP2pCandidateType(cType);
+        },
+        onStateChange: (nextState, detail) => {
+          setP2pState(nextState);
+          setP2pDetail(detail ?? null);
+          if (nextState === 'connected') {
+            offlineSessionRef.current?.dispose();
+            offlineSessionRef.current = null;
+            setOfflineRoom(null);
+            setP2pReconnectOpen(false);
+            setP2pSetupOpen(false);
+            const session = p2pSessionRef.current;
+            if (session) {
+              transport.send({
+                type: 'hello',
+                peer: p2pLocalPeerRef.current,
+                reconnectKey: session.reconnectKey,
+              });
+              transport.send({
+                type: 'state:request',
+                lastSeq: p2pLastSeqRef.current,
+              });
+            }
+          }
+        },
+        onMessage: (msg) => {
+          if (msg.type === 'state:sync') {
+            const incoming = msg.room;
+            setP2pRoom((prev) => {
+              const sameRoom = prev?.code === incoming.code;
+              if (sameRoom && msg.seq < p2pLastSeqRef.current) {
+                return prev;
+              }
+              p2pLastSeqRef.current = msg.seq;
+              if (!prev) {
+                soundEngine.playGameOpen();
+              } else if (prev.status !== 'finished' && incoming.status === 'finished') {
+                playRoomFinishCue(incoming);
+                const record = buildGuestP2PMatchRecord(incoming);
+                if (record) persistOfflineFinish(record);
+              }
+              return incoming;
+            });
+          } else if (msg.type === 'error') {
+            showToast(msg.message);
+          } else if (msg.type === 'leave') {
+            setP2pState('disconnected');
+            setP2pDetail('The Host closed the direct P2P match.');
+            showToast('The Host closed the direct P2P match.', false);
+          }
+        },
+      });
+
+      p2pTransportRef.current = transport;
+      const res = await transport.acceptOffer(offerCode, p2pLocalPeerRef.current);
+      if (!res.ok) {
+        return { ok: false as const, error: res.error };
+      }
+
+      const prevRoom = p2pSessionRef.current?.roomCode;
+      if (prevRoom && prevRoom !== res.offer.r) {
+        p2pLastSeqRef.current = 0;
+      }
+      p2pSessionRef.current = {
+        role: 'guest',
+        roomCode: res.offer.r,
+        reconnectKey: res.offer.k,
+        gameId: res.offer.g,
+        mode: res.offer.m,
+        options: res.offer.o ?? {},
+        guestPeer: null,
+      };
+      return {
+        ok: true as const,
+        code: res.code,
+        offer: res.offer,
+        diagnostics: res.diagnostics,
+      };
+    },
+    [persistOfflineFinish, showToast]
+  );
+
+  const arenaP2PStatus: ArenaP2PStatus | null = useMemo(() => {
+    if (!p2pRoom || !p2pRole) return null;
+    return {
+      role: p2pRole,
+      connectionState: p2pState,
+      mode: p2pSessionRef.current?.mode ?? 'internet',
+      latencyMs: p2pLatencyMs,
+      candidateType: p2pCandidateType,
+      diagnostics: p2pDiagnostics,
+      detail: p2pDetail,
+      onOpenReconnect: () => setP2pReconnectOpen(true),
+    };
+  }, [p2pRoom, p2pRole, p2pState, p2pLatencyMs, p2pCandidateType, p2pDiagnostics, p2pDetail]);
+
+  const handleStartLocalSession = useCallback(
+    (gameId: GameId, mode: 'offline' | 'robot', options: RoomOptions = {}) => {
+      soundEngine.unlock();
+      offlineSessionRef.current?.dispose();
+      offlineSessionRef.current = null;
+      cleanupP2PSession(false);
+
+      const session = new OfflineGameSession({
+        gameId,
+        playerId,
+        playerName: effectiveProfile.name,
+        avatarUrl: effectiveProfile.avatarUrl,
+        isFounder: Boolean(effectiveProfile.isFounder),
+        founderBadge: effectiveProfile.founderBadge,
+        options: {
+          ...options,
+          playMode: mode,
+          vsBot: mode === 'robot',
+        },
+        onStateChange: (nextRoom) => {
+          setOfflineRoom((prev) => {
+            if (prev && prev.status !== 'finished' && nextRoom.status === 'finished') {
+              playRoomFinishCue(nextRoom);
+            }
+            return nextRoom;
+          });
+        },
+        onMatchFinished: (record) => {
+          persistOfflineFinish(record);
+        },
+      });
+      offlineSessionRef.current = session;
+      setOfflineRoom(session.start());
+      soundEngine.playGameOpen();
+    },
+    [
+      cleanupP2PSession,
+      effectiveProfile.avatarUrl,
+      effectiveProfile.founderBadge,
+      effectiveProfile.isFounder,
+      effectiveProfile.name,
+      persistOfflineFinish,
+      playerId,
+    ]
+  );
+
+  const handleStartMode = useCallback(
+    (gameId: GameId, mode: PlayMode, options: RoomOptions) => {
+      setSetupGameId(null);
+      if (mode === 'multiplayer') {
+        setP2pPreferredGame(gameId);
+        soundEngine.playMenuOpen();
+        setP2pSetupOpen(true);
+        return;
+      }
+      handleStartLocalSession(gameId, mode, options);
+    },
+    [handleStartLocalSession]
+  );
 
   const handleUpdateName = (nextName: string) => {
+    if (authToken) {
+      void handleUpdateAccountProfile({ displayName: nextName });
+      return;
+    }
     setPlayerName(nextName);
     localStorage.setItem(PLAYER_NAME_KEY, nextName);
-    socketRef.current?.emit(
-      'auth:register',
-      { playerId, name: nextName, avatarColor: '#1D63B8' },
-      (res?: { ok?: boolean; profile?: PlayerProfile }) => {
-        if (res?.ok && res.profile) {
-          setProfile(res.profile);
-        }
-      }
-    );
+    offlineSessionRef.current?.updatePlayerIdentity({ name: nextName });
   };
 
   const handleAction = (type: string, data?: Record<string, unknown>) => {
-    const socket = socketRef.current;
-    if (!socket || !activeRoom) return;
-    socket.emit('game:action', { type, data }, (res?: { ok?: boolean; error?: string }) => {
-      if (res && !res.ok && res.error) {
+    const actionId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (p2pRoom && p2pRole) {
+      if (p2pRole === 'host') {
+        const res = p2pHostEngineRef.current?.applyAction(0, type, data ?? {}, actionId);
+        if (res && !res.ok) {
+          showToast(res.error);
+        }
+      } else {
+        const sent = p2pTransportRef.current?.send({
+          type: 'action',
+          actionType: type,
+          data: data ?? {},
+          actionId,
+        });
+        if (!sent) {
+          showToast('Direct P2P link paused — tap Reconnect to resume.', true);
+        }
+      }
+      return;
+    }
+
+    if (offlineRoom && offlineSessionRef.current) {
+      const res = offlineSessionRef.current.applyHumanAction(type, data ?? {});
+      if (!res.ok) {
         showToast(res.error);
       }
-    });
+    }
   };
 
   const handleRematch = () => {
-    socketRef.current?.emit('game:rematch', {}, (res?: { ok?: boolean; error?: string }) => {
-      if (res && !res.ok && res.error) {
-        showToast(res.error);
+    if (p2pRoom && p2pRole) {
+      soundEngine.playConfirm();
+      if (p2pRole === 'host') {
+        p2pHostEngineRef.current?.voteRematch(0);
+      } else {
+        const sent = p2pTransportRef.current?.send({ type: 'rematch' });
+        if (!sent) {
+          showToast('Reconnect your direct P2P link to vote for rematch.');
+        }
       }
-    });
+      return;
+    }
+    if (offlineRoom && offlineSessionRef.current) {
+      offlineSessionRef.current.restart();
+      soundEngine.playGameOpen();
+    }
   };
 
   const handleQuickMatch = () => {
-    if (activeRoom) {
-      handleLeaveRoom();
-    }
-    setActiveTab('rooms');
+    soundEngine.playCardSelect();
+    setSetupGameId(displayedRoom?.gameId ?? 'dotsandboxes');
   };
 
   const isDotsFullscreenActive =
-    activeRoom?.gameId === 'dotsandboxes' &&
-    activeRoom.status !== 'waiting' &&
-    activeRoom.game?.gameId === 'dotsandboxes';
+    displayedRoom?.gameId === 'dotsandboxes' &&
+    displayedRoom.status !== 'waiting' &&
+    displayedRoom.game?.gameId === 'dotsandboxes';
 
   useEffect(() => {
     void setImmersiveGameplay(isDotsFullscreenActive);
   }, [isDotsFullscreenActive]);
 
-  const showReconnectBanner = !isNetworkOnline || socketState === 'disconnected' || socketState === 'reconnecting';
-
-  if (isDotsFullscreenActive && activeRoom) {
-    return (
-      <div className="h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B]">
-        {toastError && (
-          <div className="fixed top-4 right-4 z-[90] flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] text-[#1E242B] text-sm shadow-lg max-w-sm">
-            <AlertCircle className="w-4 h-4 shrink-0 text-[#BE123C]" />
-            <span>{toastError}</span>
-          </div>
-        )}
-        {showReconnectBanner && (
-          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FEF3C7] border-2 border-[#1E242B] text-xs font-bold text-[#1E242B] shadow-md">
-            <WifiOff className="w-3.5 h-3.5 text-[#BE123C]" />
-            <span>{!isNetworkOnline ? 'Offline — Reconnecting...' : 'Reconnecting match...'}</span>
-          </div>
-        )}
-        <GameArena
-          room={activeRoom}
-          playerId={playerId}
-          settings={settings}
-          onUpdateSettings={setSettings}
-          onAction={handleAction}
-          onRematch={handleRematch}
-          onLeave={handleLeaveRoom}
-        />
-      </div>
-    );
-  }
+  const setupGameMeta = setupGameId
+    ? GAME_CATALOG.find((g) => g.id === setupGameId) ?? null
+    : null;
 
   return (
-    <div className="min-h-screen bg-paper-canvas paper-grain text-[#1E242B] pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12 relative">
-      <PaperDoodleBackdrop />
+    <div
+      className={`min-h-screen bg-paper-canvas paper-grain text-[#1E242B] relative ${
+        displayedRoom
+          ? 'pb-[calc(1rem+env(safe-area-inset-bottom))]'
+          : 'pb-[calc(5.2rem+env(safe-area-inset-bottom))] md:pb-10'
+      }`}
+    >
+      <LivingNotebookBackground
+        animationsEnabled={settings.animationsEnabled}
+        paused={(showIntro && !displayedRoom) || isDotsFullscreenActive || isAnyModalOpen}
+      />
 
-      {showIntro && !activeRoom && (
-        <CreatorIntro
-          animationsEnabled={settings.animationsEnabled}
-          onFinish={handleFinishIntro}
+      {isDotsFullscreenActive && displayedRoom ? (
+        <div className="fixed inset-0 z-50 h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B]">
+          {toastError && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`fixed top-4 right-4 z-[150] flex items-center gap-2.5 px-4 py-3 rounded-xl border-2 text-sm shadow-lg max-w-sm ${
+                toastIsError
+                  ? 'bg-[#FCE7F3] border-[#BE123C] text-[#1E242B]'
+                  : 'bg-[#0B1220]/95 border-slate-600 text-slate-100'
+              }`}
+            >
+              <AlertCircle
+                className={`w-4 h-4 shrink-0 ${toastIsError ? 'text-[#BE123C]' : 'text-emerald-400'}`}
+              />
+              <span>{toastError}</span>
+            </div>
+          )}
+          <GameArena
+            room={displayedRoom}
+            playerId={playerId}
+            settings={settings}
+            p2pStatus={arenaP2PStatus}
+            onUpdateSettings={setSettings}
+            onAction={handleAction}
+            onRematch={handleRematch}
+            onLeave={() => openLeaveOrExecute(null)}
+            onSwitchToOnline={() => {
+              setP2pPreferredGame(displayedRoom.gameId);
+              setP2pSetupOpen(true);
+            }}
+            onSwitchToOffline={() => {
+              const g = displayedRoom.gameId;
+              handleStartLocalSession(g, 'offline', displayedRoom.options);
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          {showIntro && !displayedRoom && (
+            <CreatorIntro
+              animationsEnabled={settings.animationsEnabled}
+              onFinish={handleFinishIntro}
+            />
+          )}
+
+          {!showIntro && !displayedRoom && (
+            <FloatingInstagramBadge animationsEnabled={settings.animationsEnabled} />
+          )}
+
+          <div className="relative z-10">
+            <TopBar
+              activeTab={activeTab}
+              inActiveMatch={Boolean(displayedRoom)}
+              isFounder={Boolean(effectiveProfile.isFounder)}
+              founderBadge={effectiveProfile.founderBadge}
+              onSelectTab={(tab) => {
+                if (displayedRoom) {
+                  openLeaveOrExecute(tab);
+                  return;
+                }
+                if (tab !== activeTab) {
+                  soundEngine.playTabSwitch();
+                }
+                setActiveTab(tab);
+              }}
+              onQuickMatch={handleQuickMatch}
+            />
+
+            {toastError && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`fixed top-20 right-4 z-[150] flex items-center gap-2.5 px-4 py-3 rounded-xl border-2 text-sm shadow-[3px_4px_0px_rgba(30,36,43,0.16)] max-w-sm ${
+                  toastIsError
+                    ? 'bg-[#FCE7F3] border-[#BE123C] text-[#1E242B]'
+                    : 'bg-[#0B1220]/95 border-slate-600 text-slate-100'
+                }`}
+              >
+                <AlertCircle
+                  className={`w-4 h-4 shrink-0 ${toastIsError ? 'text-[#BE123C]' : 'text-emerald-400'}`}
+                />
+                <span>{toastError}</span>
+              </div>
+            )}
+
+            <main
+              key={displayedRoom ? `room-${displayedRoom.code}-${displayedRoom.gameId}` : activeTab}
+              className={`max-w-7xl mx-auto px-3 sm:px-6 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
+                displayedRoom ? 'pt-3 sm:pt-5' : 'pt-5 sm:pt-8'
+              }`}
+            >
+              {displayedRoom ? (
+                <GameArena
+                  room={displayedRoom}
+                  playerId={playerId}
+                  settings={settings}
+                  p2pStatus={arenaP2PStatus}
+                  onUpdateSettings={setSettings}
+                  onAction={handleAction}
+                  onRematch={handleRematch}
+                  onLeave={() => openLeaveOrExecute(null)}
+                  onSwitchToOnline={() => {
+                    setP2pPreferredGame(displayedRoom.gameId);
+                    setP2pSetupOpen(true);
+                  }}
+                  onSwitchToOffline={() => {
+                    const g = displayedRoom.gameId;
+                    handleStartLocalSession(g, 'offline', displayedRoom.options);
+                  }}
+                />
+              ) : activeTab === 'dashboard' ? (
+                <DashboardView
+                  profile={effectiveProfile}
+                  recentMatches={effectiveMatches}
+                  onSelectGame={(gId) => setSetupGameId(gId)}
+                  onOpenP2P={(gId) => {
+                    if (gId) setP2pPreferredGame(gId);
+                    soundEngine.playMenuOpen();
+                    setP2pSetupOpen(true);
+                  }}
+                  onOpenAbout={() => {
+                    soundEngine.playTabSwitch();
+                    setActiveTab('about');
+                  }}
+                />
+              ) : activeTab === 'rooms' ? (
+                <RoomsView
+                  p2p={{
+                    localPeer: localP2PPeer,
+                    connectionState: p2pState,
+                    connectionDetail: p2pDetail,
+                    diagnostics: p2pDiagnostics,
+                    defaultGameId: p2pPreferredGame,
+                    onCreateOffer: handleP2PCreateOffer,
+                    onApplyAnswer: handleP2PApplyAnswer,
+                    onAcceptOffer: handleP2PAcceptOffer,
+                    onCancel: handleP2PCancel,
+                  }}
+                />
+              ) : activeTab === 'history' ? (
+                <HistoryView profile={effectiveProfile} matches={effectiveMatches} />
+              ) : activeTab === 'profile' ? (
+                <ProfileView
+                  profile={effectiveProfile}
+                  recentMatches={effectiveMatches}
+                  isAuthenticated={Boolean(authToken && authAccount)}
+                  publicFounder={publicFounder}
+                  founderBootstrap={founderBootstrap}
+                  onUpdateName={handleUpdateName}
+                  onUpdateAccountProfile={handleUpdateAccountProfile}
+                  onLogin={handleLogin}
+                  onRegisterAccount={handleRegisterAccount}
+                  onClaimFounder={handleClaimFounder}
+                  onLogout={handleLogout}
+                />
+              ) : activeTab === 'about' ? (
+                <AboutView
+                  publicFounder={publicFounder}
+                  onReplayIntro={() => {
+                    soundEngine.unlock();
+                    soundEngine.playMenuOpen();
+                    setShowIntro(true);
+                  }}
+                />
+              ) : (
+                <SettingsView
+                  settings={settings}
+                  onChange={setSettings}
+                  onRequestExit={handleRequestExitApp}
+                />
+              )}
+            </main>
+          </div>
+        </>
+      )}
+
+      {setupGameMeta && (
+        <GameSetupModal
+          game={setupGameMeta}
+          onClose={() => setSetupGameId(null)}
+          onStartMode={handleStartMode}
         />
       )}
 
-      <div className="relative z-10">
-        <TopBar
-          activeTab={activeTab}
-          inActiveMatch={Boolean(activeRoom)}
-          onSelectTab={(tab) => {
-            if (activeRoom) {
-              handleLeaveRoom();
+      {p2pSetupOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-950/80 p-3 backdrop-blur-[6px] sm:items-center sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Play Multiplayer — Create or Join Room"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              soundEngine.playBackNav();
+              setP2pSetupOpen(false);
             }
-            setActiveTab(tab);
           }}
-          onQuickMatch={handleQuickMatch}
-        />
-
-        {showReconnectBanner && (
-          <div className="bg-[#FEF3C7] border-b-2 border-[#1E242B]/80 px-4 py-2 text-xs sm:text-sm font-semibold text-[#1E242B]">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <WifiOff className="w-4 h-4 text-[#BE123C] shrink-0" />
-                <span>
-                  {!isNetworkOnline
-                    ? 'No internet connection detected. Reconnecting automatically when online.'
-                    : 'Reconnecting to multiplayer game server...'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleManualReconnect}
-                className="paper-btn px-3 py-1 bg-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-[#1D63B8]" />
-                <span>Retry</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {toastError && (
-          <div className="fixed top-20 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] text-[#1E242B] text-sm shadow-[3px_4px_0px_rgba(30,36,43,0.16)] max-w-sm">
-            <AlertCircle className="w-4 h-4 shrink-0 text-[#BE123C]" />
-            <span>{toastError}</span>
-          </div>
-        )}
-
-        {incomingInvite && (
-          <div className="fixed bottom-24 md:bottom-6 right-4 z-50 w-80 p-4 paper-card">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 text-[#1D63B8] text-xs font-bold uppercase tracking-wider">
-                <Bell className="w-3.5 h-3.5" />
-                <span>Paper Note Invite</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIncomingInvite(null)}
-                className="text-[#5B6472] hover:text-[#1E242B] cursor-pointer"
-                aria-label="Dismiss challenge"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-sm text-[#1E242B] mt-2">
-              <strong>{incomingInvite.fromPlayerName}</strong> challenges you to{' '}
-              <span className="text-[#1D63B8] font-semibold">
-                {GAME_CATALOG.find((g) => g.id === incomingInvite.gameId)?.title || incomingInvite.gameId}
-              </span>
-            </p>
-            <div className="flex gap-2 mt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  handleJoinCode(incomingInvite.roomCode);
-                  setIncomingInvite(null);
-                }}
-                className="paper-btn flex-1 py-2 bg-[#1D63B8] text-[#FFFDF9] text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Accept</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIncomingInvite(null)}
-                className="paper-btn px-3 py-2 bg-[#F7F0E1] text-[#1E242B] text-xs font-semibold cursor-pointer"
-              >
-                Decline
-              </button>
-            </div>
-          </div>
-        )}
-
-        <main
-          key={activeRoom ? `room-${activeRoom.code}` : activeTab}
-          className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
         >
-          {activeRoom ? (
-            <GameArena
-              room={activeRoom}
-              playerId={playerId}
-              settings={settings}
-              onUpdateSettings={setSettings}
-              onAction={handleAction}
-              onRematch={handleRematch}
-              onLeave={handleLeaveRoom}
+          <div className="my-auto w-full max-w-xl py-2 sm:py-0">
+            <P2PConnectPanel
+              localPeer={localP2PPeer}
+              connectionState={p2pState}
+              connectionDetail={p2pDetail}
+              diagnostics={p2pDiagnostics}
+              defaultGameId={p2pPreferredGame}
+              onCreateOffer={handleP2PCreateOffer}
+              onApplyAnswer={handleP2PApplyAnswer}
+              onAcceptOffer={handleP2PAcceptOffer}
+              onCancel={handleP2PCancel}
+              onClose={() => setP2pSetupOpen(false)}
             />
-          ) : activeTab === 'dashboard' ? (
-            <DashboardView
-              profile={profile}
-              recentMatches={recentMatches}
-              onPlayGame={handlePlayGame}
-              onJoinCode={handleJoinCode}
-              onOpenRooms={() => setActiveTab('rooms')}
-              onOpenAbout={() => setActiveTab('about')}
+          </div>
+        </div>
+      )}
+
+      {p2pReconnectOpen && p2pRoom && p2pRole && (
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-950/80 p-3 backdrop-blur-[6px] sm:items-center sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reconnect Direct P2P Match"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              soundEngine.playBackNav();
+              setP2pReconnectOpen(false);
+            }
+          }}
+        >
+          <div className="my-auto w-full max-w-xl py-2 sm:py-0">
+            <P2PConnectPanel
+              localPeer={localP2PPeer}
+              connectionState={p2pState}
+              connectionDetail={p2pDetail}
+              diagnostics={p2pDiagnostics}
+              reconnectContext={{
+                role: p2pRole === 'host' ? 'host' : 'join',
+                roomCode: p2pRoom.code,
+                reconnectKey: p2pSessionRef.current?.reconnectKey ?? 'reconnect1',
+                gameId: p2pRoom.gameId,
+                mode: p2pSessionRef.current?.mode ?? 'internet',
+                options: p2pRoom.options,
+              }}
+              onCreateOffer={handleP2PCreateOffer}
+              onApplyAnswer={handleP2PApplyAnswer}
+              onAcceptOffer={handleP2PAcceptOffer}
+              onCancel={handleP2PCancel}
+              onClose={() => setP2pReconnectOpen(false)}
             />
-          ) : activeTab === 'rooms' ? (
-            <RoomsView
-              rooms={publicRooms}
-              onlinePlayers={onlinePlayers}
-              currentPlayerId={playerId}
-              queueStatus={queueStatus}
-              onCreateRoom={handlePlayGame}
-              onJoinCode={handleJoinCode}
-              onToggleQueue={handleToggleQueue}
-            />
-          ) : activeTab === 'history' ? (
-            <HistoryView profile={profile} matches={recentMatches} />
-          ) : activeTab === 'profile' ? (
-            <ProfileView profile={profile} recentMatches={recentMatches} onUpdateName={handleUpdateName} />
-          ) : activeTab === 'about' ? (
-            <AboutView onReplayIntro={() => setShowIntro(true)} />
-          ) : (
-            <SettingsView
-              settings={settings}
-              onChange={setSettings}
-              onServerUrlSaved={() => setServerEpoch((v) => v + 1)}
-            />
-          )}
-        </main>
-      </div>
+          </div>
+        </div>
+      )}
+      {exitDialog && (
+        <ExitConfirmModal
+          request={exitDialog}
+          pulseKey={exitPulseKey}
+          onCancel={handleCancelExitDialog}
+          onConfirm={handleConfirmExitDialog}
+        />
+      )}
     </div>
   );
 }

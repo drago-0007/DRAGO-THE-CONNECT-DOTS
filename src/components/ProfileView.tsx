@@ -1,30 +1,279 @@
-import { useEffect, useState } from 'react';
-import { Award, Check, Flame, Pencil, User } from 'lucide-react';
-import { GAME_CATALOG, type MatchRecord, type PlayerProfile } from '../../shared/types.ts';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Award,
+  Check,
+  Crown,
+  Flame,
+  Instagram,
+  KeyRound,
+  Loader2,
+  LogIn,
+  LogOut,
+  Pencil,
+  ShieldCheck,
+  UserPlus,
+} from 'lucide-react';
+import {
+  GAME_CATALOG,
+  type MatchRecord,
+  type PlayerProfile,
+  type PublicFounderProfile,
+} from '../../shared/types.ts';
+import { soundEngine } from '../utils/sound.ts';
+import { FounderBadge } from './FounderBadge.tsx';
+import { FounderProfileCard } from './FounderProfileCard.tsx';
+import { AVATAR_PRESET_OPTIONS, PlayerAvatar } from './PlayerAvatar.tsx';
+
+export interface AccountProfilePatch {
+  displayName?: string;
+  avatarUrl?: string | null;
+  instagramUsername?: string | null;
+  instagramUrl?: string | null;
+  instagramVisible?: boolean;
+}
 
 interface ProfileViewProps {
   profile: PlayerProfile | null;
   recentMatches: MatchRecord[];
+  isAuthenticated?: boolean;
+  publicFounder?: PublicFounderProfile | null;
+  founderBootstrap?: { founderClaimed: boolean; requiresClaimSecret: boolean };
   onUpdateName: (name: string) => void;
+  onUpdateAccountProfile?: (
+    patch: AccountProfilePatch
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onLogin?: (input: { email: string; password: string }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onRegisterAccount?: (input: {
+    email: string;
+    password: string;
+    displayName: string;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onClaimFounder?: (input: {
+    email: string;
+    password: string;
+    displayName: string;
+    claimSecret?: string;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onLogout?: () => void;
 }
 
-export function ProfileView({ profile, recentMatches, onUpdateName }: ProfileViewProps) {
+export function ProfileView({
+  profile,
+  recentMatches,
+  isAuthenticated = false,
+  publicFounder = null,
+  founderBootstrap = { founderClaimed: false, requiresClaimSecret: false },
+  onUpdateName,
+  onUpdateAccountProfile,
+  onLogin,
+  onRegisterAccount,
+  onClaimFounder,
+  onLogout,
+}: ProfileViewProps) {
   const [nameInput, setNameInput] = useState(profile?.name || '');
+  const [avatarUrlInput, setAvatarUrlInput] = useState(profile?.avatarUrl || '');
+  const [igHandleInput, setIgHandleInput] = useState(profile?.instagramUsername || '');
+  const [igUrlInput, setIgUrlInput] = useState(profile?.instagramUrl || '');
+  const [igVisibleInput, setIgVisibleInput] = useState(profile?.instagramVisible !== false);
+
   const [savedNotice, setSavedNotice] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [authTab, setAuthTab] = useState<'login' | 'register' | 'claim'>('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authDisplayName, setAuthDisplayName] = useState('');
+  const [authClaimSecret, setAuthClaimSecret] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authStatus, setAuthStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const mountedRef = useRef(true);
+  const authInFlightRef = useRef(false);
+  const savingInFlightRef = useRef(false);
+  const savedNoticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (profile?.name) {
-      setNameInput(profile.name);
-    }
-  }, [profile?.name]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (savedNoticeTimerRef.current !== null) {
+        window.clearTimeout(savedNoticeTimerRef.current);
+        savedNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
 
-  const handleSave = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (profile?.name) setNameInput(profile.name);
+    setAvatarUrlInput(profile?.avatarUrl || '');
+    setIgHandleInput(profile?.instagramUsername || '');
+    setIgUrlInput(profile?.instagramUrl || '');
+    setIgVisibleInput(profile?.instagramVisible !== false);
+  }, [
+    profile?.avatarUrl,
+    profile?.instagramUrl,
+    profile?.instagramUsername,
+    profile?.instagramVisible,
+    profile?.name,
+  ]);
+
+  useEffect(() => {
+    if (founderBootstrap.founderClaimed && authTab === 'claim') {
+      setAuthTab('login');
+    }
+  }, [authTab, founderBootstrap.founderClaimed]);
+
+  const showSavedFlash = () => {
+    if (savedNoticeTimerRef.current !== null) {
+      window.clearTimeout(savedNoticeTimerRef.current);
+    }
+    setSavedNotice(true);
+    savedNoticeTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current) setSavedNotice(false);
+      savedNoticeTimerRef.current = null;
+    }, 1800);
+  };
+
+  const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingInFlightRef.current) return;
     const trimmed = nameInput.trim();
-    if (trimmed.length >= 2) {
-      onUpdateName(trimmed);
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 1800);
+    if (trimmed.length < 2) {
+      soundEngine.playSoftFail();
+      return;
+    }
+
+    if (isAuthenticated && onUpdateAccountProfile) {
+      savingInFlightRef.current = true;
+      setProfileSaving(true);
+      setProfileMsg(null);
+      try {
+        const res = await onUpdateAccountProfile({ displayName: trimmed });
+        if (!mountedRef.current) return;
+        if (res.ok) {
+          soundEngine.playConfirm();
+          showSavedFlash();
+        } else {
+          soundEngine.playSoftFail();
+          setProfileMsg({ type: 'err', text: res.error });
+        }
+      } catch {
+        if (mountedRef.current) {
+          soundEngine.playSoftFail();
+          setProfileMsg({ type: 'err', text: 'Failed to save display name. Please try again.' });
+        }
+      } finally {
+        savingInFlightRef.current = false;
+        if (mountedRef.current) setProfileSaving(false);
+      }
+      return;
+    }
+
+    soundEngine.playConfirm();
+    onUpdateName(trimmed);
+    showSavedFlash();
+  };
+
+  const handleSaveAuthenticatedCustomization = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated || !onUpdateAccountProfile || savingInFlightRef.current) return;
+    savingInFlightRef.current = true;
+    setProfileSaving(true);
+    setProfileMsg(null);
+    try {
+      const res = await onUpdateAccountProfile({
+        displayName: nameInput.trim() || undefined,
+        avatarUrl: avatarUrlInput.trim() || null,
+        instagramUsername: igHandleInput.trim() || null,
+        instagramUrl: igUrlInput.trim() || null,
+        instagramVisible: igVisibleInput,
+      });
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        soundEngine.playConfirm();
+        setProfileMsg({ type: 'ok', text: 'Account profile settings saved.' });
+      } else {
+        soundEngine.playSoftFail();
+        setProfileMsg({ type: 'err', text: res.error });
+      }
+    } catch {
+      if (mountedRef.current) {
+        soundEngine.playSoftFail();
+        setProfileMsg({ type: 'err', text: 'Failed to save account settings. Please try again.' });
+      }
+    } finally {
+      savingInFlightRef.current = false;
+      if (mountedRef.current) setProfileSaving(false);
+    }
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    // Synchronous ref guard prevents duplicate rapid clicks or double Enter presses
+    if (authInFlightRef.current) return;
+
+    const cleanEmail = authEmail.trim();
+    if (!cleanEmail || !authPassword) {
+      setAuthStatus({ type: 'err', text: 'Enter both your email address and password.' });
+      soundEngine.playSoftFail();
+      return;
+    }
+
+    authInFlightRef.current = true;
+    setAuthBusy(true);
+    setAuthStatus(null);
+    try {
+      let result: { ok: true } | { ok: false; error: string } = {
+        ok: false,
+        error: 'Account actions unavailable.',
+      };
+      if (authTab === 'login' && onLogin) {
+        result = await onLogin({ email: cleanEmail, password: authPassword });
+      } else if (authTab === 'register' && onRegisterAccount) {
+        result = await onRegisterAccount({
+          email: cleanEmail,
+          password: authPassword,
+          displayName: authDisplayName.trim() || nameInput.trim(),
+        });
+      } else if (authTab === 'claim' && onClaimFounder) {
+        result = await onClaimFounder({
+          email: cleanEmail,
+          password: authPassword,
+          displayName: authDisplayName.trim() || 'DRAGO',
+          claimSecret: authClaimSecret.trim() || undefined,
+        });
+      }
+
+      if (!mountedRef.current) return;
+      if (result.ok) {
+        soundEngine.playSuccess();
+        setAuthPassword('');
+        setAuthClaimSecret('');
+        setAuthStatus({
+          type: 'ok',
+          text:
+            authTab === 'claim'
+              ? 'Founder ownership verified and permanent badge assigned.'
+              : 'Signed in securely.',
+        });
+      } else {
+        soundEngine.playSoftFail();
+        setAuthStatus({ type: 'err', text: result.error });
+      }
+    } catch {
+      if (mountedRef.current) {
+        soundEngine.playSoftFail();
+        setAuthStatus({
+          type: 'err',
+          text: 'Verification could not complete due to a network or server error. Please try again.',
+        });
+      }
+    } finally {
+      authInFlightRef.current = false;
+      if (mountedRef.current) {
+        setAuthBusy(false);
+      }
     }
   };
 
@@ -41,36 +290,75 @@ export function ProfileView({ profile, recentMatches, onUpdateName }: ProfileVie
 
   return (
     <div className="space-y-6 animate-paper-settle">
+      {/* Main Player Profile Sheet */}
       <section className="paper-card bg-notebook-sheet p-6 sm:p-8">
         <div className="pl-4 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1E242B]/15">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[#DBEAFE] border-2 border-[#1E242B] flex items-center justify-center text-[#1D63B8]">
-                <User className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="font-display text-3xl font-bold text-[#1E242B]">{profile.name}</h1>
-                <p className="text-xs font-mono text-[#5B6472]">Player ID · {profile.id.slice(0, 12)}</p>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <PlayerAvatar
+                name={profile.name}
+                avatarUrl={profile.avatarUrl}
+                avatarColor={profile.avatarColor}
+                isFounder={Boolean(profile.isFounder)}
+                size="md"
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-3xl font-bold text-[#1E242B] truncate">
+                    {profile.name}
+                  </h1>
+                  {profile.isFounder && (
+                    <FounderBadge label={profile.founderBadge} size="md" />
+                  )}
+                </div>
+                <p className="text-xs font-mono text-[#5B6472] flex flex-wrap items-center gap-2">
+                  <span>User ID · {(profile.userId || profile.id).slice(0, 14)}</span>
+                  <span>·</span>
+                  <span className={profile.isFounder ? 'text-[#6D28D9] font-bold' : ''}>
+                    {profile.isFounder
+                      ? 'Verified Founder Account'
+                      : isAuthenticated
+                        ? 'Verified Player Account'
+                        : 'Guest Session'}
+                  </span>
+                </p>
               </div>
             </div>
 
-            <form onSubmit={handleSave} className="flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={24}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                aria-label="Display Name"
-                className="px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] text-sm font-semibold text-[#1E242B] focus:outline-none focus:border-[#1D63B8] min-h-[44px]"
-              />
-              <button
-                type="submit"
-                className="paper-btn inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-sm font-semibold cursor-pointer min-h-[44px]"
-              >
-                {savedNotice ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
-                <span>{savedNotice ? 'Saved' : 'Rename'}</span>
-              </button>
-            </form>
+            <div className="flex flex-wrap items-center gap-2">
+              <form onSubmit={handleSaveName} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  aria-label="Display Name"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/28 border border-[#1E242B]/50 text-sm font-semibold text-[#1E242B] focus:outline-none focus:border-[#1D63B8] min-h-[44px]"
+                />
+                <button
+                  type="submit"
+                  disabled={profileSaving}
+                  className="paper-btn inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-sm font-semibold cursor-pointer min-h-[44px]"
+                >
+                  {savedNotice ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+                  <span>{savedNotice ? 'Saved' : 'Rename'}</span>
+                </button>
+              </form>
+
+              {isAuthenticated && onLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playMenuClose();
+                    onLogout();
+                  }}
+                  className="paper-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#FFFDF9]/28 hover:bg-[#FCE7F3] text-[#BE123C] text-sm font-semibold cursor-pointer min-h-[44px]"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -106,10 +394,335 @@ export function ProfileView({ profile, recentMatches, onUpdateName }: ProfileVie
                 <strong className="text-[#1E242B]">{new Date(profile.createdAt).toLocaleDateString()}</strong>
               </span>
             </div>
+            {isAuthenticated && profile.verifiedEmail && (
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E7F6B]">
+                <ShieldCheck className="w-4 h-4" />
+                <span>Verified Email: {profile.verifiedEmail}</span>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
+      {/* Authenticated Account Customization OR Sign-In / Claim Panel */}
+      {isAuthenticated ? (
+        <section className="paper-card p-6 space-y-5">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#1E242B]/15">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-[#1E242B]">
+                Account Avatar &amp; Social Sharing
+              </h2>
+              <p className="text-xs text-[#4F5965]">
+                Changes sync across devices. Your role and exclusive badge stay bound to your permanent User ID.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveAuthenticatedCustomization} className="space-y-4">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472] mb-2">
+                Profile Emblem Preset
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {AVATAR_PRESET_OPTIONS.map((preset) => {
+                  const selected = avatarUrlInput === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playOptionSelect();
+                        setAvatarUrlInput(preset.id);
+                      }}
+                      className={`paper-btn p-2.5 flex items-center gap-2 text-xs font-semibold cursor-pointer ${
+                        selected
+                          ? 'bg-[#EDE9FE] border-[#6D28D9] text-[#4C1D95]'
+                          : 'bg-[#FFFDF9]/30 text-[#1E242B]'
+                      }`}
+                    >
+                      <PlayerAvatar
+                        name={profile.name}
+                        avatarUrl={preset.id}
+                        isFounder={Boolean(profile.isFounder)}
+                        size="xs"
+                      />
+                      <span className="truncate">{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                  Or Custom Avatar HTTPS URL
+                </label>
+                <input
+                  type="url"
+                  value={avatarUrlInput.startsWith('preset:') ? '' : avatarUrlInput}
+                  onChange={(e) => setAvatarUrlInput(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                  Instagram Handle
+                </label>
+                <div className="relative">
+                  <Instagram className="w-4 h-4 text-[#BE123C] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={igHandleInput}
+                    onChange={(e) => setIgHandleInput(e.target.value)}
+                    placeholder="@username"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                  Instagram Profile Link (https://www.instagram.com/...)
+                </label>
+                <input
+                  type="url"
+                  value={igUrlInput}
+                  onChange={(e) => setIgUrlInput(e.target.value)}
+                  placeholder="https://www.instagram.com/username/"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8]"
+                />
+              </div>
+
+              <label className="paper-card-soft px-4 py-3 flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-xs sm:text-sm font-semibold text-[#1E242B]">
+                  Show Instagram on Public Profile
+                </span>
+                <input
+                  type="checkbox"
+                  checked={igVisibleInput}
+                  onChange={(e) => {
+                    soundEngine.playToggle(e.target.checked);
+                    setIgVisibleInput(e.target.checked);
+                  }}
+                  className="w-4 h-4 accent-[#6D28D9] cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {profileMsg && (
+              <div
+                className={`text-xs font-semibold px-3.5 py-2 rounded-lg border ${
+                  profileMsg.type === 'ok'
+                    ? 'bg-[#ECFDF5] border-[#1E7F6B] text-[#1E7F6B]'
+                    : 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
+                }`}
+              >
+                {profileMsg.text}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={profileSaving}
+              className="paper-btn px-5 py-2.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#FFFDF9] text-sm font-semibold cursor-pointer min-h-[44px]"
+            >
+              {profileSaving ? 'Saving...' : 'Save Account Customization'}
+            </button>
+          </form>
+        </section>
+      ) : (
+        <section className="paper-card p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#1E242B]/15">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-[#1E242B]">
+                Account Sign-In &amp; Founder Verification
+              </h2>
+              <p className="text-xs text-[#4F5965]">
+                Verified sessions run in memory only and sync your identity and badges securely across devices.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  soundEngine.playOptionSelect();
+                  setAuthTab('login');
+                  setAuthStatus(null);
+                }}
+                className={`paper-btn px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                  authTab === 'login' ? 'bg-[#1D63B8] text-[#FFFDF9]' : 'bg-[#FFFDF9]/30 text-[#1E242B]'
+                }`}
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  soundEngine.playOptionSelect();
+                  setAuthTab('register');
+                  setAuthStatus(null);
+                }}
+                className={`paper-btn px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                  authTab === 'register' ? 'bg-[#1E7F6B] text-[#FFFDF9]' : 'bg-[#FFFDF9]/30 text-[#1E242B]'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Create Account</span>
+              </button>
+              {!founderBootstrap.founderClaimed && (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => {
+                    soundEngine.playOptionSelect();
+                    setAuthTab('claim');
+                    setAuthStatus(null);
+                  }}
+                  className={`paper-btn px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                    authTab === 'claim' ? 'bg-[#6D28D9] text-[#FFFDF9]' : 'bg-[#FFFDF9]/30 text-[#4C1D95]'
+                  }`}
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Verify Founder</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} aria-busy={authBusy} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                {authTab === 'claim' ? 'Authorized Founder Email' : 'Email Address'}
+              </label>
+              <input
+                type="email"
+                required
+                disabled={authBusy}
+                autoComplete="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                {authTab === 'login' ? 'Password' : 'Password (8+ characters)'}
+              </label>
+              <input
+                type="password"
+                required
+                disabled={authBusy}
+                minLength={authTab === 'login' ? 1 : 8}
+                maxLength={128}
+                autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8] disabled:opacity-60"
+              />
+            </div>
+
+            {(authTab === 'register' || authTab === 'claim') && (
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                  Display Name
+                </label>
+                <input
+                  type="text"
+                  maxLength={24}
+                  disabled={authBusy}
+                  value={authDisplayName}
+                  onChange={(e) => setAuthDisplayName(e.target.value)}
+                  placeholder={authTab === 'claim' ? 'DRAGO' : 'Player Name'}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#1D63B8] disabled:opacity-60"
+                />
+              </div>
+            )}
+
+            {authTab === 'claim' && founderBootstrap.requiresClaimSecret && (
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#5B6472] block mb-1">
+                  Server Verification Key
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[#6D28D9] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    disabled={authBusy}
+                    value={authClaimSecret}
+                    onChange={(e) => setAuthClaimSecret(e.target.value)}
+                    placeholder="Verification key"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/30 border border-[#1E242B]/45 text-sm text-[#1E242B] focus:outline-none focus:border-[#6D28D9] disabled:opacity-60"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
+              {authStatus ? (
+                <span
+                  role={authStatus.type === 'err' ? 'alert' : 'status'}
+                  aria-live="polite"
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border ${
+                    authStatus.type === 'ok'
+                      ? 'bg-[#ECFDF5] border-[#1E7F6B] text-[#1E7F6B]'
+                      : 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
+                  }`}
+                >
+                  {authStatus.text}
+                </span>
+              ) : (
+                <span className="text-xs text-[#5B6472]">
+                  {authTab === 'claim'
+                    ? 'One-time server check assigns the permanent DEMON CASTLE FOUNDER role.'
+                    : 'Your guest stats and badges stay strictly isolated by role.'}
+                </span>
+              )}
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                aria-busy={authBusy}
+                className={`paper-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 text-[#FFFDF9] text-sm font-semibold cursor-pointer min-h-[44px] disabled:opacity-75 disabled:cursor-not-allowed ${
+                  authTab === 'claim'
+                    ? 'bg-[#6D28D9] hover:bg-[#5B21B6]'
+                    : authTab === 'register'
+                      ? 'bg-[#1E7F6B] hover:bg-[#176455]'
+                      : 'bg-[#1D63B8] hover:bg-[#175197]'
+                }`}
+              >
+                {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {authBusy
+                    ? 'Verifying...'
+                    : authTab === 'claim'
+                      ? 'Verify & Claim Founder Account'
+                      : authTab === 'register'
+                        ? 'Create Player Account'
+                        : 'Sign In'}
+                </span>
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Public Founder Profile Showcase */}
+      <FounderProfileCard founder={publicFounder} />
+
+      {/* Latest Games Played */}
       <section className="paper-card p-6">
         <h2 className="font-display text-2xl font-bold text-[#1E242B] pb-3 border-b border-[#1E242B]/15">
           Latest Games Played
@@ -120,13 +733,16 @@ export function ProfileView({ profile, recentMatches, onUpdateName }: ProfileVie
           <div className="divide-y divide-[#1E242B]/12 mt-2">
             {recentMatches.slice(0, 6).map((m) => {
               const title = GAME_CATALOG.find((g) => g.id === m.gameId)?.title || m.gameId;
+              const isOpponentFounder =
+                m.player1Id === profile.id ? m.player2IsFounder : m.player1IsFounder;
               return (
-                <div key={m.id} className="py-3 flex items-center justify-between text-sm">
-                  <div>
-                    <span className="font-semibold text-[#1E242B]">{title}</span>{' '}
+                <div key={m.id} className="py-3 flex items-center justify-between text-sm gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#1E242B]">{title}</span>
                     <span className="text-[#5B6472]">
                       vs {m.player1Id === profile.id ? m.player2Name : m.player1Name}
                     </span>
+                    {isOpponentFounder && <FounderBadge size="xs" compact />}
                   </div>
                   <div className="font-display text-lg font-bold tabular-nums text-[#1E242B]">
                     {m.player1Score} – {m.player2Score}

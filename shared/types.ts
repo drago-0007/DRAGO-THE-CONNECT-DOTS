@@ -9,7 +9,10 @@ export type GameId =
   | 'bingo';
 
 export type DotBotDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
-export type DotsSize = 50 | 100 | 200;
+export type DotsSize = 50 | 100 | 150 | 200 | 250 | 300;
+export type DotsPlayerSeat = 0 | 1 | 2 | 3;
+export type DotsPlayerCount = 2 | 3 | 4;
+export type PlayMode = 'offline' | 'robot' | 'multiplayer';
 
 export type DotBotMood =
   | 'idle'
@@ -34,12 +37,12 @@ export const GAME_CATALOG: GameMetadata[] = [
   {
     id: 'dotsandboxes',
     title: 'Dots and Boxes',
-    subtitle: 'Hand-drawn colored pencil strategy on 50, 100, or 200 dots with DotBot AI',
+    subtitle: 'Hand-drawn pencil strategy on 50–300 dots for 2–4 players',
     category: 'Signature Strategy',
     rules: [
       'Connect two adjacent horizontal or vertical dots on your turn.',
-      'Completing the fourth side of a 1x1 box claims it and grants an extra turn.',
-      'Choose 50 (10x5), 100 (10x10), or 200 (20x10) dot grids against a friend or DotBot AI.',
+      'Completing the fourth side of a 1×1 box claims it and grants an extra turn.',
+      'Play on 50, 100, 150, 200, 250, or 300 dot grids with 2–4 players offline, vs DotBot, or via Direct P2P.',
     ],
     supportsBot: true,
     accent: 'cyan',
@@ -87,19 +90,19 @@ export const GAME_CATALOG: GameMetadata[] = [
     subtitle: 'Identical starting boards, separate grids, live score race',
     category: 'Tile Puzzle',
     rules: [
-      'Both players begin with the exact same starting board state.',
+      'Players begin with the exact same starting board state.',
       'Slide tiles to merge equal values up to 2048. Reaching 2048 or outscoring when both finish wins.',
     ],
-    supportsBot: false,
+    supportsBot: true,
     accent: 'blue',
   },
   {
     id: 'rps',
     title: 'Rock Paper Scissors',
-    subtitle: 'Simultaneous hidden picks with synchronized reveal — Best of 5',
+    subtitle: 'Hidden picks with synchronized reveal — Best of 5',
     category: 'Mind Game',
     rules: [
-      'Select Rock, Paper, or Scissors secretly; choices stay hidden on the server until both lock in.',
+      'Select Rock, Paper, or Scissors secretly; choices stay hidden until both lock in.',
       'First player to win 3 rounds takes the match.',
     ],
     supportsBot: true,
@@ -107,24 +110,24 @@ export const GAME_CATALOG: GameMetadata[] = [
   },
   {
     id: 'movies',
-    title: 'Hollywood Movie Battle',
+    title: 'Kollywood Movie Battle',
     subtitle: 'Race to name the film from hero, heroine, and first-letter clues',
     category: 'Cinema Trivia',
     rules: [
-      'Both players receive identical hero, heroine, and masked title clues simultaneously.',
+      'Players receive identical hero, heroine, and masked title clues simultaneously.',
       'First correct answer wins the round; ties and skips are handled cleanly across 5 rounds.',
     ],
-    supportsBot: false,
+    supportsBot: true,
     accent: 'cyan',
   },
   {
     id: 'bingo',
     title: 'Bingo',
-    subtitle: 'Random 5x5 cards, synced caller, auto-marking & server validation',
+    subtitle: 'Random 5×5 cards, synced caller, and instant line validation',
     category: 'Classic Luck',
     rules: [
-      'Each player receives a unique server-generated 5x5 Bingo card with a center FREE space.',
-      'Numbers are called in sync and marked automatically; hit Call Bingo as soon as you complete a line.',
+      'Each player receives a unique 5×5 Bingo card with a center FREE space.',
+      'Numbers are called in sync and marked automatically; tap Call Bingo as soon as you complete a line.',
     ],
     supportsBot: true,
     accent: 'blue',
@@ -132,10 +135,14 @@ export const GAME_CATALOG: GameMetadata[] = [
 ];
 
 export type AccountAuthProvider = 'guest' | 'email' | 'google' | 'token';
+export type AccountRole = 'player' | 'founder';
 export type FriendRelationStatus = 'pending_incoming' | 'pending_outgoing' | 'accepted' | 'blocked';
+
+export const FOUNDER_BADGE_LABEL = '👑 DEMON CASTLE FOUNDER';
 
 export interface PlayerProfile {
   id: string;
+  userId?: string;
   name: string;
   avatarColor: string;
   wins: number;
@@ -143,13 +150,39 @@ export interface PlayerProfile {
   draws: number;
   matchesPlayed: number;
   createdAt: number;
-  // Prepared optional fields for future account system phase
   username?: string | null;
   displayName?: string | null;
   avatarUrl?: string | null;
   authProvider?: AccountAuthProvider;
   isGuest?: boolean;
+  verifiedEmail?: string | null;
+  accountRole?: AccountRole;
+  isFounder?: boolean;
+  founderBadge?: string | null;
+  founderAssignedAt?: number | null;
+  instagramUsername?: string | null;
+  instagramUrl?: string | null;
+  instagramVisible?: boolean;
   updatedAt?: number;
+}
+
+export interface PublicFounderProfile {
+  userId: string;
+  displayName: string;
+  avatarColor: string;
+  avatarUrl: string | null;
+  accountRole: 'founder';
+  isFounder: true;
+  founderBadge: string;
+  founderAssignedAt: number;
+  brand: string;
+  wins: number;
+  losses: number;
+  draws: number;
+  matchesPlayed: number;
+  instagramUsername: string | null;
+  instagramUrl: string | null;
+  instagramVisible: boolean;
 }
 
 export interface FriendRelation {
@@ -190,12 +223,16 @@ export interface MatchRecord {
   winnerName: string | null;
   isDraw: boolean;
   isBotMatch: boolean;
+  player1IsFounder?: boolean;
+  player2IsFounder?: boolean;
   summary: string;
   createdAt: number;
 }
 
 export interface RoomOptions {
   dotsSize?: DotsSize;
+  playerCount?: DotsPlayerCount;
+  playMode?: PlayMode;
   botDifficulty?: DotBotDifficulty;
   vsBot?: boolean;
   memorySize?: 16 | 24;
@@ -205,15 +242,20 @@ export interface RoomPlayer {
   id: string;
   name: string;
   avatarColor: string;
+  avatarUrl?: string | null;
   isBot: boolean;
   connected: boolean;
-  seat: 0 | 1;
+  seat: DotsPlayerSeat;
+  isFounder?: boolean;
+  founderBadge?: string | null;
 }
 
 export interface RoomSummary {
   code: string;
   gameId: GameId;
   hostName: string;
+  hostIsFounder?: boolean;
+  hostFounderBadge?: string | null;
   playerCount: number;
   status: 'waiting' | 'playing' | 'finished';
   options: RoomOptions;
@@ -224,7 +266,10 @@ export interface OnlinePlayerSummary {
   id: string;
   name: string;
   avatarColor: string;
+  avatarUrl?: string | null;
   inRoomCode: string | null;
+  isFounder?: boolean;
+  founderBadge?: string | null;
 }
 
 export interface RoomInvitePayload {
@@ -237,6 +282,7 @@ export interface RoomInvitePayload {
 export interface UserSettings {
   soundEnabled: boolean;
   soundVolume: number;
+  sfxVolume?: number;
   animationsEnabled: boolean;
   pencilSoundEnabled: boolean;
   dotsPaperTheme: 'cream' | 'obsidian';
@@ -326,16 +372,18 @@ export interface RpsViewState {
 
 export interface DotsAndBoxesViewState {
   dotCount: DotsSize;
+  playerCount?: DotsPlayerCount;
   cols: number;
   rows: number;
-  hEdges: Array<0 | 1 | null>;
-  vEdges: Array<0 | 1 | null>;
-  boxes: Array<0 | 1 | null>;
-  scores: [number, number];
-  turnSeat: 0 | 1;
-  lastEdge: { type: 'h' | 'v'; index: number; seat: 0 | 1 } | null;
+  hEdges: Array<DotsPlayerSeat | null>;
+  vEdges: Array<DotsPlayerSeat | null>;
+  boxes: Array<DotsPlayerSeat | null>;
+  scores: number[];
+  turnSeat: DotsPlayerSeat;
+  lastEdge: { type: 'h' | 'v'; index: number; seat: DotsPlayerSeat } | null;
   lastClaimedBoxes: number[];
-  winnerSeat: 0 | 1 | null;
+  winnerSeat: DotsPlayerSeat | null;
+  winners?: DotsPlayerSeat[];
   isDraw: boolean;
   botDifficulty?: DotBotDifficulty;
   botMood: DotBotMood;
@@ -398,7 +446,7 @@ export interface RoomViewState {
   status: 'waiting' | 'playing' | 'finished';
   options: RoomOptions;
   players: RoomPlayer[];
-  mySeat: 0 | 1 | null;
+  mySeat: DotsPlayerSeat | null;
   rematchVotes: [boolean, boolean];
   game: GameViewState | null;
 }

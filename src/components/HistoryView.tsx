@@ -6,6 +6,8 @@ import {
   type MatchRecord,
   type PlayerProfile,
 } from '../../shared/types.ts';
+import { soundEngine } from '../utils/sound.ts';
+import { FounderBadge } from './FounderBadge.tsx';
 
 interface HistoryViewProps {
   profile: PlayerProfile | null;
@@ -31,9 +33,12 @@ export function HistoryView({ profile, matches }: HistoryViewProps) {
 
           <select
             value={filterGame}
-            onChange={(e) => setFilterGame(e.target.value as 'all' | GameId)}
+            onChange={(e) => {
+              soundEngine.playOptionSelect();
+              setFilterGame(e.target.value as 'all' | GameId);
+            }}
             aria-label="Filter matches by game"
-            className="px-3.5 py-2.5 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] text-sm font-semibold text-[#1E242B] focus:outline-none focus:border-[#1D63B8] min-h-[44px]"
+            className="px-3.5 py-2.5 rounded-xl bg-[#FFFDF9]/28 border border-[#1E242B]/50 text-sm font-semibold text-[#1E242B] focus:outline-none focus:border-[#1D63B8] min-h-[44px]"
           >
             <option value="all">All Eight Games ({matches.length})</option>
             {GAME_CATALOG.map((g) => (
@@ -67,8 +72,13 @@ export function HistoryView({ profile, matches }: HistoryViewProps) {
                         · {m.isBotMatch ? 'vs Bot' : 'Multiplayer'}
                       </span>
                     </div>
-                    <div className="text-xs text-[#4F5965]">
-                      {m.player1Name} vs {m.player2Name} · {new Date(m.createdAt).toLocaleString()}
+                    <div className="text-xs text-[#4F5965] flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-[#1E242B]">{m.player1Name}</span>
+                      {m.player1IsFounder && <FounderBadge size="xs" compact />}
+                      <span>vs</span>
+                      <span className="font-semibold text-[#1E242B]">{m.player2Name}</span>
+                      {m.player2IsFounder && <FounderBadge size="xs" compact />}
+                      <span>· {new Date(m.createdAt).toLocaleString()}</span>
                     </div>
                   </div>
 

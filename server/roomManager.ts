@@ -13,6 +13,7 @@ import type {
   RoomViewState,
 } from '../shared/types.ts';
 import { GAME_CATALOG } from '../shared/types.ts';
+import { sanitizePublicProfile, verifySessionToken } from './auth.ts';
 import { getOrCreatePlayer, recordCompletedMatch } from './db.ts';
 import {
   callNextBingoNumber,
@@ -26,6 +27,7 @@ import { pickDotBotMove } from './games/dotbot.ts';
 import {
   applyDotsMove,
   createDotsAndBoxesState,
+  sanitizeDotsSize,
   type DotsAndBoxesState,
 } from './games/dotsandboxes.ts';
 import {
@@ -175,11 +177,11 @@ export class RoomManager {
       case 'rps':
         return { gameId, data: createRpsState(3) };
       case 'dotsandboxes': {
-        const dotSize = options.dotsSize === 100 || options.dotsSize === 200 ? options.dotsSize : 50;
+        const dotSize = sanitizeDotsSize(options.dotsSize, 50);
         const diff: DotBotDifficulty | undefined = options.vsBot
           ? options.botDifficulty ?? 'normal'
           : undefined;
-        return { gameId, data: createDotsAndBoxesState(dotSize, diff) };
+        return { gameId, data: createDotsAndBoxesState(dotSize, diff, 2) };
       }
       case 'movies':
         return { gameId, data: createMovieBattleState(5) };
@@ -212,7 +214,7 @@ export class RoomManager {
 
   private buildRoomView(room: InternalRoom, viewerPlayerId: string): RoomViewState {
     const player = room.players.find((p) => p.id === viewerPlayerId);
-    const mySeat = player ? player.seat : null;
+    const mySeat = player ? (player.seat as 0 | 1) : null;
     return {
       code: room.code,
       gameId: room.gameId,
@@ -246,10 +248,13 @@ export class RoomManager {
     const list: RoomSummary[] = [];
     for (const room of this.rooms.values()) {
       if (room.status === 'waiting' && room.players.length < 2) {
+        const host = room.players[0];
         list.push({
           code: room.code,
           gameId: room.gameId,
-          hostName: room.players[0]?.name ?? 'Host',
+          hostName: host?.name ?? 'Host',
+          hostIsFounder: Boolean(host?.isFounder),
+          hostFounderBadge: host?.isFounder ? host.founderBadge ?? null : null,
           playerCount: room.players.length,
           status: room.status,
           options: room.options,
@@ -268,11 +273,35 @@ export class RoomManager {
           id: session.player.id,
           name: session.player.name,
           avatarColor: session.player.avatarColor,
+          avatarUrl: session.player.avatarUrl ?? null,
           inRoomCode: session.roomCode,
+          isFounder: Boolean(session.player.isFounder),
+          founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
         });
       }
     }
     return list;
+  }
+
+  public syncAuthenticatedPlayer(profile: PlayerProfile): void {
+    const session = this.online.get(profile.id);
+    if (!session) return;
+    session.player = profile;
+    if (session.roomCode) {
+      const room = this.rooms.get(session.roomCode);
+      if (room) {
+        const rp = room.players.find((p) => p.id === profile.id);
+        if (rp) {
+          rp.name = profile.name;
+          rp.avatarColor = profile.avatarColor;
+          rp.avatarUrl = profile.avatarUrl ?? null;
+          rp.isFounder = Boolean(profile.isFounder);
+          rp.founderBadge = profile.isFounder ? profile.founderBadge ?? null : null;
+          this.broadcastRoomState(room);
+        }
+      }
+    }
+    this.emitLobbyState();
   }
 
   private startRoomTimers(room: InternalRoom): void {
@@ -291,15 +320,16 @@ export class RoomManager {
         // If playing vs DotBot, check if DotBot completed a Bingo line
         const botPlayer = room.players.find((p) => p.isBot);
         if (botPlayer && next.state.winnerSeat === null) {
+          const botSeat = botPlayer.seat as 0 | 1;
           const botLine = findWinningBingoLine(
-            next.state.cards[botPlayer.seat],
+            next.state.cards[botSeat],
             next.state.calledNumbers
           );
           if (botLine) {
-            const claim = validateBingoClaim(next.state, botPlayer.seat);
+            const claim = validateBingoClaim(next.state, botSeat);
             if (claim.ok && claim.valid) {
               room.game.data = claim.state;
-              this.finalizeMatch(room, botPlayer.seat, false, [0, 1], 'DotBot called Bingo!');
+              this.finalizeMatch(room, botSeat, false, [0, 1], 'DotBot called Bingo!');
             }
           }
         }
@@ -320,13 +350,14 @@ export class RoomManager {
     const bot = room.players.find((p) => p.isBot);
     if (!bot) return;
 
+    const botSeat = bot.seat as 0 | 1;
     const g = room.game;
     const shouldAct =
-      (g.gameId === 'tictactoe' && g.data.turnSeat === bot.seat && g.data.winnerSeat === null && !g.data.isDraw) ||
-      (g.gameId === 'dotsandboxes' && g.data.turnSeat === bot.seat && g.data.winnerSeat === null && !g.data.isDraw) ||
-      (g.gameId === 'sixdigit' && g.data.phase === 'playing' && g.data.turnSeat === bot.seat && g.data.winnerSeat === null) ||
-      (g.gameId === 'memory' && g.data.turnSeat === bot.seat && !g.data.locked && g.data.winnerSeat === null && !g.data.isDraw) ||
-      (g.gameId === 'rps' && g.data.pendingChoices[bot.seat] === null && g.data.winnerSeat === null);
+      (g.gameId === 'tictactoe' && g.data.turnSeat === botSeat && g.data.winnerSeat === null && !g.data.isDraw) ||
+      (g.gameId === 'dotsandboxes' && g.data.turnSeat === botSeat && g.data.winnerSeat === null && !g.data.isDraw) ||
+      (g.gameId === 'sixdigit' && g.data.phase === 'playing' && g.data.turnSeat === botSeat && g.data.winnerSeat === null) ||
+      (g.gameId === 'memory' && g.data.turnSeat === botSeat && !g.data.locked && g.data.winnerSeat === null && !g.data.isDraw) ||
+      (g.gameId === 'rps' && g.data.pendingChoices[botSeat] === null && g.data.winnerSeat === null);
 
     if (!shouldAct) return;
 
@@ -343,11 +374,12 @@ export class RoomManager {
     const bot = room.players.find((p) => p.isBot);
     if (!bot) return;
 
+    const botSeat = bot.seat as 0 | 1;
     const g = room.game;
     if (g.gameId === 'tictactoe') {
-      const idx = pickTicTacToeBotMove(g.data, bot.seat);
+      const idx = pickTicTacToeBotMove(g.data, botSeat);
       if (idx >= 0) {
-        const res = applyTicTacToeMove(g.data, bot.seat, idx);
+        const res = applyTicTacToeMove(g.data, botSeat, idx);
         if (res.ok) {
           g.data = res.state;
           if (res.finished) {
@@ -369,7 +401,7 @@ export class RoomManager {
       const diff = room.options.botDifficulty ?? 'normal';
       const move = pickDotBotMove(g.data, diff);
       if (move) {
-        const res = applyDotsMove(g.data, bot.seat, move.edge.type, move.edge.index, {
+        const res = applyDotsMove(g.data, botSeat, move.edge.type, move.edge.index, {
           mood: move.mood,
           message: move.message,
         });
@@ -378,9 +410,9 @@ export class RoomManager {
           if (res.finished) {
             this.finalizeMatch(
               room,
-              res.state.winnerSeat,
+              res.state.winnerSeat as 0 | 1 | null,
               res.state.isDraw,
-              res.state.scores,
+              [res.state.scores[0] ?? 0, res.state.scores[1] ?? 0],
               `Dots and Boxes (${res.state.dotCount} dots): ${res.state.scores[0]}–${res.state.scores[1]}`
             );
           } else {
@@ -393,8 +425,8 @@ export class RoomManager {
     }
 
     if (g.gameId === 'sixdigit') {
-      const guess = pickSixDigitBotGuess(g.data, bot.seat);
-      const res = submitSixDigitGuess(g.data, bot.seat, guess);
+      const guess = pickSixDigitBotGuess(g.data, botSeat);
+      const res = submitSixDigitGuess(g.data, botSeat, guess);
       if (res.ok) {
         g.data = res.state;
         if (res.finished) {
@@ -414,7 +446,7 @@ export class RoomManager {
     if (g.gameId === 'memory') {
       const idx = pickMemoryBotFlip(g.data);
       if (idx >= 0) {
-        const res = flipMemoryCard(g.data, bot.seat, idx);
+        const res = flipMemoryCard(g.data, botSeat, idx);
         if (res.ok) {
           g.data = res.state;
           if (res.finished) {
@@ -444,7 +476,7 @@ export class RoomManager {
 
     if (g.gameId === 'rps') {
       const choice = pickRpsBotChoice();
-      const res = submitRpsChoice(g.data, bot.seat, choice);
+      const res = submitRpsChoice(g.data, botSeat, choice);
       if (res.ok) {
         g.data = res.state;
         if (res.finished) {
@@ -492,6 +524,8 @@ export class RoomManager {
       winnerName: winner ? winner.name : null,
       isDraw,
       isBotMatch: Boolean(room.options.vsBot || p2.isBot),
+      player1IsFounder: Boolean(p1.isFounder),
+      player2IsFounder: Boolean(p2.isFounder),
       summary,
     }).catch((err) => {
       console.error('Failed to persist completed match:', err);
@@ -499,59 +533,85 @@ export class RoomManager {
   }
 
   public registerSocket(socket: Socket): void {
-    socket.on('auth:register', async (payload: { playerId?: string; name?: string; avatarColor?: string }, cb?: Function) => {
-      const playerId =
-        typeof payload?.playerId === 'string' && /^[a-zA-Z0-9_-]{6,64}$/.test(payload.playerId)
-          ? payload.playerId
-          : `plr-${crypto.randomUUID()}`;
+    socket.on(
+      'auth:register',
+      async (
+        payload: { playerId?: string; name?: string; avatarColor?: string; authToken?: string },
+        cb?: Function
+      ) => {
+        const rawToken =
+          typeof payload?.authToken === 'string'
+            ? payload.authToken
+            : typeof socket.handshake.auth?.token === 'string'
+              ? socket.handshake.auth.token
+              : undefined;
+        const verifiedToken = verifySessionToken(rawToken);
 
-      let profile: PlayerProfile;
-      try {
-        profile = await getOrCreatePlayer(playerId, payload?.name, payload?.avatarColor);
-      } catch (err) {
-        console.error('Failed to register player in database:', err);
-        if (cb) cb({ ok: false, error: 'Database unavailable while registering player.' });
-        return;
-      }
+        let profile: PlayerProfile;
+        try {
+          if (verifiedToken) {
+            profile = await getOrCreatePlayer(verifiedToken.sub, undefined, undefined, {
+              allowAuthenticated: true,
+            });
+          } else {
+            const playerId =
+              typeof payload?.playerId === 'string' && /^[a-zA-Z0-9_-]{6,64}$/.test(payload.playerId)
+                ? payload.playerId
+                : `plr-${crypto.randomUUID()}`;
+            profile = await getOrCreatePlayer(playerId, payload?.name, payload?.avatarColor);
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message === 'AUTH_REQUIRED') {
+            cb?.({ ok: false, error: 'Sign in required to access this registered account.' });
+            return;
+          }
+          console.error('Failed to register player in database:', err);
+          cb?.({ ok: false, error: 'Database unavailable while registering player.' });
+          return;
+        }
 
-      if (!socket.connected) {
-        return;
-      }
+        if (!socket.connected) {
+          return;
+        }
 
-      this.socketToPlayer.set(socket.id, profile.id);
+        this.socketToPlayer.set(socket.id, profile.id);
 
-      let session = this.online.get(profile.id);
-      if (!session) {
-        session = { player: profile, socketIds: new Set([socket.id]), roomCode: null };
-        this.online.set(profile.id, session);
-      } else {
-        session.player = profile;
-        session.socketIds.add(socket.id);
-      }
+        let session = this.online.get(profile.id);
+        if (!session) {
+          session = { player: profile, socketIds: new Set([socket.id]), roomCode: null };
+          this.online.set(profile.id, session);
+        } else {
+          session.player = profile;
+          session.socketIds.add(socket.id);
+        }
 
-      // Restore room connection if player was in an active room
-      let activeRoomView: RoomViewState | null = null;
-      if (session.roomCode) {
-        const room = this.rooms.get(session.roomCode);
-        if (room) {
-          const rp = room.players.find((p) => p.id === profile.id);
-          if (rp) {
-            rp.connected = true;
-            rp.name = profile.name;
-            rp.avatarColor = profile.avatarColor;
-            activeRoomView = this.buildRoomView(room, profile.id);
-            this.broadcastRoomState(room);
+        // Restore room connection if player was in an active room
+        let activeRoomView: RoomViewState | null = null;
+        if (session.roomCode) {
+          const room = this.rooms.get(session.roomCode);
+          if (room) {
+            const rp = room.players.find((p) => p.id === profile.id);
+            if (rp) {
+              rp.connected = true;
+              rp.name = profile.name;
+              rp.avatarColor = profile.avatarColor;
+              rp.avatarUrl = profile.avatarUrl ?? null;
+              rp.isFounder = Boolean(profile.isFounder);
+              rp.founderBadge = profile.isFounder ? profile.founderBadge ?? null : null;
+              activeRoomView = this.buildRoomView(room, profile.id);
+              this.broadcastRoomState(room);
+            } else {
+              session.roomCode = null;
+            }
           } else {
             session.roomCode = null;
           }
-        } else {
-          session.roomCode = null;
         }
-      }
 
-      this.emitLobbyState();
-      if (cb) cb({ ok: true, profile, activeRoom: activeRoomView });
-    });
+        this.emitLobbyState();
+        cb?.({ ok: true, profile: sanitizePublicProfile(profile), activeRoom: activeRoomView });
+      }
+    );
 
     socket.on('room:create', (payload: { gameId: GameId; options?: RoomOptions }, cb?: Function) => {
       const playerId = this.socketToPlayer.get(socket.id);
@@ -581,9 +641,12 @@ export class RoomManager {
           id: session.player.id,
           name: session.player.name,
           avatarColor: session.player.avatarColor,
+          avatarUrl: session.player.avatarUrl ?? null,
           isBot: false,
           connected: true,
           seat: 0,
+          isFounder: Boolean(session.player.isFounder),
+          founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
         },
       ];
 
@@ -595,6 +658,8 @@ export class RoomManager {
           isBot: true,
           connected: true,
           seat: 1,
+          isFounder: false,
+          founderBadge: null,
         });
       }
 
@@ -656,9 +721,12 @@ export class RoomManager {
         id: session.player.id,
         name: session.player.name,
         avatarColor: session.player.avatarColor,
+        avatarUrl: session.player.avatarUrl ?? null,
         isBot: false,
         connected: true,
         seat: 1,
+        isFounder: Boolean(session.player.isFounder),
+        founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
       });
 
       room.status = 'playing';
@@ -765,17 +833,23 @@ export class RoomManager {
             id: oppSession.player.id,
             name: oppSession.player.name,
             avatarColor: oppSession.player.avatarColor,
+            avatarUrl: oppSession.player.avatarUrl ?? null,
             isBot: false,
             connected: true,
             seat: 0,
+            isFounder: Boolean(oppSession.player.isFounder),
+            founderBadge: oppSession.player.isFounder ? oppSession.player.founderBadge ?? null : null,
           },
           {
             id: session.player.id,
             name: session.player.name,
             avatarColor: session.player.avatarColor,
+            avatarUrl: session.player.avatarUrl ?? null,
             isBot: false,
             connected: true,
             seat: 1,
+            isFounder: Boolean(session.player.isFounder),
+            founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
           },
         ],
         rematchVotes: [false, false],
@@ -825,7 +899,7 @@ export class RoomManager {
       const player = room.players.find((p) => p.id === playerId);
       if (!player) return cb?.({ ok: false, error: 'Not seated in this room.' });
 
-      const result = this.handleGameAction(room, player.seat, payload?.type, payload?.data ?? {});
+      const result = this.handleGameAction(room, player.seat as 0 | 1, payload?.type, payload?.data ?? {});
       if (!result.ok) {
         return cb?.({ ok: false, error: result.error });
       }
@@ -845,7 +919,7 @@ export class RoomManager {
       const player = room.players.find((p) => p.id === playerId);
       if (!player) return cb?.({ ok: false, error: 'Seat missing.' });
 
-      room.rematchVotes[player.seat] = true;
+      room.rematchVotes[player.seat as 0 | 1] = true;
       const hasBot = room.players.some((p) => p.isBot);
       if (hasBot) room.rematchVotes[1] = true;
 
@@ -906,11 +980,12 @@ export class RoomManager {
     // If match was playing against another human, award win to remaining human
     const remainingHuman = room.players.find((p) => p.id !== playerId && !p.isBot);
     if (room.status === 'playing' && remainingHuman && !room.recordedMatch) {
+      const remSeat = remainingHuman.seat as 0 | 1;
       this.finalizeMatch(
         room,
-        remainingHuman.seat,
+        remSeat,
         false,
-        [remainingHuman.seat === 0 ? 1 : 0, remainingHuman.seat === 1 ? 1 : 0],
+        [remSeat === 0 ? 1 : 0, remSeat === 1 ? 1 : 0],
         `${leaving.name} left the match.`
       );
     }
@@ -1066,9 +1141,9 @@ export class RoomManager {
       if (res.finished) {
         this.finalizeMatch(
           room,
-          res.state.winnerSeat,
+          res.state.winnerSeat as 0 | 1 | null,
           res.state.isDraw,
-          res.state.scores,
+          [res.state.scores[0] ?? 0, res.state.scores[1] ?? 0],
           `Dots and Boxes (${res.state.dotCount} dots): ${res.state.scores[0]}–${res.state.scores[1]}`
         );
       }
@@ -1086,7 +1161,7 @@ export class RoomManager {
             res.state.winnerSeat,
             res.state.isDraw,
             res.state.scores,
-            `Hollywood Movie Battle: ${res.state.scores[0]}–${res.state.scores[1]}`
+            `Kollywood Movie Battle: ${res.state.scores[0]}–${res.state.scores[1]}`
           );
         } else if (res.roundResolved) {
           room.timers.movie = setTimeout(() => {
@@ -1108,7 +1183,7 @@ export class RoomManager {
             res.state.winnerSeat,
             res.state.isDraw,
             res.state.scores,
-            `Hollywood Movie Battle: ${res.state.scores[0]}–${res.state.scores[1]}`
+            `Kollywood Movie Battle: ${res.state.scores[0]}–${res.state.scores[1]}`
           );
         } else if (res.skipped) {
           room.timers.movie = setTimeout(() => {

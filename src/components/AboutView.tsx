@@ -1,13 +1,17 @@
 import { ExternalLink, Play, ShieldCheck, Sparkles } from 'lucide-react';
-import { GAME_CATALOG } from '../../shared/types.ts';
+import { GAME_CATALOG, type PublicFounderProfile } from '../../shared/types.ts';
+import { FounderProfileCard } from './FounderProfileCard.tsx';
 
 interface AboutViewProps {
+  publicFounder?: PublicFounderProfile | null;
   onReplayIntro: () => void;
 }
 
-export function AboutView({ onReplayIntro }: AboutViewProps) {
+export function AboutView({ publicFounder = null, onReplayIntro }: AboutViewProps) {
   return (
     <div className="space-y-6 animate-paper-settle">
+      <FounderProfileCard founder={publicFounder} />
+
       <section className="paper-card bg-notebook-sheet p-6 sm:p-8">
         <div className="pl-3 sm:pl-6 space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pb-5 border-b border-[#1E242B]/15">
@@ -65,7 +69,7 @@ export function AboutView({ onReplayIntro }: AboutViewProps) {
                 href="https://www.instagram.com/itzzzz_me_drago_game_lover_7"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="paper-btn inline-flex items-center gap-2 px-4 py-2.5 bg-[#FFFDF9] hover:bg-[#FCE7F3] text-[#1D63B8] hover:text-[#BE123C] text-sm font-bold min-h-[44px]"
+                className="paper-btn inline-flex items-center gap-2 px-4 py-2.5 bg-[#FFFDF9]/26 hover:bg-[#FCE7F3]/50 text-[#1D63B8] hover:text-[#BE123C] text-sm font-bold min-h-[44px]"
               >
                 <span>Instagram: @itzzzz_me_drago_game_lover_7</span>
                 <ExternalLink className="w-4 h-4 shrink-0" />
@@ -101,7 +105,7 @@ export function AboutView({ onReplayIntro }: AboutViewProps) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs sm:text-sm">
               {GAME_CATALOG.map((g) => (
-                <div key={g.id} className="paper-card-soft p-3.5">
+                <div key={g.id} className="glass-game-card p-3.5">
                   <div className="font-display text-lg font-bold text-[#1E242B]">{g.title}</div>
                   <div className="text-xs text-[#4F5965] mt-0.5">{g.category}</div>
                 </div>

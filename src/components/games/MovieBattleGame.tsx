@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clapperboard, Send, SkipForward } from 'lucide-react';
 import type { MovieBattleViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { IllustrationMovieBattle } from '../PaperIllustrations.tsx';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface MovieBattleGameProps {
   room: RoomViewState;
@@ -14,24 +15,48 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
   const [guess, setGuess] = useState('');
   const p1 = room.players[0];
   const p2 = room.players[1];
-  const mySeat = room.mySeat ?? 0;
+  const isSolo = room.players.length <= 1;
+  const isOfflineOrRobot =
+    room.code === 'LOCAL' || room.code === 'OFFLINE' || room.code === 'ROBOT';
+  const mySeat: 0 | 1 = room.mySeat === 1 ? 1 : 0;
   const round = state.currentRound;
   const mySkipVoted = round.skipVotes[mySeat];
+  const prevRoundRef = useRef<number>(round.round);
+  const prevFeedbackRef = useRef(round.lastFeedback);
+
+  useEffect(() => {
+    if (round.round > prevRoundRef.current && !state.finished) {
+      soundEngine.playRoundComplete();
+    }
+    prevRoundRef.current = round.round;
+  }, [round.round, state.finished]);
+
+  useEffect(() => {
+    const fb = round.lastFeedback;
+    if (fb && fb !== prevFeedbackRef.current && !state.finished) {
+      if (fb.correct) {
+        soundEngine.playSuccess();
+      } else if (fb.seat === mySeat) {
+        soundEngine.playSoftFail();
+      }
+    }
+    prevFeedbackRef.current = fb;
+  }, [mySeat, round.lastFeedback, state.finished]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = guess.trim();
     if (!trimmed || room.status !== 'playing' || round.revealedTitle !== null) return;
-    soundEngine.playPencilStroke();
+    soundEngine.playOptionSelect();
     onAction('guess', { guess: trimmed });
     setGuess('');
   };
 
   return (
-    <div className="space-y-5">
-      <div className="paper-card bg-notebook-sheet p-5 sm:p-7 space-y-6">
-        <div className="pl-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1E242B]/15">
-          <div className="flex items-center gap-4">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="paper-card bg-notebook-sheet p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <div className="pl-2 sm:pl-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-[#1E242B]/15">
+          <div className="flex items-center gap-3 sm:gap-4">
             <div className="w-24 h-16 rounded-lg overflow-hidden hidden sm:block shrink-0">
               <IllustrationMovieBattle className="w-full h-full" />
             </div>
@@ -39,24 +64,34 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
               <div className="text-xs font-bold uppercase tracking-wider text-[#BE123C]">
                 Round {round.round} of {round.totalRounds}
               </div>
-              <h2 className="font-display text-3xl font-bold text-[#1E242B]">Hollywood Movie Clue Sheet</h2>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">Kollywood Movie Clue Sheet</h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 tabular-nums">
-            <div className="px-3.5 py-2 rounded-xl bg-[#DBEAFE] border-2 border-[#1D63B8] text-xs sm:text-sm font-bold text-[#1D63B8]">
-              {p1?.name}: {state.scores[0]}
+          <div className="flex items-center gap-2 sm:gap-3 tabular-nums flex-wrap">
+            <div
+              key={`movie-p1-${state.scores[0]}`}
+              className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#DBEAFE] border-2 border-[#1D63B8] text-xs sm:text-sm font-bold text-[#1D63B8] animate-score-bump inline-flex items-center gap-1.5"
+            >
+              <span>{p1?.name}: {state.scores[0]}</span>
+              {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
             </div>
-            <div className="px-3.5 py-2 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] text-xs sm:text-sm font-bold text-[#BE123C]">
-              {p2?.name}: {state.scores[1]}
-            </div>
+            {!isSolo && (
+              <div
+                key={`movie-p2-${state.scores[1]}`}
+                className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] text-xs sm:text-sm font-bold text-[#BE123C] animate-score-bump inline-flex items-center gap-1.5"
+              >
+                <span>{p2?.name}: {state.scores[1]}</span>
+                {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
+              </div>
+            )}
           </div>
         </div>
 
-        <div key={round.round} className="pl-4 space-y-5 animate-paper-settle">
-          <div className="paper-card-soft p-5 text-center space-y-2">
+        <div key={round.round} className="pl-2 sm:pl-4 space-y-4 sm:space-y-5 animate-paper-settle">
+          <div className="paper-card-soft p-4 sm:p-5 text-center space-y-2">
             <div className="text-xs font-bold uppercase tracking-widest text-[#5B6472]">Mystery Title</div>
-            <div className="font-display text-2xl sm:text-4xl font-bold tracking-[0.18em] text-[#1E242B] break-words">
+            <div className="font-display text-2xl sm:text-4xl font-bold tracking-[0.14em] sm:tracking-[0.18em] text-[#1E242B] break-words">
               {round.revealedTitle || round.maskedTitle}
             </div>
             {round.roundWinnerSeat !== null && (
@@ -66,18 +101,18 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="paper-card-soft p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
+            <div className="paper-card-soft p-3 sm:p-4">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#1D63B8]">Lead Hero</div>
-              <div className="font-display text-xl font-bold text-[#1E242B] mt-1">{round.hero}</div>
+              <div className="font-display text-lg sm:text-xl font-bold text-[#1E242B] mt-0.5">{round.hero}</div>
             </div>
-            <div className="paper-card-soft p-4">
+            <div className="paper-card-soft p-3 sm:p-4">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#BE123C]">Lead Heroine</div>
-              <div className="font-display text-xl font-bold text-[#1E242B] mt-1">{round.heroine}</div>
+              <div className="font-display text-lg sm:text-xl font-bold text-[#1E242B] mt-0.5">{round.heroine}</div>
             </div>
-            <div className="paper-card-soft p-4">
+            <div className="paper-card-soft p-3 sm:p-4 col-span-2 sm:col-span-1">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#1E7F6B]">Release &amp; Genre</div>
-              <div className="font-display text-xl font-bold text-[#1E242B] mt-1">
+              <div className="font-display text-lg sm:text-xl font-bold text-[#1E242B] mt-0.5">
                 {round.year} · {round.genre}
               </div>
             </div>
@@ -106,11 +141,16 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
             <button
               type="button"
               disabled={room.status !== 'playing' || round.revealedTitle !== null || mySkipVoted}
-              onClick={() => onAction('skip')}
+              onClick={() => {
+                soundEngine.playUiClick();
+                onAction('skip');
+              }}
               className="paper-btn px-4 py-3 bg-[#F7F0E1] hover:bg-[#EFE4CC] disabled:opacity-45 text-[#1E242B] text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer min-h-[46px]"
             >
               <SkipForward className="w-4 h-4 text-[#B4690E]" />
-              <span>{mySkipVoted ? 'Skip Voted' : 'Skip'}</span>
+              <span>
+                {mySkipVoted ? 'Skip Voted' : isOfflineOrRobot ? 'Reveal & Skip' : 'Skip'}
+              </span>
             </button>
           </form>
 

@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { Check, Copy, DoorOpen, RotateCcw, Trophy, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, Copy, DoorOpen, Globe, QrCode, RefreshCw, RotateCcw, Users, Wifi, WifiOff } from 'lucide-react';
 import { GAME_CATALOG, type RoomViewState, type UserSettings } from '../../shared/types.ts';
+import type { IceCandidateType, P2PIceDiagnostics, P2PNetworkMode } from '../utils/p2pIce.ts';
+import type { P2PConnectionState } from '../utils/p2pTransport.ts';
 import { TicTacToeGame } from './games/TicTacToeGame.tsx';
 import { SixDigitGame } from './games/SixDigitGame.tsx';
 import { MemoryGame } from './games/MemoryGame.tsx';
@@ -10,27 +12,49 @@ import { DotsAndBoxesGame } from './games/DotsAndBoxesGame.tsx';
 import { MovieBattleGame } from './games/MovieBattleGame.tsx';
 import { BingoGame } from './games/BingoGame.tsx';
 import { GameIllustration } from './PaperIllustrations.tsx';
-import { PencilProgressIndicator, VictorySketchCelebration } from './PaperEffects.tsx';
+import { FounderBadge } from './FounderBadge.tsx';
+import { PlayerAvatar } from './PlayerAvatar.tsx';
+import { soundEngine } from '../utils/sound.ts';
+import {
+  DefeatSketchEncouragement,
+  DrawSketchCelebration,
+  PencilProgressIndicator,
+  VictorySketchCelebration,
+} from './PaperEffects.tsx';
+
+export interface ArenaP2PStatus {
+  role: 'host' | 'guest';
+  connectionState: P2PConnectionState;
+  mode: P2PNetworkMode;
+  latencyMs: number | null;
+  candidateType: IceCandidateType | null;
+  diagnostics: P2PIceDiagnostics | null;
+  detail: string | null;
+  onOpenReconnect: () => void;
+}
 
 interface GameArenaProps {
   room: RoomViewState;
   playerId: string;
   settings: UserSettings;
+  p2pStatus?: ArenaP2PStatus | null;
   onUpdateSettings: (next: UserSettings) => void;
   onAction: (type: string, data?: Record<string, unknown>) => void;
   onRematch: () => void;
   onLeave: () => void;
+  onSwitchToOnline?: () => void;
+  onSwitchToOffline?: () => void;
 }
 
-function resolveWinnerInfo(room: RoomViewState): { title: string; didWin: boolean } {
+function resolveWinnerInfo(room: RoomViewState): { title: string; outcome: 'win' | 'loss' | 'draw' } {
   const g = room.game;
-  if (!g) return { title: 'Match Finished', didWin: false };
+  if (!g) return { title: 'Match Finished', outcome: 'draw' };
 
   const mySeat = room.mySeat;
   const p1 = room.players[0];
   const p2 = room.players[1];
 
-  let winnerSeat: 0 | 1 | null = null;
+  let winnerSeat: number | null = null;
   let isDraw = false;
 
   if (
@@ -48,37 +72,71 @@ function resolveWinnerInfo(room: RoomViewState): { title: string; didWin: boolea
   }
 
   if (isDraw || winnerSeat === null) {
-    return { title: 'Match Ended in a Draw!', didWin: false };
+    return { title: 'Match Ended in a Draw!', outcome: 'draw' };
   }
-  if (mySeat !== null && winnerSeat === mySeat) {
-    return { title: 'You Won the Match!', didWin: true };
+  const isLocalOffline = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const winnerPlayer = room.players[winnerSeat];
+  if (!isLocalOffline && mySeat !== null && winnerSeat === mySeat) {
+    return { title: 'You Won the Match!', outcome: 'win' };
   }
-  const winnerName = winnerSeat === 0 ? p1?.name : p2?.name;
-  return { title: `${winnerName || 'Opponent'} Wins!`, didWin: false };
+  return {
+    title: `${winnerPlayer?.name || (winnerSeat === 0 ? p1?.name : p2?.name) || 'Opponent'} Wins!`,
+    outcome: mySeat !== null && winnerSeat === mySeat ? 'win' : 'loss',
+  };
 }
 
 export function GameArena({
   room,
   playerId,
   settings,
+  p2pStatus = null,
   onUpdateSettings,
   onAction,
   onRematch,
   onLeave,
+  onSwitchToOnline,
+  onSwitchToOffline,
 }: GameArenaProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const meta = GAME_CATALOG.find((g) => g.id === room.gameId);
   const p1 = room.players[0];
   const p2 = room.players[1];
   const mySeat = room.mySeat ?? 0;
-  const myRematchVoted = room.rematchVotes[mySeat];
+  const myRematchVoted = room.rematchVotes[mySeat === 0 ? 0 : 1];
+  const isLocalOffline = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const isRobotMatch = room.code === 'ROBOT' || Boolean(room.options.vsBot);
+  const isNonMultiplayer = isLocalOffline || isRobotMatch;
+  const isSoloMatch = isNonMultiplayer && room.players.length === 1;
+  const modeBadgeLabel =
+    room.status === 'finished'
+      ? 'Finished'
+      : room.status === 'waiting'
+        ? 'Waiting'
+        : isLocalOffline
+          ? 'Offline'
+          : isRobotMatch
+            ? 'vs Robot'
+            : p2pStatus
+              ? 'Direct P2P'
+              : 'Multiplayer';
 
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(room.code);
+      soundEngine.playConfirm();
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard blocked in iframe
     }
@@ -95,10 +153,13 @@ export function GameArena({
         playerId={playerId}
         state={room.game.data}
         settings={settings}
+        p2pStatus={p2pStatus}
         onUpdateSettings={onUpdateSettings}
         onAction={onAction}
         onRematch={onRematch}
         onLeave={onLeave}
+        onSwitchToOnline={onSwitchToOnline}
+        onSwitchToOffline={onSwitchToOffline}
       />
     );
   }
@@ -107,56 +168,97 @@ export function GameArena({
 
   return (
     <div className="space-y-5 animate-paper-settle">
-      {/* Notebook Room Header */}
-      <div className="paper-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-16 h-11 rounded-lg overflow-hidden hidden sm:block shrink-0">
+      {/* Compact Notebook Room Header */}
+      <div className="paper-card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-12 h-9 rounded-lg overflow-hidden hidden sm:block shrink-0">
             <GameIllustration type={room.gameId} className="w-full h-full" />
           </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1E242B] truncate">
                 {meta?.title || room.gameId}
               </h1>
               <span
-                className={`text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md border ${
-                  room.status === 'playing'
-                    ? 'bg-[#ECFDF5] border-[#1E7F6B] text-[#1E7F6B]'
-                    : room.status === 'waiting'
-                      ? 'bg-[#FEF3C7] border-[#B4690E] text-[#B4690E]'
-                      : 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
+                className={`text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border shrink-0 ${
+                  room.status === 'finished'
+                    ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
+                    : isLocalOffline
+                      ? 'bg-[#ECFDF5] border-[#1E7F6B] text-[#1E7F6B]'
+                      : isRobotMatch
+                        ? 'bg-[#F3E8FF] border-[#7C3AED] text-[#6D28D9]'
+                        : room.status === 'waiting'
+                          ? 'bg-[#FEF3C7] border-[#B4690E] text-[#B4690E]'
+                          : 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
                 }`}
               >
-                {room.status === 'playing' ? 'Live Match' : room.status === 'waiting' ? 'Waiting' : 'Finished'}
+                {modeBadgeLabel}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#4F5965] mt-1">
-              <span>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4F5965] mt-0.5">
+              <span className="inline-flex items-center gap-1 flex-wrap">
                 <strong className={p1?.connected ? 'text-[#1D63B8]' : 'text-[#5B6472]'}>
                   {p1?.name || 'Player 1'}
-                </strong>{' '}
-                vs{' '}
-                <strong className={p2 ? (p2.connected ? 'text-[#BE123C]' : 'text-[#5B6472]') : 'text-[#5B6472]'}>
-                  {p2 ? p2.name : 'Waiting for opponent...'}
                 </strong>
+                {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" />}
               </span>
-              {p2 && !p2.isBot && !p2.connected && (
+              {!isSoloMatch && (
+                <>
+                  <span>vs</span>
+                  <span className="inline-flex items-center gap-1 flex-wrap">
+                    <strong className={p2 ? (p2.connected ? 'text-[#BE123C]' : 'text-[#5B6472]') : 'text-[#5B6472]'}>
+                      {p2 ? p2.name : 'Waiting for opponent...'}
+                    </strong>
+                    {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" />}
+                  </span>
+                </>
+              )}
+              {isSoloMatch && <span>· Solo Session</span>}
+              {!isNonMultiplayer && p2 && !p2.isBot && !p2.connected && (
                 <span className="text-[#B4690E] font-semibold">· Opponent offline</span>
               )}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            className="paper-btn px-3 py-2 bg-[#FFFDF9] hover:bg-[#F7F0E1] text-xs font-mono font-bold text-[#1E242B] flex items-center gap-1.5 cursor-pointer min-h-[40px]"
-            title="Copy Room Code"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-[#1E7F6B]" /> : <Copy className="w-3.5 h-3.5 text-[#1D63B8]" />}
-            <span>CODE: {room.code}</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isNonMultiplayer && onSwitchToOnline && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onSwitchToOnline();
+              }}
+              className="paper-btn px-3 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs font-bold flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Multiplayer</span>
+            </button>
+          )}
+          {!isNonMultiplayer && onSwitchToOffline && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onSwitchToOffline();
+              }}
+              className="paper-btn px-3 py-2 bg-[#1E7F6B]/90 hover:bg-[#176455] text-[#FFFDF9] text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+            >
+              <WifiOff className="w-3.5 h-3.5" />
+              <span>Play Offline</span>
+            </button>
+          )}
+          {!isNonMultiplayer && (
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              className="paper-btn px-3 py-2 bg-[#FFFDF9]/26 hover:bg-[#FFFDF9]/42 text-xs font-mono font-bold text-[#1E242B] flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+              title="Copy Room Code"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-[#1E7F6B]" /> : <Copy className="w-3.5 h-3.5 text-[#1D63B8]" />}
+              <span>CODE: {room.code}</span>
+            </button>
+          )}
 
           {room.status === 'finished' && (
             <button
@@ -173,13 +275,69 @@ export function GameArena({
           <button
             type="button"
             onClick={onLeave}
-            className="paper-btn px-3.5 py-2 bg-[#F7F0E1] hover:bg-[#EFE4CC] text-[#1E242B] text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+            className="paper-btn px-3.5 py-2 bg-[#FFFDF9]/24 hover:bg-[#FFFDF9]/40 text-[#1E242B] text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[40px]"
           >
             <DoorOpen className="w-3.5 h-3.5 text-[#BE123C]" />
             <span>Leave</span>
           </button>
         </div>
       </div>
+
+      {/* Direct P2P Live Connection Strip */}
+      {p2pStatus && (
+        <div
+          className={`rounded-2xl border px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+            p2pStatus.connectionState === 'connected'
+              ? 'border-emerald-400/50 bg-emerald-500/12 text-emerald-950'
+              : p2pStatus.connectionState === 'reconnecting'
+                ? 'border-amber-400/60 bg-amber-500/15 text-amber-950'
+                : 'border-rose-400/60 bg-rose-500/15 text-rose-950'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {p2pStatus.connectionState === 'connected' ? (
+              p2pStatus.mode === 'lan' || p2pStatus.candidateType === 'host' ? (
+                <Wifi className="w-4 h-4 text-emerald-700 shrink-0" />
+              ) : (
+                <Globe className="w-4 h-4 text-sky-700 shrink-0" />
+              )
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span className="font-bold">
+              Direct P2P ({p2pStatus.role === 'host' ? 'Host' : 'Guest'}) ·{' '}
+              {p2pStatus.connectionState === 'connected'
+                ? p2pStatus.candidateType === 'host' || p2pStatus.mode === 'lan'
+                  ? 'Wi-Fi LAN'
+                  : 'Internet Direct'
+                : p2pStatus.connectionState === 'reconnecting'
+                  ? 'Reconnecting…'
+                  : 'Connection Lost'}
+            </span>
+            {p2pStatus.connectionState === 'connected' && p2pStatus.latencyMs !== null && (
+              <span className="font-mono font-semibold opacity-80">
+                {p2pStatus.latencyMs} ms
+              </span>
+            )}
+            {p2pStatus.detail && p2pStatus.connectionState !== 'connected' && (
+              <span className="opacity-90">· {p2pStatus.detail}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              p2pStatus.onOpenReconnect();
+            }}
+            className="paper-btn inline-flex items-center gap-1.5 rounded-lg bg-white/55 hover:bg-white/80 px-3 py-1 text-xs font-bold text-[#1E242B] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>
+              {p2pStatus.connectionState === 'connected' ? 'Reconnect Info' : 'Reconnect (QR / Code)'}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Waiting Room Sheet with Pencil Drawing Indicator */}
       {room.status === 'waiting' && (
@@ -191,7 +349,22 @@ export function GameArena({
           <p className="text-sm sm:text-base text-[#4F5965] max-w-md mx-auto">
             Share the room code below with a friend. As soon as they open your code, the game sheet begins automatically.
           </p>
-          <div className="inline-flex items-center gap-3 px-6 py-3.5 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] shadow-[3px_4px_0px_rgba(30,36,43,0.14)]">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {p1 && (
+              <div className="paper-card-soft px-3.5 py-2 inline-flex items-center gap-2">
+                <PlayerAvatar
+                  name={p1.name}
+                  avatarUrl={p1.avatarUrl}
+                  avatarColor={p1.avatarColor}
+                  isFounder={Boolean(p1.isFounder)}
+                  size="xs"
+                />
+                <span className="text-xs font-bold text-[#1E242B]">{p1.name}</span>
+                {p1.isFounder && <FounderBadge label={p1.founderBadge} size="xs" />}
+              </div>
+            )}
+          </div>
+          <div className="inline-flex items-center gap-3 px-6 py-3.5 rounded-xl bg-[#FFFDF9]/28 backdrop-blur-[4px] border border-white/50 shadow-[0_4px_14px_rgba(30,36,43,0.06)]">
             <span className="font-mono text-2xl sm:text-3xl font-bold tracking-[0.25em] text-[#1D63B8]">
               {room.code}
             </span>
@@ -209,19 +382,37 @@ export function GameArena({
 
       {/* Finished Banner with Hand-Drawn Celebration */}
       {room.status === 'finished' && (
-        <div className="paper-card p-4 sm:p-5 bg-[#FEF3C7]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-paper-settle">
+        <div className="paper-card p-4 sm:p-5 bg-[#FEF3C7]/28 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-paper-settle">
           <div className="flex items-center gap-3">
-            {winnerSummary.didWin ? (
+            {winnerSummary.outcome === 'win' ? (
               <VictorySketchCelebration className="w-24 h-12 shrink-0" />
+            ) : winnerSummary.outcome === 'draw' ? (
+              <DrawSketchCelebration className="w-24 h-12 shrink-0" />
             ) : (
-              <div className="w-11 h-11 rounded-xl bg-[#FFFDF9] border-2 border-[#1E242B] flex items-center justify-center text-[#B4690E] shrink-0">
-                <Trophy className="w-6 h-6" />
-              </div>
+              <DefeatSketchEncouragement className="w-24 h-12 shrink-0" />
             )}
-            <div>
-              <div className="font-display text-2xl font-bold text-[#1E242B]">{winnerSummary.title}</div>
-              <div className="text-xs text-[#4F5965]">
-                Score saved to your notebook history ledger. Ready for another round?
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-2xl font-bold text-[#1E242B]">{winnerSummary.title}</span>
+                {((room.game && 'winnerSeat' in room.game.data && room.game.data.winnerSeat === 0 && p1?.isFounder) ||
+                  (room.game && 'winnerSeat' in room.game.data && room.game.data.winnerSeat === 1 && p2?.isFounder)) && (
+                  <FounderBadge size="xs" />
+                )}
+              </div>
+              <div className="text-xs text-[#4F5965] flex flex-wrap items-center gap-1.5">
+                <span>Score saved to your notebook history ledger.</span>
+                {p1?.isFounder && (
+                  <span className="inline-flex items-center gap-1">
+                    <strong>{p1.name}</strong>
+                    <FounderBadge label={p1.founderBadge} size="xs" compact />
+                  </span>
+                )}
+                {p2?.isFounder && (
+                  <span className="inline-flex items-center gap-1">
+                    <strong>{p2.name}</strong>
+                    <FounderBadge label={p2.founderBadge} size="xs" compact />
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -264,10 +455,12 @@ export function GameArena({
           )}
 
           {meta && (
-            <div className="paper-card-soft p-4 text-xs sm:text-sm text-[#4F5965] leading-relaxed">
-              <strong className="font-display text-base text-[#1E242B]">Notebook Rules · {meta.title}:</strong>{' '}
-              {meta.rules.join(' ')}
-            </div>
+            <details className="paper-card-soft px-4 py-3 text-xs sm:text-sm text-[#4F5965] leading-relaxed">
+              <summary className="font-display text-sm sm:text-base font-bold text-[#1E242B] cursor-pointer select-none">
+                Rules · {meta.title}
+              </summary>
+              <p className="mt-2">{meta.rules.join(' ')}</p>
+            </details>
           )}
         </div>
       )}

@@ -14,8 +14,9 @@ export function PencilProgressIndicator({ label = 'Sketching notebook...' }: { l
         />
         <g style={{ animation: 'card-2048-slide 1.8s ease-in-out infinite' }}>
           <g transform="translate(88, 4) rotate(24)">
-            <rect x="0" y="0" width="7" height="22" rx="1.5" fill="#1D63B8" stroke="#1E242B" strokeWidth="1.3" />
-            <polygon points="0,22 3.5,28 7,22" fill="#F3D5B5" stroke="#1E242B" strokeWidth="1.3" />
+            <rect x="0" y="0" width="7" height="20" rx="1.5" fill="#1D63B8" stroke="#1E242B" strokeWidth="1.3" />
+            <rect x="0" y="-4" width="7" height="4" fill="#F4A3B4" stroke="#1E242B" strokeWidth="1.1" />
+            <polygon points="0,20 3.5,27 7,20" fill="#F3D5B5" stroke="#1E242B" strokeWidth="1.3" />
           </g>
         </g>
       </svg>
@@ -26,10 +27,10 @@ export function PencilProgressIndicator({ label = 'Sketching notebook...' }: { l
 
 export function VictorySketchCelebration({ className = 'w-28 h-16' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 140 72" className={className} fill="none" aria-hidden="true">
+    <svg viewBox="0 0 148 76" className={className} fill="none" aria-hidden="true">
       {/* Drawn Crown */}
       <path
-        d="M36 52 L32 24 L52 37 L70 16 L88 37 L108 24 L104 52 Z"
+        d="M38 54 L34 25 L54 38 L74 16 L94 38 L114 25 L110 54 Z"
         pathLength="100"
         fill="#FEF3C7"
         stroke="#B4690E"
@@ -38,36 +39,112 @@ export function VictorySketchCelebration({ className = 'w-28 h-16' }: { classNam
         className="animate-stroke-draw"
       />
       <line
-        x1="36"
-        y1="57"
-        x2="104"
-        y2="57"
+        x1="38"
+        y1="60"
+        x2="110"
+        y2="60"
         pathLength="100"
         stroke="#1E242B"
         strokeWidth="2.4"
         strokeLinecap="round"
         className="animate-stroke-draw"
-        style={{ animationDelay: '180ms' }}
+        style={{ animationDelay: '160ms' }}
       />
-      {/* Celebration Pencil Starbursts */}
+      {/* Celebration Pencil Starbursts & Confetti */}
       <path
-        d="M18 18 L24 24 M24 18 L18 24 M118 16 L124 22 M124 16 L118 22"
+        d="M16 18 L24 26 M24 18 L16 26 M124 16 L132 24 M132 16 L124 24"
         pathLength="100"
         stroke="#1D63B8"
         strokeWidth="2.2"
         strokeLinecap="round"
         className="animate-stroke-draw"
-        style={{ animationDelay: '250ms' }}
+        style={{ animationDelay: '220ms' }}
       />
       <path
-        d="M14 44 L22 44 M118 42 L126 42"
+        d="M14 46 L23 46 M125 44 L134 44 M26 11 Q30 7 35 12 M112 10 Q117 6 122 11"
         pathLength="100"
         stroke="#BE123C"
         strokeWidth="2.2"
         strokeLinecap="round"
         className="animate-stroke-draw"
-        style={{ animationDelay: '310ms' }}
+        style={{ animationDelay: '290ms' }}
       />
+    </svg>
+  );
+}
+
+export function DefeatSketchEncouragement({ className = 'w-28 h-16' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 148 76" className={className} fill="none" aria-hidden="true">
+      {/* Resilient Paper Airplane & Notebook Rematch Spark */}
+      <path
+        d="M18 58 Q48 44 74 44"
+        pathLength="100"
+        stroke="#5B6472"
+        strokeWidth="2"
+        strokeDasharray="4 4"
+        strokeLinecap="round"
+        className="animate-stroke-draw"
+      />
+      <path
+        d="M58 38 L120 18 L92 54 L82 42 Z"
+        pathLength="100"
+        fill="#FCE7F3"
+        stroke="#BE123C"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+        className="animate-stroke-draw"
+        style={{ animationDelay: '120ms' }}
+      />
+      <line
+        x1="82"
+        y1="42"
+        x2="120"
+        y2="18"
+        pathLength="100"
+        stroke="#1E242B"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        className="animate-stroke-draw"
+        style={{ animationDelay: '200ms' }}
+      />
+      <path
+        d="M126 36 L134 36 M130 32 L130 40"
+        pathLength="100"
+        stroke="#1D63B8"
+        strokeWidth="2"
+        strokeLinecap="round"
+        className="animate-stroke-draw"
+        style={{ animationDelay: '280ms' }}
+      />
+    </svg>
+  );
+}
+
+export function DrawSketchCelebration({ className = 'w-28 h-16' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 148 76" className={className} fill="none" aria-hidden="true">
+      {/* Crossed Twin Pencils Sketch */}
+      <path
+        d="M36 56 L102 18 L110 26 L44 64 Z"
+        pathLength="100"
+        fill="#DBEAFE"
+        stroke="#1D63B8"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+        className="animate-stroke-draw"
+      />
+      <path
+        d="M112 56 L46 18 L38 26 L104 64 Z"
+        pathLength="100"
+        fill="#FCE7F3"
+        stroke="#BE123C"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+        className="animate-stroke-draw"
+        style={{ animationDelay: '140ms' }}
+      />
+      <circle cx="74" cy="41" r="6" fill="#FEF3C7" stroke="#1E242B" strokeWidth="2" />
     </svg>
   );
 }

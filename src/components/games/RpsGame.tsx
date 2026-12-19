@@ -1,6 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
+import { Lock } from 'lucide-react';
 import type { RoomViewState, RpsChoice, RpsViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { RpsHandDrawing } from '../PaperIllustrations.tsx';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface RpsGameProps {
   room: RoomViewState;
@@ -15,74 +18,159 @@ const MOVES: { id: RpsChoice; label: string; hint: string }[] = [
 ];
 
 export function RpsGame({ room, state, onAction }: RpsGameProps) {
+  const [handoffKey, setHandoffKey] = useState<string | null>(null);
+  const isLocalPassAndPlay = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const mySeat = room.mySeat ?? 0;
   const p1 = room.players[0];
   const p2 = room.players[1];
+  const activePlayer = mySeat === 0 ? p1 : p2;
   const hasSubmitted = state.myChoice !== null;
   const lastRound = state.lastReveal;
+  const prevRevealRoundRef = useRef<number | null>(lastRound?.round ?? null);
+
+  const currentHandoffKey = `rps-${state.round}-${mySeat}`;
+  const needsHandoffShield =
+    isLocalPassAndPlay &&
+    room.status === 'playing' &&
+    mySeat === 1 &&
+    !hasSubmitted &&
+    handoffKey !== currentHandoffKey;
+
+  useEffect(() => {
+    let timerId: number | null = null;
+    if (lastRound && lastRound.round !== prevRevealRoundRef.current) {
+      prevRevealRoundRef.current = lastRound.round;
+      soundEngine.playSwoosh();
+      if (room.status !== 'finished') {
+        timerId = window.setTimeout(() => {
+          if (lastRound.winnerSeat === null) {
+            soundEngine.playDraw();
+          } else if (lastRound.winnerSeat === mySeat) {
+            soundEngine.playSuccess();
+          } else {
+            soundEngine.playSoftFail();
+          }
+        }, 120);
+      }
+    } else if (!lastRound) {
+      prevRevealRoundRef.current = null;
+    }
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [lastRound, mySeat, room.status]);
 
   const handleChoose = (choice: RpsChoice) => {
     if (room.status !== 'playing' || hasSubmitted) return;
-    soundEngine.playMovePop();
+    soundEngine.playTap();
     onAction('choose', { choice });
   };
 
   return (
-    <div className="space-y-5">
-      <div className="paper-card bg-notebook-sheet p-5 sm:p-7 space-y-6">
-        <div className="pl-4 flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#1E242B]/15">
-          <div className="flex items-center gap-4">
-            <div className="px-4 py-2 rounded-xl bg-[#DBEAFE] border-2 border-[#1D63B8] font-bold text-sm text-[#1D63B8] tabular-nums">
-              {p1?.name}: {state.scores[0]}
+    <div className="space-y-4 sm:space-y-5">
+      <div className="paper-card bg-notebook-sheet p-4 sm:p-6 space-y-4 sm:space-y-6">
+        <div className="pl-2 sm:pl-4 flex flex-wrap items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-[#1E242B]/15">
+          <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
+            <div
+              key={`rps-p1-${state.scores[0]}`}
+              className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-[#DBEAFE] border-2 border-[#1D63B8] font-bold text-xs sm:text-sm text-[#1D63B8] tabular-nums animate-score-bump inline-flex items-center gap-1.5"
+            >
+              <span>{p1?.name}: {state.scores[0]}</span>
+              {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
             </div>
-            <span className="font-display text-lg font-bold text-[#5B6472]">vs</span>
-            <div className="px-4 py-2 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] font-bold text-sm text-[#BE123C] tabular-nums">
-              {p2?.name}: {state.scores[1]}
+            <span className="font-display text-base sm:text-lg font-bold text-[#5B6472]">vs</span>
+            <div
+              key={`rps-p2-${state.scores[1]}`}
+              className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] font-bold text-xs sm:text-sm text-[#BE123C] tabular-nums animate-score-bump inline-flex items-center gap-1.5"
+            >
+              <span>{p2?.name}: {state.scores[1]}</span>
+              {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
             </div>
           </div>
 
-          <div className="font-display text-xl font-bold text-[#1E242B]">
+          <div key={`rps-round-${state.round}`} className="font-display text-lg sm:text-xl font-bold text-[#1E242B] animate-turn-pop">
             Round {state.round} · First to {state.targetWins}
           </div>
         </div>
 
-        <div className="pl-4 space-y-4">
-          <div className="text-center font-display text-2xl font-bold text-[#1E242B]">
-            {room.status === 'finished'
-              ? 'Match Complete!'
-              : hasSubmitted
-                ? `You picked ${state.myChoice?.toUpperCase()} — Waiting for Opponent...`
-                : 'Pick Your Hand-Drawn Card'}
+        {needsHandoffShield ? (
+          <div
+            style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
+            className="ml-2 sm:ml-4 max-w-md mx-auto rounded-2xl border border-slate-700/80 shadow-2xl p-6 text-center space-y-4 text-slate-100"
+          >
+            <div className="w-12 h-12 mx-auto rounded-xl bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-rose-300">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-rose-300">
+                Pass &amp; Play Privacy Shield
+              </p>
+              <h3 className="font-display text-2xl font-bold text-white">
+                {p1?.name || 'Player 1'} Locked In!
+              </h3>
+              <p className="text-xs text-slate-300">
+                Pass the device to {p2?.name || 'Player 2'} to pick in secret.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setHandoffKey(currentHandoffKey);
+              }}
+              className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 border border-rose-400/60 text-white text-sm font-bold cursor-pointer min-h-[46px]"
+            >
+              I&apos;m Ready ({p2?.name || 'Player 2'})
+            </button>
           </div>
+        ) : (
+          <div className="pl-2 sm:pl-4 space-y-3 sm:space-y-4">
+            <div
+              key={`${room.status}-${mySeat}-${state.myChoice ?? 'open'}`}
+              className="text-center font-display text-xl sm:text-2xl font-bold text-[#1E242B] animate-turn-pop"
+            >
+              {room.status === 'finished'
+                ? 'Match Complete!'
+                : hasSubmitted
+                  ? `You picked ${state.myChoice?.toUpperCase()} — Waiting for Opponent...`
+                  : isLocalPassAndPlay
+                    ? `${activePlayer?.name || `Player ${mySeat + 1}`}: Pick Your Card`
+                    : 'Pick Your Hand-Drawn Card'}
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto">
-            {MOVES.map((m) => {
-              const disabled = room.status !== 'playing' || hasSubmitted;
-              const selected = state.myChoice === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleChoose(m.id)}
-                  className={`paper-btn p-5 flex flex-col items-center gap-2 text-center ${
-                    selected
-                      ? 'bg-[#DBEAFE] border-[#1D63B8]'
-                      : disabled
-                        ? 'bg-[#FFFDF9] opacity-50 cursor-default'
-                        : 'bg-[#FFFDF9] hover:bg-[#F7F0E1] cursor-pointer'
-                  }`}
-                >
-                  <RpsHandDrawing move={m.id} className="w-20 h-20" />
-                  <div className="font-display text-2xl font-bold text-[#1E242B]">{m.label}</div>
-                  <div className="text-xs text-[#5B6472]">{m.hint}</div>
-                </button>
-              );
-            })}
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 max-w-2xl mx-auto">
+              {MOVES.map((m) => {
+                const disabled = room.status !== 'playing' || hasSubmitted;
+                const selected = state.myChoice === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => handleChoose(m.id)}
+                    className={`paper-btn p-2.5 sm:p-5 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center min-h-[96px] ${
+                      selected
+                        ? 'bg-[#DBEAFE] border-[#1D63B8]'
+                        : disabled
+                          ? 'bg-[#FFFDF9] opacity-50 cursor-default'
+                          : 'bg-[#FFFDF9] hover:bg-[#F7F0E1] cursor-pointer'
+                    }`}
+                  >
+                    <RpsHandDrawing move={m.id} className="w-12 h-12 sm:w-20 sm:h-20" />
+                    <div className="font-display text-lg sm:text-2xl font-bold text-[#1E242B] leading-tight">
+                      {m.label}
+                    </div>
+                    <div className="hidden sm:block text-xs text-[#5B6472]">{m.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {lastRound && (
-          <div className="ml-4 paper-card-soft p-4 flex flex-col sm:flex-row items-center justify-around gap-4 animate-paper-flip">
+          <div className="ml-2 sm:ml-4 paper-card-soft p-3.5 sm:p-4 flex flex-col sm:flex-row items-center justify-around gap-3 sm:gap-4 animate-paper-flip">
             <div className="flex items-center gap-3">
               <RpsHandDrawing move={lastRound.choices[0]} className="w-14 h-14" />
               <div>

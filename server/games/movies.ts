@@ -1,13 +1,13 @@
 import type { MovieBattleViewState } from '../../shared/types.ts';
 import {
   buildMaskedTitleClue,
-  HOLLYWOOD_MOVIES,
+  KOLLYWOOD_MOVIES,
   normalizeMovieTitle,
-  type HollywoodMovie,
+  type KollywoodMovie,
 } from '../data/movies.ts';
 
 export interface MovieBattleServerState {
-  rounds: HollywoodMovie[];
+  rounds: KollywoodMovie[];
   currentIndex: number;
   scores: [number, number];
   roundWinnerSeat: 0 | 1 | null;
@@ -24,8 +24,8 @@ export interface MovieBattleServerState {
   isDraw: boolean;
 }
 
-function pickRandomMovies(count: number): HollywoodMovie[] {
-  const pool = [...HOLLYWOOD_MOVIES];
+function pickRandomMovies(count: number): KollywoodMovie[] {
+  const pool = [...KOLLYWOOD_MOVIES];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];

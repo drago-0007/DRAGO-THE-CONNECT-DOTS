@@ -392,22 +392,24 @@ export function CreatorIntro({ animationsEnabled, onFinish }: CreatorIntroProps)
               strokeLinecap="round"
             />
 
-            {/* Physical Wooden Pencil following active drawing tip */}
+            {/* Fully Drawn Physical Wooden Pencil following active drawing tip */}
             <g ref={pencilGroupRef} style={{ opacity: 0 }} aria-hidden="true">
-              {/* Tip sits right at (0,0) of this local group so translate(x,y) places tip accurately on stroke! */}
-              <polygon points="0,0 7,-14 14,-7" fill="#F3D5B5" stroke="#1E242B" strokeWidth="1.4" strokeLinejoin="round" />
-              <polygon points="0,0 3,-6 6,-3" fill="#1E242B" />
-              <rect
-                x="10"
-                y="-58"
-                width="9"
-                height="48"
-                rx="1.5"
-                transform="rotate(45 10 -10)"
-                fill="#1D63B8"
-                stroke="#1E242B"
-                strokeWidth="1.5"
-              />
+              {/* Tip sits right at (0,0) so translate(x,y) places graphite tip cleanly on stroke */}
+              <g transform="rotate(45)">
+                <polygon points="0,0 13,-4.8 13,4.8" fill="#F3D5B5" stroke="#1E242B" strokeWidth="1.4" strokeLinejoin="round" />
+                <polygon points="0,0 5.5,-2 5.5,2" fill="#1E242B" />
+                <path d="M13,-4.8 L15,-2.5 L13,0 L15,2.5 L13,4.8" fill="none" stroke="#1E242B" strokeWidth="1.1" strokeLinejoin="round" />
+                {/* Painted hexagonal pencil barrel */}
+                <rect x="13" y="-4.8" width="44" height="9.6" rx="1" fill="#1D63B8" stroke="#1E242B" strokeWidth="1.4" />
+                <line x1="14" y1="-1.5" x2="56" y2="-1.5" stroke="#FFFDF9" strokeOpacity="0.45" strokeWidth="1.1" />
+                <line x1="14" y1="2.1" x2="56" y2="2.1" stroke="#133D75" strokeOpacity="0.55" strokeWidth="1.1" />
+                {/* Silver metal ferrule band */}
+                <rect x="57" y="-4.8" width="7" height="9.6" fill="#D5DBE3" stroke="#1E242B" strokeWidth="1.4" />
+                <line x1="59.5" y1="-4.5" x2="59.5" y2="4.5" stroke="#5B6472" strokeWidth="1" />
+                <line x1="61.8" y1="-4.5" x2="61.8" y2="4.5" stroke="#5B6472" strokeWidth="1" />
+                {/* Pink rubber eraser cap */}
+                <path d="M64,-4.8 L70,-4.8 Q73,-4.8 73,-1.8 L73,1.8 Q73,4.8 70,4.8 L64,4.8 Z" fill="#F4A3B4" stroke="#1E242B" strokeWidth="1.4" strokeLinejoin="round" />
+              </g>
             </g>
           </svg>
 

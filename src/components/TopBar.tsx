@@ -1,4 +1,5 @@
 import { History, Home, Info, Play, Settings, User, Users } from 'lucide-react';
+import { FounderBadge } from './FounderBadge.tsx';
 import { LogoConnectDotsMark } from './PaperIllustrations.tsx';
 
 export type NavTab = 'dashboard' | 'rooms' | 'history' | 'profile' | 'about' | 'settings';
@@ -6,6 +7,8 @@ export type NavTab = 'dashboard' | 'rooms' | 'history' | 'profile' | 'about' | '
 interface TopBarProps {
   activeTab: NavTab;
   inActiveMatch: boolean;
+  isFounder?: boolean;
+  founderBadge?: string | null;
   onSelectTab: (tab: NavTab) => void;
   onQuickMatch: () => void;
 }
@@ -19,10 +22,17 @@ const NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon: typeof 
   { id: 'settings', label: 'Settings', mobileLabel: 'Prefs', icon: Settings },
 ];
 
-export function TopBar({ activeTab, inActiveMatch, onSelectTab, onQuickMatch }: TopBarProps) {
+export function TopBar({
+  activeTab,
+  inActiveMatch,
+  isFounder = false,
+  founderBadge,
+  onSelectTab,
+  onQuickMatch,
+}: TopBarProps) {
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-sm border-b-2 border-[#1E242B]/80 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <header className="sticky top-0 z-40 bg-[#FFFDF9]/18 backdrop-blur-[5px] border-b border-white/40 shadow-[0_2px_12px_rgba(30,36,43,0.04)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
           <button
             type="button"
@@ -46,8 +56,8 @@ export function TopBar({ activeTab, inActiveMatch, onSelectTab, onQuickMatch }: 
                   onClick={() => onSelectTab(item.id)}
                   className={`relative px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer min-h-[40px] ${
                     active
-                      ? 'bg-[#F1E8D5] text-[#1D63B8]'
-                      : 'text-[#4F5965] hover:text-[#1E242B] hover:bg-[#FBF6EC]'
+                      ? 'bg-[#FFFDF9]/26 text-[#1D63B8] border border-white/50 shadow-[0_0_10px_rgba(29,99,184,0.10)]'
+                      : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/20 border border-transparent'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -64,6 +74,16 @@ export function TopBar({ activeTab, inActiveMatch, onSelectTab, onQuickMatch }: 
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isFounder && (
+              <button
+                type="button"
+                onClick={() => onSelectTab('profile')}
+                className="hidden sm:inline-flex cursor-pointer"
+                title="Verified Founder Account"
+              >
+                <FounderBadge label={founderBadge} size="xs" compact />
+              </button>
+            )}
             <button
               type="button"
               onClick={onQuickMatch}
@@ -76,28 +96,32 @@ export function TopBar({ activeTab, inActiveMatch, onSelectTab, onQuickMatch }: 
         </div>
       </header>
 
-      <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/98 border-t-2 border-[#1E242B] px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
-        aria-label="Mobile Navigation"
-      >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = !inActiveMatch && activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectTab(item.id)}
-              className={`flex-1 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg text-[10px] font-semibold min-h-[44px] min-w-0 whitespace-nowrap cursor-pointer ${
-                active ? 'text-[#1D63B8] bg-[#F1E8D5] border border-[#1E242B]/70' : 'text-[#5B6472]'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate">{item.mobileLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {!inActiveMatch && (
+        <nav
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/90 backdrop-blur-md border-t border-[#1E242B]/15 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
+          aria-label="Mobile Navigation"
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`flex-1 flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg text-[10px] font-semibold min-h-[44px] min-w-0 whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'text-[#1D63B8] bg-[#DBEAFE]/65 border border-[#1D63B8]/40'
+                    : 'text-[#3B4452]'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.mobileLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </>
   );
 }

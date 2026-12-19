@@ -1,167 +1,880 @@
 import type { UserSettings } from '../../shared/types.ts';
 
-class SoundEngine {
+export type SoundCue =
+  | 'ui_click'
+  | 'card_select'
+  | 'game_open'
+  | 'back_nav'
+  | 'tab_switch'
+  | 'menu_open'
+  | 'menu_close'
+  | 'option_select'
+  | 'toggle_on'
+  | 'toggle_off'
+  | 'notification'
+  | 'confirm'
+  | 'tap'
+  | 'digit_click'
+  | 'pencil_stroke'
+  | 'box_claim'
+  | 'card_flip'
+  | 'match_pop'
+  | 'bubble_pop'
+  | 'tile_slide'
+  | 'high_tile'
+  | 'swoosh'
+  | 'success'
+  | 'soft_fail'
+  | 'draw'
+  | 'round_complete'
+  | 'bingo_ball'
+  | 'line_complete'
+  | 'victory';
+
+const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
+  ui_click: 35,
+  card_select: 45,
+  game_open: 180,
+  back_nav: 75,
+  tab_switch: 45,
+  menu_open: 90,
+  menu_close: 90,
+  option_select: 35,
+  toggle_on: 50,
+  toggle_off: 50,
+  notification: 220,
+  confirm: 70,
+  tap: 35,
+  digit_click: 28,
+  pencil_stroke: 55,
+  box_claim: 65,
+  card_flip: 45,
+  match_pop: 65,
+  bubble_pop: 50,
+  tile_slide: 45,
+  high_tile: 260,
+  swoosh: 90,
+  success: 160,
+  soft_fail: 140,
+  draw: 220,
+  round_complete: 200,
+  bingo_ball: 90,
+  line_complete: 240,
+  victory: 420,
+};
+
+const MAX_ACTIVE_VOICES = 10;
+
+export const DEFAULT_SOUND_SETTINGS: UserSettings = {
+  soundEnabled: true,
+  soundVolume: 0.6,
+  sfxVolume: 0.85,
+  animationsEnabled: true,
+  pencilSoundEnabled: true,
+  dotsPaperTheme: 'cream',
+};
+
+type AudioContextConstructor = new () => AudioContext;
+
+export interface SoundEngineDeps {
+  createContext?: () => AudioContext | null;
+  nowMs?: () => number;
+  isHidden?: () => boolean;
+}
+
+function clamp01(val: number | undefined, fallback: number): number {
+  if (typeof val !== 'number' || Number.isNaN(val)) return fallback;
+  return Math.max(0, Math.min(1, val));
+}
+
+export class SoundEngine {
   private ctx: AudioContext | null = null;
-  private settings: UserSettings = {
-    soundEnabled: true,
-    soundVolume: 0.7,
-    animationsEnabled: true,
-    pencilSoundEnabled: true,
-    dotsPaperTheme: 'cream',
-  };
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private outputNode: AudioNode | null = null;
+  private pencilBuffer: AudioBuffer | null = null;
+  private swooshBuffer: AudioBuffer | null = null;
+  private settings: UserSettings = { ...DEFAULT_SOUND_SETTINGS };
+  private unlocked = false;
+  private gestureHooked = false;
+  private activeVoices = 0;
+  private lastPlayedAt = new Map<SoundCue, number>();
+  private deps: SoundEngineDeps;
+
+  constructor(deps: SoundEngineDeps = {}) {
+    this.deps = deps;
+  }
+
+  public getRegisteredCues(): SoundCue[] {
+    return Object.keys(CUE_COOLDOWN_MS) as SoundCue[];
+  }
+
+  public getEffectiveSfxGain(): number {
+    if (!this.settings.soundEnabled) return 0;
+    const master = clamp01(this.settings.soundVolume, 0.6);
+    const sfx = clamp01(this.settings.sfxVolume, 0.85);
+    return master * sfx;
+  }
+
+  public isUnlocked(): boolean {
+    return this.unlocked;
+  }
 
   public updateSettings(next: UserSettings): void {
-    this.settings = next;
+    this.settings = {
+      ...DEFAULT_SOUND_SETTINGS,
+      ...next,
+      soundVolume: clamp01(next.soundVolume, DEFAULT_SOUND_SETTINGS.soundVolume),
+      sfxVolume: clamp01(next.sfxVolume, DEFAULT_SOUND_SETTINGS.sfxVolume ?? 0.85),
+    };
+    this.syncBusGains();
   }
 
-  private getContext(): AudioContext | null {
-    if (!this.settings.soundEnabled) return null;
-    if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+  public attachGestureListeners(): () => void {
+    if (typeof window === 'undefined' || this.gestureHooked) {
+      return () => {};
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+    this.gestureHooked = true;
+
+    const handleGesture = () => {
+      this.unlock();
+      window.removeEventListener('pointerdown', handleGesture, true);
+      window.removeEventListener('keydown', handleGesture, true);
+      window.removeEventListener('touchstart', handleGesture, true);
+      this.gestureHooked = false;
+    };
+
+    window.addEventListener('pointerdown', handleGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', handleGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', handleGesture, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', handleGesture, true);
+      window.removeEventListener('keydown', handleGesture, true);
+      window.removeEventListener('touchstart', handleGesture, true);
+      this.gestureHooked = false;
+    };
+  }
+
+  public unlock(): boolean {
+    this.unlocked = true;
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      void Promise.resolve(ctx.resume()).catch(() => {});
     }
-    return this.ctx;
+    return true;
   }
 
-  private gainScale(mult = 1): number {
-    return Math.max(0.001, Math.min(1, this.settings.soundVolume * mult));
+  public canPlay(cue: SoundCue): boolean {
+    if (!this.settings.soundEnabled) return false;
+    if (cue === 'pencil_stroke' && !this.settings.pencilSoundEnabled) return false;
+    if (this.getEffectiveSfxGain() <= 0.001) return false;
+    if (!this.unlocked) return false;
+    const hidden = this.deps.isHidden
+      ? this.deps.isHidden()
+      : typeof document !== 'undefined' && document.hidden;
+    if (hidden) return false;
+    if (this.activeVoices >= MAX_ACTIVE_VOICES) return false;
+
+    const now = this.deps.nowMs ? this.deps.nowMs() : Date.now();
+    const cooldown = CUE_COOLDOWN_MS[cue] ?? 40;
+    const prev = this.lastPlayedAt.get(cue) ?? -Infinity;
+    if (now - prev < cooldown) return false;
+
+    return true;
   }
 
-  public playMovePop(): void {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(520, now);
-    osc.frequency.exponentialRampToValueAtTime(780, now + 0.055);
-    gain.gain.setValueAtTime(this.gainScale(0.14), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.075);
+  private markPlayed(cue: SoundCue): void {
+    const now = this.deps.nowMs ? this.deps.nowMs() : Date.now();
+    this.lastPlayedAt.set(cue, now);
+  }
+
+  private syncBusGains(): void {
+    if (!this.ctx || !this.masterGain || !this.sfxGain) return;
+    const master = this.settings.soundEnabled ? clamp01(this.settings.soundVolume, 0.6) * 0.85 : 0;
+    const sfx = clamp01(this.settings.sfxVolume, 0.85);
+    try {
+      this.masterGain.gain.setValueAtTime(master, this.ctx.currentTime);
+      this.sfxGain.gain.setValueAtTime(sfx, this.ctx.currentTime);
+    } catch {
+      this.masterGain.gain.value = master;
+      this.sfxGain.gain.value = sfx;
+    }
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (!this.unlocked) return null;
+    try {
+      if (!this.ctx) {
+        if (this.deps.createContext) {
+          this.ctx = this.deps.createContext();
+        } else if (typeof window !== 'undefined') {
+          const AudioCtx = (window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: AudioContextConstructor })
+              .webkitAudioContext) as AudioContextConstructor | undefined;
+          if (!AudioCtx) return null;
+          this.ctx = new AudioCtx();
+        }
+        if (!this.ctx) return null;
+        this.buildAudioGraph(this.ctx);
+        this.prewarmBuffers(this.ctx);
+      }
+
+      if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+        void Promise.resolve(this.ctx.resume()).catch(() => {});
+      }
+      return this.ctx;
+    } catch {
+      return null;
+    }
+  }
+
+  private buildAudioGraph(ctx: AudioContext): void {
+    const sfx = ctx.createGain();
+    const master = ctx.createGain();
+
+    let destinationNode: AudioNode = ctx.destination;
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      try {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-14, ctx.currentTime);
+        comp.knee.setValueAtTime(18, ctx.currentTime);
+        comp.ratio.setValueAtTime(6, ctx.currentTime);
+        comp.attack.setValueAtTime(0.004, ctx.currentTime);
+        comp.release.setValueAtTime(0.12, ctx.currentTime);
+        comp.connect(ctx.destination);
+        destinationNode = comp;
+      } catch {
+        destinationNode = ctx.destination;
+      }
+    }
+
+    sfx.connect(master);
+    master.connect(destinationNode);
+
+    this.sfxGain = sfx;
+    this.masterGain = master;
+    this.outputNode = sfx;
+    this.syncBusGains();
+  }
+
+  private prewarmBuffers(ctx: AudioContext): void {
+    if (typeof ctx.createBuffer !== 'function') return;
+    const sampleRate = ctx.sampleRate || 44100;
+
+    // 1. Textured paper-grain pencil stroke buffer (130ms)
+    if (!this.pencilBuffer) {
+      const len = Math.max(1, Math.floor(sampleRate * 0.13));
+      const buf = ctx.createBuffer(1, len, sampleRate);
+      const data = buf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const env = Math.sin(Math.PI * t) * (0.72 + 0.28 * Math.sin(t * 42));
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.08 * white) / 1.08;
+        data[i] = (white * 0.4 + lastOut * 1.3) * env;
+      }
+      this.pencilBuffer = buf;
+    }
+
+    // 2. Smooth airy paper-swoosh buffer (140ms) for flips, slides, and reveals
+    if (!this.swooshBuffer) {
+      const len = Math.max(1, Math.floor(sampleRate * 0.14));
+      const buf = ctx.createBuffer(1, len, sampleRate);
+      const data = buf.getChannelData(0);
+      let smooth = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const env = Math.pow(Math.sin(Math.PI * t), 1.35);
+        const white = Math.random() * 2 - 1;
+        smooth = smooth * 0.72 + white * 0.28;
+        data[i] = smooth * env;
+      }
+      this.swooshBuffer = buf;
+    }
+  }
+
+  private getOutputContext(cue: SoundCue): { ctx: AudioContext; out: AudioNode } | null {
+    if (!this.canPlay(cue)) return null;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.outputNode) return null;
+    this.markPlayed(cue);
+    return { ctx, out: this.outputNode };
+  }
+
+  private trackVoice(node: AudioScheduledSourceNode): void {
+    this.activeVoices += 1;
+    node.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+    };
+  }
+
+  private playTone(
+    ctx: AudioContext,
+    out: AudioNode,
+    opts: {
+      type?: OscillatorType;
+      freqStart: number;
+      freqEnd?: number;
+      delay?: number;
+      duration: number;
+      peak?: number;
+      attack?: number;
+    }
+  ): void {
+    try {
+      const now = ctx.currentTime + (opts.delay ?? 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const attack = Math.min(opts.attack ?? 0.008, opts.duration * 0.4);
+      const peak = Math.max(0.005, opts.peak ?? 0.14);
+
+      osc.type = opts.type ?? 'sine';
+      osc.frequency.setValueAtTime(opts.freqStart, now);
+      if (opts.freqEnd && opts.freqEnd !== opts.freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freqEnd), now + opts.duration);
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
+
+      osc.connect(gain);
+      gain.connect(out);
+      this.trackVoice(osc);
+      osc.start(now);
+      osc.stop(now + opts.duration + 0.015);
+    } catch {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+    }
+  }
+
+  private playFilteredNoise(
+    ctx: AudioContext,
+    out: AudioNode,
+    buffer: AudioBuffer | null,
+    opts: {
+      freqStart: number;
+      freqEnd?: number;
+      q?: number;
+      duration: number;
+      peak?: number;
+      delay?: number;
+    }
+  ): void {
+    if (!buffer) return;
+    try {
+      const now = ctx.currentTime + (opts.delay ?? 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(opts.freqStart, now);
+      if (opts.freqEnd && opts.freqEnd !== opts.freqStart) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(120, opts.freqEnd), now + opts.duration);
+      }
+      filter.Q.setValueAtTime(opts.q ?? 1.4, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(opts.peak ?? 0.14, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+      this.trackVoice(src);
+      src.start(now);
+      src.stop(now + opts.duration + 0.01);
+    } catch {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+    }
+  }
+
+  // ==================== Common UI Sounds ====================
+
+  public playUiClick(): void {
+    const audio = this.getOutputContext('ui_click');
+    if (!audio) return;
+    // Soft glass tap
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 920,
+      freqEnd: 640,
+      duration: 0.042,
+      peak: 0.11,
+      attack: 0.004,
+    });
+  }
+
+  public playOptionSelect(): void {
+    const audio = this.getOutputContext('option_select');
+    if (!audio) return;
+    // Clean digital click
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 680,
+      freqEnd: 940,
+      duration: 0.048,
+      peak: 0.1,
+      attack: 0.004,
+    });
+  }
+
+  public playCardSelect(): void {
+    const audio = this.getOutputContext('card_select');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 640,
+      freqEnd: 980,
+      duration: 0.06,
+      peak: 0.11,
+      attack: 0.005,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 1280,
+      freqEnd: 1320,
+      delay: 0.025,
+      duration: 0.055,
+      peak: 0.055,
+      attack: 0.004,
+    });
+  }
+
+  public playGameOpen(): void {
+    const audio = this.getOutputContext('game_open');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 650,
+      freqEnd: 1800,
+      q: 1.2,
+      duration: 0.12,
+      peak: 0.09,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 440,
+      freqEnd: 659.25,
+      duration: 0.13,
+      peak: 0.13,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 659.25,
+      freqEnd: 880,
+      delay: 0.06,
+      duration: 0.14,
+      peak: 0.11,
+    });
+  }
+
+  public playBackNav(): void {
+    const audio = this.getOutputContext('back_nav');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 560,
+      freqEnd: 370,
+      duration: 0.08,
+      peak: 0.1,
+      attack: 0.005,
+    });
+  }
+
+  public playTabSwitch(): void {
+    const audio = this.getOutputContext('tab_switch');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 540,
+      freqEnd: 740,
+      duration: 0.05,
+      peak: 0.095,
+      attack: 0.005,
+    });
+  }
+
+  public playMenuOpen(): void {
+    const audio = this.getOutputContext('menu_open');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 800,
+      freqEnd: 1600,
+      q: 1.3,
+      duration: 0.09,
+      peak: 0.07,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 520,
+      freqEnd: 780,
+      duration: 0.08,
+      peak: 0.1,
+    });
+  }
+
+  public playMenuClose(): void {
+    const audio = this.getOutputContext('menu_close');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 640,
+      freqEnd: 430,
+      duration: 0.075,
+      peak: 0.09,
+    });
+  }
+
+  public playToggle(enabled: boolean): void {
+    const cue: SoundCue = enabled ? 'toggle_on' : 'toggle_off';
+    // Special case: if sound was just turned ON via settings, unlock first
+    if (enabled) this.unlocked = true;
+    const audio = this.getOutputContext(cue);
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: enabled ? 520 : 660,
+      freqEnd: enabled ? 860 : 440,
+      duration: 0.065,
+      peak: 0.11,
+    });
+  }
+
+  public playNotification(): void {
+    const audio = this.getOutputContext('notification');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 659.25,
+      duration: 0.11,
+      peak: 0.12,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 987.77,
+      delay: 0.07,
+      duration: 0.16,
+      peak: 0.12,
+    });
+  }
+
+  public playConfirm(): void {
+    const audio = this.getOutputContext('confirm');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 587.33,
+      freqEnd: 880,
+      duration: 0.09,
+      peak: 0.12,
+    });
+  }
+
+  // ==================== Individual Game & Tabletop Sounds ====================
+
+  public playTap(): void {
+    const audio = this.getOutputContext('tap');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 780,
+      freqEnd: 520,
+      duration: 0.052,
+      peak: 0.12,
+      attack: 0.004,
+    });
+  }
+
+  public playDigitClick(): void {
+    const audio = this.getOutputContext('digit_click');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 1040,
+      freqEnd: 840,
+      duration: 0.032,
+      peak: 0.08,
+      attack: 0.003,
+    });
   }
 
   public playPencilStroke(): void {
-    if (!this.settings.pencilSoundEnabled) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const duration = 0.14;
-    const sampleRate = ctx.sampleRate;
-    const bufferSize = Math.floor(sampleRate * duration);
-    const buffer = ctx.createBuffer(1, bufferSize, sampleRate);
-    const data = buffer.getChannelData(0);
-
-    // Textured paper-grain white/pink noise envelope
-    let lastOut = 0;
-    for (let i = 0; i < bufferSize; i++) {
-      const t = i / bufferSize;
-      const envelope = Math.sin(Math.PI * t) * (0.7 + 0.3 * Math.sin(t * 48));
-      const white = Math.random() * 2 - 1;
-      lastOut = (lastOut + 0.08 * white) / 1.08;
-      data[i] = (white * 0.45 + lastOut * 1.4) * envelope;
-    }
-
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const bandpass = ctx.createBiquadFilter();
-    bandpass.type = 'bandpass';
-    bandpass.frequency.setValueAtTime(1950, now);
-    bandpass.Q.setValueAtTime(1.6, now);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(this.gainScale(0.24), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    noise.connect(bandpass);
-    bandpass.connect(gain);
-    gain.connect(ctx.destination);
-    noise.start(now);
-    noise.stop(now + duration);
+    const audio = this.getOutputContext('pencil_stroke');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.pencilBuffer, {
+      freqStart: 1850,
+      freqEnd: 2250,
+      q: 1.6,
+      duration: 0.13,
+      peak: 0.22,
+    });
   }
 
   public playBoxClaim(): void {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = [587.33, 880];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const start = now + idx * 0.055;
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(this.gainScale(0.18), start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.2);
+    const audio = this.getOutputContext('box_claim');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 587.33,
+      freqEnd: 620,
+      duration: 0.11,
+      peak: 0.15,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 880,
+      freqEnd: 920,
+      delay: 0.05,
+      duration: 0.16,
+      peak: 0.15,
     });
   }
 
-  public playReveal(): void {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(620, now + 0.16);
-    gain.gain.setValueAtTime(this.gainScale(0.18), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.23);
+  public playCardFlip(): void {
+    const audio = this.getOutputContext('card_flip');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 1100,
+      freqEnd: 2400,
+      q: 1.1,
+      duration: 0.085,
+      peak: 0.1,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 600,
+      freqEnd: 780,
+      delay: 0.015,
+      duration: 0.05,
+      peak: 0.08,
+    });
+  }
+
+  public playMatchPop(): void {
+    const audio = this.getOutputContext('match_pop');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 460,
+      freqEnd: 920,
+      duration: 0.08,
+      peak: 0.14,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 920,
+      freqEnd: 1174.66,
+      delay: 0.045,
+      duration: 0.11,
+      peak: 0.12,
+    });
+  }
+
+  public playBubblePop(): void {
+    const audio = this.getOutputContext('bubble_pop');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 380,
+      freqEnd: 760,
+      duration: 0.065,
+      peak: 0.11,
+      attack: 0.005,
+    });
+  }
+
+  public playTileSlide(): void {
+    const audio = this.getOutputContext('tile_slide');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 700,
+      freqEnd: 1450,
+      q: 1.5,
+      duration: 0.075,
+      peak: 0.09,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 340,
+      freqEnd: 480,
+      duration: 0.055,
+      peak: 0.075,
+    });
+  }
+
+  public playHighTile(): void {
+    const audio = this.getOutputContext('high_tile');
+    if (!audio) return;
+    const notes = [523.25, 659.25, 987.77];
+    notes.forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.055,
+        duration: 0.18,
+        peak: 0.14,
+      });
+    });
+  }
+
+  public playSwoosh(): void {
+    const audio = this.getOutputContext('swoosh');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 500,
+      freqEnd: 2100,
+      q: 1.0,
+      duration: 0.13,
+      peak: 0.13,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 360,
+      freqEnd: 640,
+      duration: 0.12,
+      peak: 0.1,
+    });
+  }
+
+  public playSuccess(): void {
+    const audio = this.getOutputContext('success');
+    if (!audio) return;
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.055,
+        duration: 0.18,
+        peak: 0.14,
+      });
+    });
+  }
+
+  public playSoftFail(): void {
+    const audio = this.getOutputContext('soft_fail');
+    if (!audio) return;
+    // Soft rounded descending dual tone — never harsh sawtooth or booming bass
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 330,
+      freqEnd: 245,
+      duration: 0.12,
+      peak: 0.11,
+      attack: 0.008,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 245,
+      freqEnd: 210,
+      delay: 0.06,
+      duration: 0.14,
+      peak: 0.1,
+      attack: 0.008,
+    });
+  }
+
+  public playDraw(): void {
+    const audio = this.getOutputContext('draw');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 440,
+      duration: 0.12,
+      peak: 0.12,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 523.25,
+      delay: 0.08,
+      duration: 0.16,
+      peak: 0.11,
+    });
+  }
+
+  public playRoundComplete(): void {
+    const audio = this.getOutputContext('round_complete');
+    if (!audio) return;
+    const notes = [440, 554.37, 659.25];
+    notes.forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.06,
+        duration: 0.2,
+        peak: 0.13,
+      });
+    });
+  }
+
+  public playBingoBall(): void {
+    const audio = this.getOutputContext('bingo_ball');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 720,
+      freqEnd: 460,
+      duration: 0.075,
+      peak: 0.13,
+      attack: 0.004,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 960,
+      delay: 0.025,
+      duration: 0.06,
+      peak: 0.07,
+      attack: 0.003,
+    });
+  }
+
+  public playLineComplete(): void {
+    const audio = this.getOutputContext('line_complete');
+    if (!audio) return;
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sine',
+        freqStart: freq,
+        delay: idx * 0.045,
+        duration: 0.18,
+        peak: 0.13,
+      });
+    });
   }
 
   public playVictory(): void {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+    const audio = this.getOutputContext('victory');
+    if (!audio) return;
     const chord = [523.25, 659.25, 783.99, 1046.5];
     chord.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const start = now + i * 0.07;
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(this.gainScale(0.16), start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.36);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.38);
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: i * 0.065,
+        duration: 0.3,
+        peak: 0.15,
+      });
     });
   }
 
+  // ==================== Legacy Aliases ====================
+
+  public playMovePop(): void {
+    this.playBubblePop();
+  }
+
+  public playReveal(): void {
+    this.playSwoosh();
+  }
+
   public playError(): void {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(190, now);
-    osc.frequency.linearRampToValueAtTime(140, now + 0.14);
-    gain.gain.setValueAtTime(this.gainScale(0.11), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.17);
+    this.playSoftFail();
   }
 }
 

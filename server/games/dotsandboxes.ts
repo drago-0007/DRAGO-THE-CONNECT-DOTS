@@ -1,39 +1,80 @@
-import type { DotBotDifficulty, DotBotMood, DotsAndBoxesViewState, DotsSize } from '../../shared/types.ts';
+import type {
+  DotBotDifficulty,
+  DotBotMood,
+  DotsAndBoxesViewState,
+  DotsPlayerCount,
+  DotsPlayerSeat,
+  DotsSize,
+} from '../../shared/types.ts';
 
 export type DotsAndBoxesState = DotsAndBoxesViewState;
 
+export const VALID_DOTS_SIZES: readonly DotsSize[] = [50, 100, 150, 200, 250, 300] as const;
+
+export function sanitizeDotsSize(value: unknown, fallback: DotsSize = 50): DotsSize {
+  const n = Number(value);
+  if (n === 50 || n === 100 || n === 150 || n === 200 || n === 250 || n === 300) {
+    return n;
+  }
+  return fallback;
+}
+
+export function sanitizeDotsPlayerCount(value: unknown, fallback: DotsPlayerCount = 2): DotsPlayerCount {
+  const n = Number(value);
+  if (n === 2 || n === 3 || n === 4) return n;
+  return fallback;
+}
+
 export function getDotsDimensions(dotCount: DotsSize): { cols: number; rows: number } {
-  if (dotCount === 50) return { cols: 10, rows: 5 };
-  if (dotCount === 200) return { cols: 20, rows: 10 };
-  return { cols: 10, rows: 10 };
+  switch (dotCount) {
+    case 50:
+      return { cols: 10, rows: 5 };
+    case 100:
+      return { cols: 10, rows: 10 };
+    case 150:
+      return { cols: 15, rows: 10 };
+    case 200:
+      return { cols: 20, rows: 10 };
+    case 250:
+      return { cols: 25, rows: 10 };
+    case 300:
+      return { cols: 20, rows: 15 };
+    default:
+      return { cols: 10, rows: 10 };
+  }
 }
 
 export function createDotsAndBoxesState(
   dotCount: DotsSize = 50,
-  botDifficulty?: DotBotDifficulty
+  botDifficulty?: DotBotDifficulty,
+  playerCount: DotsPlayerCount = 2
 ): DotsAndBoxesState {
-  const { cols, rows } = getDotsDimensions(dotCount);
+  const safeDotCount = sanitizeDotsSize(dotCount, 50);
+  const safePlayerCount = sanitizeDotsPlayerCount(playerCount, 2);
+  const { cols, rows } = getDotsDimensions(safeDotCount);
   const hCount = rows * (cols - 1);
   const vCount = (rows - 1) * cols;
   const boxCount = (rows - 1) * (cols - 1);
 
   return {
-    dotCount,
+    dotCount: safeDotCount,
+    playerCount: safePlayerCount,
     cols,
     rows,
     hEdges: Array(hCount).fill(null),
     vEdges: Array(vCount).fill(null),
     boxes: Array(boxCount).fill(null),
-    scores: [0, 0],
+    scores: Array(safePlayerCount).fill(0),
     turnSeat: 0,
     lastEdge: null,
     lastClaimedBoxes: [],
     winnerSeat: null,
+    winners: [],
     isDraw: false,
     botDifficulty,
     botMood: 'idle',
     botMessage: botDifficulty
-      ? `Sharp pencils ready! Playing on ${dotCount} dots (${botDifficulty}).`
+      ? `Sharp pencils ready! Playing on ${safeDotCount} dots (${botDifficulty}).`
       : '',
   };
 }
@@ -53,8 +94,8 @@ export function getBoxEdges(
 }
 
 export function countBoxSides(
-  hEdges: Array<0 | 1 | null>,
-  vEdges: Array<0 | 1 | null>,
+  hEdges: Array<DotsPlayerSeat | null>,
+  vEdges: Array<DotsPlayerSeat | null>,
   cols: number,
   br: number,
   bc: number
@@ -95,7 +136,7 @@ export function getAdjacentBoxes(
 
 export function applyDotsMove(
   state: DotsAndBoxesState,
-  seat: 0 | 1,
+  seat: DotsPlayerSeat,
   type: 'h' | 'v',
   index: number,
   botReaction?: { mood: DotBotMood; message: string }
@@ -110,6 +151,10 @@ export function applyDotsMove(
   | { ok: false; error: string } {
   if (state.winnerSeat !== null || state.isDraw) {
     return { ok: false, error: 'Match is already finished.' };
+  }
+  const playerCount = sanitizeDotsPlayerCount(state.playerCount ?? state.scores.length, 2);
+  if (seat < 0 || seat >= playerCount) {
+    return { ok: false, error: 'Invalid player seat.' };
   }
   if (state.turnSeat !== seat) {
     return { ok: false, error: 'Not your turn.' };
@@ -132,7 +177,8 @@ export function applyDotsMove(
   else nextVEdges[index] = seat;
 
   const nextBoxes = [...state.boxes];
-  const nextScores: [number, number] = [...state.scores] as [number, number];
+  const nextScores = [...state.scores];
+  while (nextScores.length < playerCount) nextScores.push(0);
   const claimedBoxes: number[] = [];
 
   const adjacent = getAdjacentBoxes(state.cols, state.rows, type, index);
@@ -149,15 +195,29 @@ export function applyDotsMove(
 
   const extraTurn = claimedBoxes.length > 0;
   const totalBoxes = nextBoxes.length;
-  const finished = nextScores[0] + nextScores[1] === totalBoxes;
+  const totalClaimed = nextScores.reduce((sum, val) => sum + val, 0);
+  const finished = totalClaimed === totalBoxes;
 
-  let winnerSeat: 0 | 1 | null = null;
+  let winnerSeat: DotsPlayerSeat | null = null;
+  let winners: DotsPlayerSeat[] = [];
   let isDraw = false;
   if (finished) {
-    if (nextScores[0] > nextScores[1]) winnerSeat = 0;
-    else if (nextScores[1] > nextScores[0]) winnerSeat = 1;
-    else isDraw = true;
+    const maxScore = Math.max(...nextScores);
+    winners = nextScores
+      .map((s, idx) => (s === maxScore ? (idx as DotsPlayerSeat) : null))
+      .filter((x): x is DotsPlayerSeat => x !== null);
+    if (winners.length === 1) {
+      winnerSeat = winners[0];
+    } else {
+      isDraw = true;
+    }
   }
+
+  const nextTurnSeat: DotsPlayerSeat = finished
+    ? seat
+    : extraTurn
+      ? seat
+      : (((seat + 1) % playerCount) as DotsPlayerSeat);
 
   // Automatic context-aware DotBot mood if human just played
   let nextMood = botReaction?.mood ?? state.botMood;
@@ -168,12 +228,12 @@ export function applyDotsMove(
       if (winnerSeat === 0) {
         nextMood = 'gg';
         nextMessage = 'Great match! You out-sketched me on the final grid.';
-      } else if (winnerSeat === 1) {
+      } else if (winnerSeat !== null) {
         nextMood = 'smug';
         nextMessage = 'Grid complete! Good game—want a rematch?';
       } else {
         nextMood = 'happy';
-        nextMessage = 'Dead even! Every pencil stroke counted.';
+        nextMessage = 'Tie finish! Every pencil stroke counted.';
       }
     } else if (claimedBoxes.length >= 2) {
       nextMood = 'surprised';
@@ -182,7 +242,6 @@ export function applyDotsMove(
       nextMood = 'focused';
       nextMessage = 'Clean box! You earned an extra turn.';
     } else {
-      // Check if human left a 3-sided box open for DotBot
       const boxCols = state.cols - 1;
       const boxRows = state.rows - 1;
       let openedCount = 0;
@@ -210,14 +269,16 @@ export function applyDotsMove(
     finished,
     state: {
       ...state,
+      playerCount,
       hEdges: nextHEdges,
       vEdges: nextVEdges,
       boxes: nextBoxes,
       scores: nextScores,
-      turnSeat: finished ? seat : extraTurn ? seat : seat === 0 ? 1 : 0,
+      turnSeat: nextTurnSeat,
       lastEdge: { type, index, seat },
       lastClaimedBoxes: claimedBoxes,
       winnerSeat,
+      winners,
       isDraw,
       botMood: nextMood,
       botMessage: nextMessage,

@@ -66,18 +66,18 @@
 }
 
 .bg-notebook-sheet {
-  background-color: #FFFDF9;
+  background-color: rgba(255, 253, 249, 0.12);
   background-image:
-    linear-gradient(90deg, transparent 34px, rgba(225, 29, 72, 0.14) 34px, rgba(225, 29, 72, 0.14) 35.5px, transparent 35.5px),
-    linear-gradient(to bottom, rgba(59, 130, 246, 0.09) 1px, transparent 1px);
+    linear-gradient(90deg, transparent 34px, rgba(225, 29, 72, 0.11) 34px, rgba(225, 29, 72, 0.11) 35.5px, transparent 35.5px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.075) 1px, transparent 1px);
   background-size: 100% 100%, 100% 28px;
 }
 
 .bg-graph-sheet {
-  background-color: #FFFDF9;
+  background-color: rgba(255, 253, 249, 0.12);
   background-image:
-    linear-gradient(to right, rgba(30, 127, 107, 0.09) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 127, 107, 0.09) 1px, transparent 1px);
+    linear-gradient(to right, rgba(30, 127, 107, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 127, 107, 0.075) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 
@@ -88,18 +88,38 @@
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  opacity: 0.035;
+  opacity: 0.03;
   background-image: radial-gradient(#1E242B 0.7px, transparent 0.7px);
   background-size: 6px 6px;
 }
 
-/* Hand-drawn paper cards and buttons (compositor-friendly transform lift) */
+/* Ultra-Clear Transparent Glass Surfaces over Living Paper */
 .paper-card {
-  background-color: #FFFDF9;
-  border: 1.5px solid #2C3440;
-  border-radius: 14px;
-  box-shadow: 3px 4px 0px rgba(30, 36, 43, 0.14), 0 8px 20px rgba(84, 66, 40, 0.06);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+  background: linear-gradient(145deg, rgba(255, 253, 249, 0.16) 0%, rgba(255, 253, 249, 0.06) 100%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(30, 36, 43, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.paper-card.bg-notebook-sheet {
+  background-color: transparent;
+  background-image:
+    linear-gradient(90deg, transparent 34px, rgba(225, 29, 72, 0.11) 34px, rgba(225, 29, 72, 0.11) 35.5px, transparent 35.5px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.075) 1px, transparent 1px),
+    linear-gradient(145deg, rgba(255, 253, 249, 0.14) 0%, rgba(255, 253, 249, 0.05) 100%);
+  background-size: 100% 100%, 100% 28px, 100% 100%;
+}
+
+.paper-card.bg-graph-sheet {
+  background-color: transparent;
+  background-image:
+    linear-gradient(to right, rgba(30, 127, 107, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 127, 107, 0.075) 1px, transparent 1px),
+    linear-gradient(145deg, rgba(255, 253, 249, 0.14) 0%, rgba(255, 253, 249, 0.05) 100%);
+  background-size: 22px 22px, 22px 22px, 100% 100%;
 }
 
 .paper-card-interactive {
@@ -111,17 +131,75 @@
 }
 
 .paper-card-soft {
-  background-color: #F7F0E1;
-  border: 1.5px solid rgba(44, 52, 64, 0.45);
+  background: rgba(255, 253, 249, 0.10);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   border-radius: 12px;
-  box-shadow: 2px 3px 0px rgba(30, 36, 43, 0.09);
+  box-shadow: 0 3px 12px rgba(30, 36, 43, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* Dedicated Almost-Clear Glass Game Cards & Tabs (glitch-free isolated backdrop layer) */
+.glass-game-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: rgba(255, 253, 249, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(30, 36, 43, 0.05);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.glass-game-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.glass-game-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-game-card:hover {
+    background-color: rgba(255, 253, 249, 0.14);
+    border-color: rgba(255, 255, 255, 0.62);
+    box-shadow: 0 8px 22px rgba(29, 99, 184, 0.09);
+  }
+}
+
+.glass-game-card-selected {
+  background-color: rgba(219, 234, 254, 0.16);
+  border-color: rgba(29, 99, 184, 0.52);
+  box-shadow:
+    0 0 16px rgba(29, 99, 184, 0.16),
+    0 6px 20px rgba(29, 99, 184, 0.10);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-game-card-selected:hover {
+    background-color: rgba(219, 234, 254, 0.20);
+    border-color: rgba(29, 99, 184, 0.62);
+  }
 }
 
 .paper-btn {
-  border: 1.5px solid #1E242B;
+  border: 1.5px solid rgba(30, 36, 43, 0.72);
   border-radius: 11px;
-  box-shadow: 2px 3px 0px rgba(30, 36, 43, 0.18);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, opacity 0.16s ease;
+  box-shadow: 2px 3px 0px rgba(30, 36, 43, 0.14);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, opacity 0.15s ease;
 }
 
 .paper-btn:hover:not(:disabled) {
@@ -129,7 +207,11 @@
 }
 
 .paper-btn:active:not(:disabled) {
-  transform: translate3d(1px, 2px, 0);
+  transform: translate3d(1px, 2px, 0) scale(0.975);
+}
+
+.paper-card-interactive:active {
+  transform: translate3d(0, 1px, 0) scale(0.985);
 }
 
 /* True normalized SVG path drawing (requires pathLength="100" on SVG geometry) */
@@ -194,6 +276,192 @@
   }
 }
 
+/* Score & Turn feedback pops */
+@keyframes score-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.24) translate3d(0, -2px, 0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes turn-pop {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, 3px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Full-Page Living Notebook Background Animations (compositor-only) */
+@keyframes living-drift-slow {
+  0%, 100% {
+    transform: translate3d(-14px, 0, 0);
+  }
+  50% {
+    transform: translate3d(22px, -6px, 0);
+  }
+}
+
+@keyframes living-drift-reverse {
+  0%, 100% {
+    transform: translate3d(16px, 0, 0);
+  }
+  50% {
+    transform: translate3d(-18px, 6px, 0);
+  }
+}
+
+@keyframes living-float-gentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translate3d(6px, -10px, 0) rotate(2deg);
+  }
+}
+
+@keyframes living-float-bob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+  }
+  33% {
+    transform: translate3d(8px, -9px, 0) rotate(2.5deg);
+  }
+  66% {
+    transform: translate3d(-5px, -4px, 0) rotate(-1deg);
+  }
+}
+
+@keyframes living-float-spin {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(7px, -9px, 0) rotate(14deg);
+  }
+}
+
+@keyframes living-waterfall-flow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes living-ripple-pulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  82% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+}
+
+@keyframes living-mist-puff {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) scale(1.15);
+    opacity: 0.85;
+  }
+}
+
+@keyframes living-butterfly-path {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate3d(14px, -12px, 0) rotate(4deg);
+  }
+  50% {
+    transform: translate3d(24px, 2px, 0) rotate(7deg);
+  }
+  75% {
+    transform: translate3d(9px, 11px, 0) rotate(-4deg);
+  }
+}
+
+@keyframes living-butterfly-wings {
+  0%, 100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.58);
+  }
+}
+
+@keyframes living-bird-glide {
+  0%, 100% {
+    transform: translate3d(-12px, 4px, 0);
+  }
+  50% {
+    transform: translate3d(18px, -8px, 0);
+  }
+}
+
+@keyframes living-plane-glide {
+  0%, 100% {
+    transform: translate3d(-16px, 8px, 0) rotate(-3deg);
+    opacity: 0.52;
+  }
+  50% {
+    transform: translate3d(20px, -10px, 0) rotate(3deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes living-leaf-fall {
+  0% {
+    transform: translate3d(-10px, -24px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(22px, 50vh, 0) rotate(130deg);
+    opacity: 0.72;
+  }
+  88% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-14px, 104vh, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+@keyframes living-sparkle-twinkle {
+  0%, 100% {
+    transform: scale(0.75) rotate(0deg);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.12) rotate(16deg);
+    opacity: 0.88;
+  }
+}
+
 /* Progressive nav pencil underline */
 @keyframes underline-sketch {
   0% {
@@ -206,43 +474,66 @@
   }
 }
 
-/* Game card illustration loops (clean normalized 0..100 strokes) */
+/* 8 Individual Game Card Preview Animations */
 @keyframes card-draw-loop {
-  0%, 8% {
+  0% {
     stroke-dashoffset: 100;
+    opacity: 0.4;
   }
-  52%, 86% {
+  12% {
+    opacity: 1;
+  }
+  52%, 82% {
     stroke-dashoffset: 0;
+    opacity: 1;
   }
-  96%, 100% {
-    stroke-dashoffset: 100;
+  94%, 100% {
+    stroke-dashoffset: 0;
+    opacity: 0.25;
   }
 }
 
 @keyframes card-dot-pop {
-  0%, 6% {
-    transform: scale(0.4);
-    opacity: 0.3;
+  0%, 100% {
+    transform: scale(0.88);
+    opacity: 0.8;
   }
-  20%, 86% {
-    transform: scale(1);
+  50% {
+    transform: scale(1.06);
     opacity: 1;
   }
-  96%, 100% {
-    transform: scale(0.4);
-    opacity: 0.3;
+}
+
+@keyframes card-gentle-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes card-digit-wave {
+  0%, 100% {
+    transform: translate3d(0, 1.5px, 0);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0);
   }
 }
 
 @keyframes card-flip-loop {
-  0%, 15% {
-    transform: perspective(400px) rotateY(0deg);
+  0%, 20% {
+    transform: scaleX(1);
   }
-  35%, 78% {
-    transform: perspective(400px) rotateY(12deg) translateY(-2px);
+  34% {
+    transform: scaleX(0.16);
   }
-  92%, 100% {
-    transform: perspective(400px) rotateY(0deg);
+  50%, 84% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(1);
   }
 }
 
@@ -250,11 +541,56 @@
   0%, 18% {
     transform: translate3d(0, 0, 0);
   }
-  40%, 75% {
-    transform: translate3d(14px, 0, 0);
+  45%, 70% {
+    transform: translate3d(6px, 0, 0);
   }
-  90%, 100% {
+  92%, 100% {
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes card-2048-combine-pop {
+  0%, 40% {
+    transform: scale(0.96);
+    opacity: 0.82;
+  }
+  55%, 78% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  92%, 100% {
+    transform: scale(0.96);
+    opacity: 0.82;
+  }
+}
+
+@keyframes card-rps-gesture {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  35% {
+    transform: translate3d(0, -4px, 0) rotate(-6deg);
+  }
+  65% {
+    transform: translate3d(0, 1px, 0) rotate(4deg);
+  }
+}
+
+@keyframes card-reel-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes card-bingo-ball-bounce {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
   }
 }
 
@@ -280,36 +616,143 @@
   animation: tile-merge 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-score-bump {
+  animation: score-bump 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-turn-pop {
+  animation: turn-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .animate-underline-sketch {
   transform-origin: left center;
   animation: underline-sketch 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Living Background Motion Classes */
+.living-notebook-bg {
+  contain: layout style paint;
+}
+
+.living-drift-slow {
+  animation: living-drift-slow 16s ease-in-out infinite;
+}
+
+.living-drift-reverse {
+  animation: living-drift-reverse 19s ease-in-out infinite;
+}
+
+.living-float-gentle {
+  animation: living-float-gentle 7.5s ease-in-out infinite;
+}
+
+.living-float-bob {
+  animation: living-float-bob 8.2s ease-in-out infinite;
+}
+
+.living-float-spin {
+  animation: living-float-spin 11s ease-in-out infinite;
+}
+
+.living-waterfall-stream {
+  animation: living-waterfall-flow 1.3s linear infinite;
+}
+
+.living-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: living-ripple-pulse 2.2s ease-out infinite;
+}
+
+.living-mist {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: living-mist-puff 2.6s ease-in-out infinite;
+}
+
+.living-butterfly-path {
+  animation: living-butterfly-path 9.5s ease-in-out infinite;
+}
+
+.living-butterfly-wings {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: living-butterfly-wings 0.42s ease-in-out infinite;
+}
+
+.living-bird-glide {
+  animation: living-bird-glide 8.8s ease-in-out infinite;
+}
+
+.living-plane-glide {
+  animation: living-plane-glide 10.5s ease-in-out infinite;
+}
+
+.living-leaf-fall {
+  animation: living-leaf-fall 19s linear infinite;
+}
+
+.living-sparkle-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: living-sparkle-twinkle 4.4s ease-in-out infinite;
+}
+
+/* Individual 8 Game Card Preview Animations (active gently on mobile & desktop) */
 .card-sketch-stroke {
   stroke-dasharray: 100;
   stroke-dashoffset: 0;
+  animation: card-draw-loop 4.8s ease-in-out infinite;
 }
 
-.group:hover .card-sketch-stroke,
-.card-sketch-active .card-sketch-stroke {
-  animation: card-draw-loop 3.6s cubic-bezier(0.35, 0.05, 0.25, 1) infinite;
-}
-
-.group:hover .card-dot-anim,
-.card-sketch-active .card-dot-anim {
+.card-dot-anim {
   transform-box: fill-box;
   transform-origin: center;
-  animation: card-dot-pop 3.6s ease-out infinite;
+  animation: card-dot-pop 3.2s ease-in-out infinite;
 }
 
-.group:hover .card-flip-anim,
-.card-sketch-active .card-flip-anim {
-  animation: card-flip-loop 3.2s ease-in-out infinite;
+.card-gentle-float {
+  animation: card-gentle-float 3.2s ease-in-out infinite;
 }
 
-.group:hover .card-slide-anim,
-.card-sketch-active .card-slide-anim {
-  animation: card-2048-slide 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.card-digit-wave {
+  animation: card-digit-wave 2.6s ease-in-out infinite;
+}
+
+.card-flip-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-flip-loop 3.6s ease-in-out infinite;
+}
+
+.card-slide-anim {
+  animation: card-2048-slide 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.card-merge-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-2048-combine-pop 3.6s ease-in-out infinite;
+}
+
+.card-rps-gesture {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-rps-gesture 2.8s ease-in-out infinite;
+}
+
+.card-reel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: card-reel-spin 6.5s linear infinite;
+}
+
+.card-bingo-ball {
+  animation: card-bingo-ball-bounce 2.2s ease-in-out infinite;
+}
+
+.living-bg-paused * {
+  animation-play-state: paused !important;
 }
 
 /* Fullscreen Mobile Game Lock */
@@ -342,13 +785,161 @@ body.game-fullscreen-lock {
   .animate-paper-flip,
   .animate-tile-pop,
   .animate-tile-merge,
+  .animate-score-bump,
+  .animate-turn-pop,
   .animate-underline-sketch,
+  .living-drift-slow,
+  .living-drift-reverse,
+  .living-float-gentle,
+  .living-float-bob,
+  .living-float-spin,
+  .living-waterfall-stream,
+  .living-ripple,
+  .living-mist,
+  .living-butterfly-path,
+  .living-butterfly-wings,
+  .living-bird-glide,
+  .living-plane-glide,
+  .living-leaf-fall,
+  .living-sparkle-twinkle,
   .card-sketch-stroke,
   .card-dot-anim,
+  .card-gentle-float,
+  .card-digit-swap-right,
+  .card-digit-swap-left,
   .card-flip-anim,
-  .card-slide-anim {
+  .card-slide-anim,
+  .card-merge-pop,
+  .card-rps-gesture,
+    .card-reel-spin,
+    .card-bingo-ball,
+    .animate-exit-overlay-in,
+    .animate-exit-overlay-out,
+    .animate-exit-dialog-in,
+    .animate-exit-dialog-out,
+    .animate-exit-dialog-pulse {
+      animation: none !important;
+      stroke-dashoffset: 0 !important;
+    }
+  }
+
+/* Exclusive DEMON CASTLE FOUNDER Gold & Royal Purple Glassmorphism Badge */
+@keyframes founder-aura {
+  0%, 100% {
+    box-shadow:
+      0 0 10px rgba(245, 158, 11, 0.24),
+      0 0 18px rgba(109, 40, 217, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 16px rgba(245, 158, 11, 0.42),
+      0 0 24px rgba(124, 58, 237, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+}
+
+@keyframes founder-crown-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(0, -1.5px, 0) rotate(3deg);
+  }
+}
+
+.founder-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.22) 0%,
+    rgba(109, 40, 217, 0.22) 55%,
+    rgba(217, 119, 6, 0.24) 100%
+  );
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1.5px solid rgba(217, 119, 6, 0.68);
+  color: #4C1D95;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 rgba(255, 253, 249, 0.72);
+  animation: founder-aura 4.2s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+.founder-badge-crown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: founder-crown-float 3.2s ease-in-out infinite;
+}
+
+.reduced-motion .founder-badge,
+.reduced-motion .founder-badge-crown {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .founder-badge,
+  .founder-badge-crown {
     animation: none !important;
-    stroke-dashoffset: 0 !important;
+  }
+}
+
+/* Android / touch mobile GPU optimization: avoid nested per-card backdrop-filter
+   blur layers while keeping the crisp translucent frosted-paper glass look */
+@media (hover: none) and (pointer: coarse) {
+  .paper-card {
+    background: linear-gradient(145deg, rgba(255, 253, 249, 0.56) 0%, rgba(255, 253, 249, 0.42) 100%);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: rgba(255, 255, 255, 0.68);
+  }
+
+  .paper-card.bg-notebook-sheet {
+    background-image:
+      linear-gradient(90deg, transparent 34px, rgba(225, 29, 72, 0.12) 34px, rgba(225, 29, 72, 0.12) 35.5px, transparent 35.5px),
+      linear-gradient(to bottom, rgba(59, 130, 246, 0.085) 1px, transparent 1px),
+      linear-gradient(145deg, rgba(255, 253, 249, 0.54) 0%, rgba(255, 253, 249, 0.40) 100%);
+  }
+
+  .paper-card.bg-graph-sheet {
+    background-image:
+      linear-gradient(to right, rgba(30, 127, 107, 0.085) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(30, 127, 107, 0.085) 1px, transparent 1px),
+      linear-gradient(145deg, rgba(255, 253, 249, 0.54) 0%, rgba(255, 253, 249, 0.40) 100%);
+  }
+
+  .paper-card-soft {
+    background: rgba(255, 253, 249, 0.50);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: rgba(255, 255, 255, 0.62);
+  }
+
+  .glass-game-card {
+    background-color: rgba(255, 253, 249, 0.48);
+    border-color: rgba(255, 255, 255, 0.65);
+  }
+
+  .glass-game-card::before {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .founder-badge {
+    background: linear-gradient(
+      135deg,
+      rgba(254, 243, 199, 0.90) 0%,
+      rgba(237, 233, 254, 0.90) 55%,
+      rgba(253, 230, 138, 0.92) 100%
+    );
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
 
@@ -370,3 +961,63 @@ body.game-fullscreen-lock {
 ::-webkit-scrollbar-thumb:hover {
   background: #8D816C;
 }
+
+/* Global Exit Confirmation Modal Animations (compositor-only) */
+@keyframes exit-overlay-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes exit-overlay-out {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes exit-dialog-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes exit-dialog-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+}
+
+@keyframes exit-dialog-pulse {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.022); }
+  55% { transform: scale(0.992); }
+}
+
+.animate-exit-overlay-in {
+  animation: exit-overlay-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-exit-overlay-out {
+  animation: exit-overlay-out 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-exit-dialog-in {
+  animation: exit-dialog-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-exit-dialog-out {
+  animation: exit-dialog-out 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-exit-dialog-pulse {
+  animation: exit-dialog-pulse 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+

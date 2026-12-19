@@ -1,6 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { Trophy } from 'lucide-react';
 import type { BingoViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
+import { FounderBadge } from '../FounderBadge.tsx';
 
 interface BingoGameProps {
   room: RoomViewState;
@@ -10,22 +12,86 @@ interface BingoGameProps {
 
 const LETTERS = ['B', 'I', 'N', 'G', 'O'];
 
+function countCompletedLines(marked: boolean[][]): number {
+  if (marked.length < 5) return 0;
+  let lines = 0;
+  for (let i = 0; i < 5; i++) {
+    if (marked[i]?.every(Boolean)) lines += 1;
+    if (marked.every((row) => Boolean(row?.[i]))) lines += 1;
+  }
+  if ([0, 1, 2, 3, 4].every((i) => Boolean(marked[i]?.[i]))) lines += 1;
+  if ([0, 1, 2, 3, 4].every((i) => Boolean(marked[i]?.[4 - i]))) lines += 1;
+  return lines;
+}
+
+function countMarkedSquares(marked: boolean[][]): number {
+  let count = 0;
+  for (const row of marked) {
+    for (const cell of row) {
+      if (cell) count += 1;
+    }
+  }
+  return count;
+}
+
 export function BingoGame({ room, state, onAction }: BingoGameProps) {
   const mySeat = room.mySeat ?? 0;
   const opponent = room.players.find((p) => p.seat !== mySeat);
 
+  const prevCalledCountRef = useRef<number>(state.calledNumbers.length);
+  const prevMarkedCountRef = useRef<number>(countMarkedSquares(state.markedCells));
+  const prevCompletedLinesRef = useRef<number>(countCompletedLines(state.markedCells));
+  const prevFalseMsgRef = useRef<string | null>(state.falseClaimMessage);
+
+  useEffect(() => {
+    let timerId: number | null = null;
+    const calledCount = state.calledNumbers.length;
+    const markedCount = countMarkedSquares(state.markedCells);
+    const completedLines = countCompletedLines(state.markedCells);
+
+    if (calledCount > prevCalledCountRef.current && room.status === 'playing') {
+      soundEngine.playBingoBall();
+    }
+
+    if (markedCount > prevMarkedCountRef.current && room.status === 'playing') {
+      const gainedNewLine = completedLines > prevCompletedLinesRef.current;
+      timerId = window.setTimeout(() => {
+        if (gainedNewLine) {
+          soundEngine.playLineComplete();
+        } else {
+          soundEngine.playMatchPop();
+        }
+      }, 75);
+    }
+
+    prevCalledCountRef.current = calledCount;
+    prevMarkedCountRef.current = markedCount;
+    prevCompletedLinesRef.current = completedLines;
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [room.status, state.calledNumbers.length, state.markedCells]);
+
+  useEffect(() => {
+    if (state.falseClaimMessage && state.falseClaimMessage !== prevFalseMsgRef.current) {
+      soundEngine.playSoftFail();
+    }
+    prevFalseMsgRef.current = state.falseClaimMessage;
+  }, [state.falseClaimMessage]);
+
   const handleClaim = () => {
     if (room.status !== 'playing') return;
-    soundEngine.playReveal();
+    soundEngine.playConfirm();
     onAction('claimBingo');
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="lg:col-span-7 paper-card p-5 sm:p-7 space-y-5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+      <div className="lg:col-span-7 paper-card p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-3xl font-bold text-[#1E242B]">Your Paper BINGO Card</h2>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E242B]">Your Paper BINGO Card</h2>
             <p className="text-xs text-[#4F5965]">
               Called numbers are circled automatically with colored pencil. Hit Claim BINGO when a line completes!
             </p>
@@ -81,7 +147,9 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
         </div>
 
         {state.falseClaimMessage && (
-          <div className="text-center text-xs font-bold text-[#BE123C]">{state.falseClaimMessage}</div>
+          <div key={state.falseClaimMessage} className="text-center text-xs font-bold text-[#BE123C] animate-paper-settle">
+            {state.falseClaimMessage}
+          </div>
         )}
 
         <div className="flex justify-center pt-1">
@@ -89,7 +157,7 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
             type="button"
             disabled={room.status !== 'playing'}
             onClick={handleClaim}
-            className="paper-btn px-6 py-3 bg-[#1E7F6B] hover:bg-[#176857] disabled:opacity-45 text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer min-h-[46px]"
+            className="paper-btn px-7 py-3 bg-[#1E7F6B] hover:bg-[#176857] disabled:opacity-45 text-[#FFFDF9] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer min-h-[48px]"
           >
             <Trophy className="w-4 h-4" />
             <span>Claim BINGO!</span>
@@ -97,36 +165,42 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
         </div>
       </div>
 
-      <div className="lg:col-span-5 paper-card bg-notebook-sheet p-5 sm:p-6 space-y-5">
-        <div className="pl-4 space-y-4">
+      <div className="lg:col-span-5 paper-card bg-notebook-sheet p-4 sm:p-6 space-y-4">
+        <div className="pl-2 sm:pl-4 space-y-4">
           <div className="flex items-center justify-between border-b border-[#1E242B]/15 pb-3">
-            <h3 className="font-display text-2xl font-bold text-[#1E242B]">Number Caller Slip</h3>
+            <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1E242B]">Number Caller Slip</h3>
             <span className="text-xs font-bold text-[#5B6472] tabular-nums">
               {state.calledNumbers.length} / 75 Drawn
             </span>
           </div>
 
-          <div className="paper-card-soft p-5 text-center">
+          <div className="paper-card-soft p-4 sm:p-5 text-center">
             <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Latest Drawn Number</div>
-            <div className="font-display text-6xl font-bold text-[#BE123C] tabular-nums mt-1">
+            <div
+              key={`bingo-last-${state.lastCalled ?? 'none'}`}
+              className="font-display text-5xl sm:text-6xl font-bold text-[#BE123C] tabular-nums mt-1 animate-score-bump"
+            >
               {state.lastCalled ?? '--'}
             </div>
           </div>
 
           {opponent && (
-            <div className="text-xs font-semibold text-[#4F5965] flex justify-between px-1">
-              <span>{opponent.name} marked squares:</span>
+            <div className="text-xs font-semibold text-[#4F5965] flex justify-between items-center gap-2 px-1">
+              <span className="inline-flex items-center gap-1.5 flex-wrap">
+                <span>{opponent.name} marked squares:</span>
+                {opponent.isFounder && <FounderBadge label={opponent.founderBadge} size="xs" compact />}
+              </span>
               <span className="font-bold text-[#1E242B] tabular-nums">{state.opponentMarkedCount} / 25</span>
             </div>
           )}
 
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472] mb-2">Drawn History</div>
-            <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto">
+            <div className="flex flex-wrap gap-1.5 max-h-28 lg:max-h-56 overflow-y-auto">
               {[...state.calledNumbers].reverse().map((n) => (
                 <span
                   key={n}
-                  className="w-9 h-9 rounded-full bg-[#FFFDF9] border border-[#1E242B]/60 flex items-center justify-center font-display text-base font-bold text-[#1E242B] tabular-nums"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#1E242B]/60 flex items-center justify-center font-display text-sm sm:text-base font-bold text-[#1E242B] tabular-nums"
                 >
                   {n}
                 </span>
