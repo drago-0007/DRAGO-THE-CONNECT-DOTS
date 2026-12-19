@@ -49,11 +49,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK (API 35)
+            - name: Setup Android SDK (API 35)
         uses: android-actions/setup-android@v3
         with:
-                    packages: "platforms;android-35,build-tools;35.0.0"
-
+          packages: platforms;android-35 build-tools;35.0.0
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
