@@ -28,6 +28,7 @@ import {
 interface SettingsViewProps {
   settings: UserSettings;
   onChange: (next: UserSettings) => void;
+  onOpenAppearance?: () => void;
   onRequestExit?: () => void;
 }
 
@@ -270,7 +271,7 @@ function GameColorsLivePreview({ colors }: { colors: GameColorSettings }) {
   );
 }
 
-export function SettingsView({ settings, onChange, onRequestExit }: SettingsViewProps) {
+export function SettingsView({ settings, onChange, onOpenAppearance, onRequestExit }: SettingsViewProps) {
   const sfxVolume = settings.sfxVolume ?? 0.85;
   const savedColors = settings.gameColors ?? loadGameColors();
   const [draftColors, setDraftColors] = useState<GameColorSettings>(() => ({ ...savedColors }));
@@ -322,6 +323,34 @@ export function SettingsView({ settings, onChange, onRequestExit }: SettingsView
             </p>
           </div>
         </div>
+
+        {onOpenAppearance && (
+          <div className="rounded-2xl border-2 border-[#6D28D9]/40 bg-gradient-to-r from-[#1E1B4B]/90 via-[#3B0764]/88 to-[#7F1D1D]/85 p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FDE68A]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Three-Tier Special Effects</span>
+              </div>
+              <h2 className="font-crest text-xl font-bold tracking-wide">
+                Effects &amp; Appearance Studio
+              </h2>
+              <p className="text-xs text-white/80">
+                Customize intro animations, metallic names, dragon avatars, frames, crowns, victory effects, themes, and tier audio.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playMenuOpen();
+                onOpenAppearance();
+              }}
+              className="paper-btn px-4 py-2.5 bg-[#F59E0B] hover:bg-[#D97706] text-[#111827] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px] shrink-0"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Open Effects Studio</span>
+            </button>
+          </div>
+        )}
 
         {/* GAME COLOUR CUSTOMIZATION */}
         <div className="paper-card-soft p-4 sm:p-5 space-y-5">

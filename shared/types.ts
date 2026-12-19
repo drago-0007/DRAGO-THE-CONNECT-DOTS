@@ -136,10 +136,31 @@ export const GAME_CATALOG: GameMetadata[] = [
 
 export type AccountAuthProvider = 'guest' | 'email' | 'google' | 'token';
 export type AccountRole = 'player' | 'founder';
+export type IdentityTier = 'founder' | 'vip' | 'player';
 export type FriendRelationStatus = 'pending_incoming' | 'pending_outgoing' | 'accepted' | 'blocked';
 
 export const FOUNDER_BADGE_LABEL = '👑 DEMON CASTLE FOUNDER';
 export const VIP_BADGE_LABEL = '💎 DEMON CASTLE VIP';
+export const PLAYER_BADGE_LABEL = '✦ FANTASY CHALLENGER';
+
+export interface TierAppearanceConfig {
+  introAnimation: string;
+  nameStyle: string;
+  nameFont: 'crest' | 'display' | 'signature' | 'sans' | 'mono';
+  nameSizeScale: number;
+  titleLabel: string;
+  avatarFrame: string;
+  profileBackground: string;
+  profileBorder: string;
+  crownDesign: string;
+  badgeStyle: string;
+  dragonAvatar: string;
+  gameplayEffect: string;
+  victoryEffect: string;
+  defeatEffect: string;
+  soundPack: 'founder' | 'vip' | 'player';
+  bgTheme: string;
+}
 
 export interface PlayerProfile {
   id: string;
@@ -169,6 +190,7 @@ export interface PlayerProfile {
   instagramUsername?: string | null;
   instagramUrl?: string | null;
   instagramVisible?: boolean;
+  appearance?: TierAppearanceConfig | null;
   updatedAt?: number;
 }
 
@@ -258,6 +280,7 @@ export interface RoomPlayer {
   founderEffectsEnabled?: boolean;
   isVip?: boolean;
   vipBadge?: string | null;
+  appearance?: TierAppearanceConfig | null;
 }
 
 export interface RoomSummary {
@@ -325,6 +348,7 @@ export interface UserSettings {
   graphicsQuality?: GraphicsQuality;
   skyTheme?: SkyMoodTheme;
   gameColors?: GameColorSettings;
+  appearance?: TierAppearanceConfig;
 }
 
 // Per-game public/player-scoped client state interfaces

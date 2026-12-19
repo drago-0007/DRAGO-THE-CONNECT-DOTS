@@ -1,6 +1,7 @@
 import { Crown, History, Home, Info, Play, Settings, User, Users } from 'lucide-react';
 import { FounderBadge } from './FounderBadge.tsx';
 import { LogoConnectDotsMark } from './PaperIllustrations.tsx';
+import { TierBadge } from './TierIdentityBadges.tsx';
 
 export type NavTab = 'dashboard' | 'rooms' | 'history' | 'profile' | 'founder' | 'about' | 'settings';
 
@@ -9,6 +10,7 @@ interface TopBarProps {
   inActiveMatch: boolean;
   isFounder?: boolean;
   founderBadge?: string | null;
+  isVip?: boolean;
   onSelectTab: (tab: NavTab) => void;
   onQuickMatch: () => void;
 }
@@ -28,6 +30,7 @@ export function TopBar({
   inActiveMatch,
   isFounder = false,
   founderBadge,
+  isVip = false,
   onSelectTab,
   onQuickMatch,
 }: TopBarProps) {
@@ -75,7 +78,7 @@ export function TopBar({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            {isFounder && (
+            {isFounder ? (
               <button
                 type="button"
                 onClick={() => onSelectTab('founder')}
@@ -84,7 +87,16 @@ export function TopBar({
               >
                 <FounderBadge label={founderBadge} size="xs" compact />
               </button>
-            )}
+            ) : isVip ? (
+              <button
+                type="button"
+                onClick={() => onSelectTab('founder')}
+                className="hidden sm:inline-flex cursor-pointer"
+                title="Open VIP Sanctuary"
+              >
+                <TierBadge tier="vip" size="xs" compact />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={onQuickMatch}

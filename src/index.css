@@ -1522,7 +1522,321 @@ body.game-fullscreen-lock {
   .fantasy-tree-sway,
   .fantasy-sky-overlay,
   .fantasy-btn-glow,
-  .fantasy-rainbow-shimmer {
+  .fantasy-rainbow-shimmer,
+  .tier-name-glow-pulse,
+  .tier-name-vip-gold,
+  .tier-frame-founder-dragon,
+  .tier-frame-founder-gold,
+  .tier-frame-founder-ember,
+  .tier-frame-vip-royal,
+  .tier-border-founder-flame,
+  .tier-border-vip-royal,
+  .tier-badge-vip,
+  .tier-entrance-cinematic,
+  .tier-intro-lightning,
+  .tier-intro-fire,
+  .tier-intro-vip-curtain,
+  .tier-intro-player-fade {
     animation: none !important;
   }
 }
+
+/* ==================== Three-Tier Visual Identity System ==================== */
+
+.font-signature {
+  font-family: 'Georgia', 'Palatino Linotype', 'Book Antiqua', serif;
+  font-style: italic;
+  letter-spacing: 0.02em;
+}
+
+/* Name Styles — Founder (Black / Crimson / Gold / Silver) */
+.tier-name-black-metal {
+  background: linear-gradient(180deg, #4B5563 0%, #111827 52%, #030712 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.28));
+}
+
+.tier-name-crimson {
+  color: #EF4444;
+  text-shadow: 0 0 12px rgba(220, 38, 38, 0.55), 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.tier-name-black-red {
+  background: linear-gradient(95deg, #0F172A 0%, #7F1D1D 42%, #EF4444 75%, #991B1B 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 6px rgba(220, 38, 38, 0.45));
+}
+
+.tier-name-gold-red {
+  background: linear-gradient(95deg, #FDE047 0%, #F59E0B 38%, #DC2626 82%, #991B1B 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 8px rgba(245, 158, 11, 0.42));
+}
+
+.tier-name-silver-metal {
+  background: linear-gradient(180deg, #FFFFFF 0%, #CBD5E1 48%, #64748B 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.4));
+}
+
+@keyframes tier-crimson-pulse {
+  0%, 100% {
+    opacity: 0.96;
+    filter: drop-shadow(0 0 6px rgba(220, 38, 38, 0.55));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.72));
+  }
+}
+
+.tier-name-glow-pulse {
+  background: linear-gradient(90deg, #FCA5A5 0%, #EF4444 45%, #FBBF24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tier-crimson-pulse 2.6s ease-in-out infinite;
+}
+
+/* Name Styles — VIP (Purple & Gold) */
+@keyframes tier-vip-shimmer {
+  0%, 100% {
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.48));
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(253, 224, 71, 0.78));
+  }
+}
+
+.tier-name-vip-gold {
+  background: linear-gradient(95deg, #FEF08A 0%, #F59E0B 50%, #D97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tier-vip-shimmer 3s ease-in-out infinite;
+}
+
+.tier-name-vip-royal {
+  background: linear-gradient(95deg, #C084FC 0%, #9333EA 45%, #F59E0B 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 6px rgba(147, 51, 234, 0.35));
+}
+
+/* Name Styles — Normal Player (Blue & Purple Magic) */
+.tier-name-player-magic {
+  background: linear-gradient(95deg, #2563EB 0%, #4F46E5 50%, #7C3AED 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tier-name-player-glow {
+  color: #4F46E5;
+  text-shadow: 0 0 8px rgba(99, 102, 241, 0.35);
+}
+
+/* Avatar Frames */
+@keyframes tier-frame-founder-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px #09090B, 0 0 12px rgba(220, 38, 38, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 2px #F59E0B, 0 0 20px rgba(220, 38, 38, 0.85);
+  }
+}
+
+@keyframes tier-frame-vip-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px #7C3AED, 0 0 10px rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 2px #FBBF24, 0 0 16px rgba(147, 51, 234, 0.72);
+  }
+}
+
+.tier-frame-founder-dragon {
+  border: 2.5px solid #DC2626 !important;
+  animation: tier-frame-founder-pulse 2.8s ease-in-out infinite;
+}
+
+.tier-frame-founder-gold {
+  border: 2.5px solid #F59E0B !important;
+  animation: tier-frame-founder-pulse 3.1s ease-in-out infinite;
+}
+
+.tier-frame-founder-ember {
+  border: 2.5px solid #991B1B !important;
+  animation: tier-frame-founder-pulse 2.4s ease-in-out infinite;
+}
+
+.tier-frame-vip-royal {
+  border: 2.5px solid #D97706 !important;
+  animation: tier-frame-vip-pulse 3.2s ease-in-out infinite;
+}
+
+.tier-frame-vip-amethyst {
+  border: 2.5px solid #9333EA !important;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65), 0 0 12px rgba(147, 51, 234, 0.45);
+}
+
+.tier-frame-player-star {
+  border: 2px solid #6366F1 !important;
+  box-shadow: 0 0 10px rgba(99, 102, 241, 0.35);
+}
+
+.tier-frame-player-ink {
+  border: 2px solid #4F46E5 !important;
+}
+
+/* Profile Card Animated Borders */
+.tier-border-founder-flame {
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.5), 0 12px 34px rgba(220, 38, 38, 0.34);
+  animation: tier-frame-founder-pulse 3.4s ease-in-out infinite;
+}
+
+.tier-border-vip-royal {
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.48), 0 10px 26px rgba(124, 58, 237, 0.28);
+  animation: tier-frame-vip-pulse 3.8s ease-in-out infinite;
+}
+
+/* Tier Badges */
+@keyframes tier-badge-vip-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.55), 0 2px 8px rgba(124, 58, 237, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.9), 0 2px 14px rgba(217, 119, 6, 0.55);
+  }
+}
+
+.tier-badge-vip {
+  background: linear-gradient(120deg, #4C1D95 0%, #7C3AED 55%, #B45309 100%);
+  color: #FEF3C7;
+  border: 1px solid rgba(253, 224, 71, 0.72);
+  animation: tier-badge-vip-glow 3s ease-in-out infinite;
+}
+
+.tier-badge-player {
+  background: linear-gradient(120deg, rgba(238, 242, 255, 0.95) 0%, rgba(237, 233, 254, 0.95) 100%);
+  color: #3730A3;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+}
+
+/* Intro Entrance Animations (compositor-only transform + opacity) */
+@keyframes tier-enter-cinematic {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tier-enter-lightning {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translateY(-8px);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  42% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tier-enter-fire {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(18px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.025) translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tier-enter-vip {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tier-enter-player {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tier-entrance-cinematic {
+  animation: tier-enter-cinematic 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tier-intro-lightning {
+  animation: tier-enter-lightning 0.55s ease-out both;
+}
+
+.tier-intro-fire {
+  animation: tier-enter-fire 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.tier-intro-vip-curtain {
+  animation: tier-enter-vip 0.55s ease-out both;
+}
+
+.tier-intro-player-fade {
+  animation: tier-enter-player 0.42s ease-out both;
+}
+
+.reduced-motion .tier-name-glow-pulse,
+.reduced-motion .tier-name-vip-gold,
+.reduced-motion .tier-frame-founder-dragon,
+.reduced-motion .tier-frame-founder-gold,
+.reduced-motion .tier-frame-founder-ember,
+.reduced-motion .tier-frame-vip-royal,
+.reduced-motion .tier-border-founder-flame,
+.reduced-motion .tier-border-vip-royal,
+.reduced-motion .tier-badge-vip,
+.reduced-motion .tier-entrance-cinematic,
+.reduced-motion .tier-intro-lightning,
+.reduced-motion .tier-intro-fire,
+.reduced-motion .tier-intro-vip-curtain,
+.reduced-motion .tier-intro-player-fade {
+  animation: none !important;
+}
+

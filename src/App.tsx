@@ -8,6 +8,7 @@ import type {
   PublicFounderProfile,
   RoomOptions,
   RoomViewState,
+  TierAppearanceConfig,
   UserSettings,
 } from '../shared/types.ts';
 import { GAME_CATALOG } from '../shared/types.ts';
@@ -19,6 +20,7 @@ import { ProfileView, type AccountProfilePatch } from './components/ProfileView.
 import { FounderVipView } from './components/FounderVipView.tsx';
 import { AboutView } from './components/AboutView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
+import { EffectsAppearanceView } from './components/EffectsAppearanceView.tsx';
 import { GameArena, type ArenaP2PStatus } from './components/GameArena.tsx';
 import { GameSetupModal } from './components/GameSetupModal.tsx';
 import { P2PConnectPanel, type P2PHostOfferRequest } from './components/P2PConnectPanel.tsx';
@@ -45,6 +47,11 @@ import {
 } from './utils/nativeAndroid.ts';
 import { loadProfileMedia, saveProfileMedia, type StoredProfileMedia } from './utils/profileMedia.ts';
 import { loadActiveVipSession, type StoredVipSession } from './utils/vipAuth.ts';
+import {
+  loadTierAppearance,
+  resolveEffectiveTier,
+  sanitizeAppearanceForTier,
+} from './utils/tierIdentity.ts';
 import { Capacitor } from '@capacitor/core';
 import {
   authFetchJson,
@@ -252,6 +259,7 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [localStats, setLocalStats] = useState<LocalPlayerStats>(() => loadLocalStats());
   const [localMatches, setLocalMatches] = useState<MatchRecord[]>(() => loadLocalMatches());
@@ -303,6 +311,30 @@ export default function App() {
     };
   }, [authAccount, profile, playerId, playerName, localStats, profileMedia, vipSession, settings.founderEffectsEnabled]);
 
+  const effectiveTier = useMemo(
+    () =>
+      resolveEffectiveTier({
+        isFounder: Boolean(effectiveProfile.isFounder),
+        accountRole: effectiveProfile.accountRole,
+        isVip: Boolean(effectiveProfile.isVip),
+        requireFounderRole: true,
+      }),
+    [effectiveProfile.isFounder, effectiveProfile.accountRole, effectiveProfile.isVip]
+  );
+
+  const [tierAppearance, setTierAppearance] = useState<TierAppearanceConfig>(() =>
+    loadTierAppearance('player')
+  );
+
+  useEffect(() => {
+    setTierAppearance(loadTierAppearance(effectiveTier));
+  }, [effectiveTier]);
+
+  const sanitizedAppearance = useMemo(
+    () => sanitizeAppearanceForTier(tierAppearance, effectiveTier),
+    [tierAppearance, effectiveTier]
+  );
+
   const localP2PPeer: P2PPeerInfo = useMemo(
     () => ({
       id: playerId,
@@ -313,6 +345,7 @@ export default function App() {
       isVip: Boolean(effectiveProfile.isVip),
       vipBadge: effectiveProfile.vipBadge ?? null,
       founderEffectsEnabled: Boolean(effectiveProfile.isFounder && settings.founderEffectsEnabled !== false),
+      appearance: sanitizedAppearance,
     }),
     [
       playerId,
@@ -324,6 +357,7 @@ export default function App() {
       effectiveProfile.vipBadge,
       effectiveProfile.isFounder,
       settings.founderEffectsEnabled,
+      sanitizedAppearance,
     ]
   );
 
@@ -1452,6 +1486,7 @@ export default function App() {
               inActiveMatch={Boolean(displayedRoom)}
               isFounder={Boolean(effectiveProfile.isFounder)}
               founderBadge={effectiveProfile.founderBadge}
+              isVip={Boolean(effectiveProfile.isVip)}
               onSelectTab={(tab) => {
                 if (displayedRoom) {
                   openLeaveOrExecute(tab);
@@ -1460,6 +1495,7 @@ export default function App() {
                 if (tab !== activeTab) {
                   soundEngine.playTabSwitch();
                 }
+                setAppearanceOpen(false);
                 setActiveTab(tab);
               }}
               onQuickMatch={handleQuickMatch}
@@ -1540,6 +1576,17 @@ export default function App() {
                 />
               ) : activeTab === 'history' ? (
                 <HistoryView profile={effectiveProfile} matches={effectiveMatches} />
+              ) : appearanceOpen ? (
+                <EffectsAppearanceView
+                  profile={effectiveProfile}
+                  effectiveTier={effectiveTier}
+                  appearance={sanitizedAppearance}
+                  animationsEnabled={settings.animationsEnabled}
+                  graphicsQuality={settings.graphicsQuality}
+                  soundEnabled={settings.soundEnabled}
+                  onSaveAppearance={(next) => setTierAppearance(next)}
+                  onBack={() => setAppearanceOpen(false)}
+                />
               ) : activeTab === 'profile' ? (
                 <ProfileView
                   profile={effectiveProfile}
@@ -1548,6 +1595,7 @@ export default function App() {
                   isLocalOnlyAccount={isLocalOnlyAccount}
                   publicFounder={publicFounder}
                   founderBootstrap={founderBootstrap}
+                  tierAppearance={sanitizedAppearance}
                   onUpdateName={handleUpdateName}
                   onUpdateAccountProfile={handleUpdateAccountProfile}
                   onLogin={handleLogin}
@@ -1558,6 +1606,7 @@ export default function App() {
                     soundEngine.playTabSwitch();
                     setActiveTab('founder');
                   }}
+                  onOpenAppearance={() => setAppearanceOpen(true)}
                 />
               ) : activeTab === 'founder' ? (
                 <FounderVipView
@@ -1569,6 +1618,7 @@ export default function App() {
                     soundEngine.playTabSwitch();
                     setActiveTab('profile');
                   }}
+                  onOpenAppearance={() => setAppearanceOpen(true)}
                 />
               ) : activeTab === 'about' ? (
                 <AboutView
@@ -1583,6 +1633,7 @@ export default function App() {
                 <SettingsView
                   settings={settings}
                   onChange={setSettings}
+                  onOpenAppearance={() => setAppearanceOpen(true)}
                   onRequestExit={handleRequestExitApp}
                 />
               )}

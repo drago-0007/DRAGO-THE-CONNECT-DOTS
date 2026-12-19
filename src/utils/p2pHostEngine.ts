@@ -60,6 +60,7 @@ import {
   type TicTacToeState,
 } from '../../server/games/tictactoe.ts';
 import type { P2PPeerInfo } from './p2pSignal.ts';
+import { sanitizeAppearanceForTier } from './tierIdentity.ts';
 
 type InternalP2PGameState =
   | { gameId: 'tictactoe'; data: TicTacToeState }
@@ -146,6 +147,10 @@ export class P2PHostEngine {
           : false,
         isVip: Boolean(opts.hostPlayer.isVip),
         vipBadge: opts.hostPlayer.isVip ? opts.hostPlayer.vipBadge ?? null : null,
+        appearance: sanitizeAppearanceForTier(
+          opts.hostPlayer.appearance,
+          opts.hostPlayer.isFounder ? 'founder' : opts.hostPlayer.isVip ? 'vip' : 'player'
+        ),
       },
       {
         id: opts.guestPlayer.id,
@@ -162,6 +167,10 @@ export class P2PHostEngine {
         founderEffectsEnabled: false,
         isVip: Boolean(opts.guestPlayer.isVip),
         vipBadge: opts.guestPlayer.isVip ? opts.guestPlayer.vipBadge ?? null : null,
+        appearance: sanitizeAppearanceForTier(
+          opts.guestPlayer.appearance,
+          opts.guestPlayer.isVip ? 'vip' : 'player'
+        ),
       },
     ];
     this.onStateChange = opts.onStateChange;
@@ -215,6 +224,10 @@ export class P2PHostEngine {
       founderEffectsEnabled: false,
       isVip: guest.isVip === true,
       vipBadge: guest.isVip === true ? guest.vipBadge ?? null : null,
+      appearance: sanitizeAppearanceForTier(
+        guest.appearance,
+        guest.isVip === true ? 'vip' : 'player'
+      ),
     };
     this.emitState();
   }

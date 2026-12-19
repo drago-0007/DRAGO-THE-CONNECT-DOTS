@@ -13,6 +13,7 @@ import {
   Palette,
   Pencil,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
   type MatchRecord,
   type PlayerProfile,
   type PublicFounderProfile,
+  type TierAppearanceConfig,
 } from '../../shared/types.ts';
 import {
   compressAvatarImageFile,
@@ -34,6 +36,9 @@ import { soundEngine } from '../utils/sound.ts';
 import { FounderBadge } from './FounderBadge.tsx';
 import { FounderProfileCard } from './FounderProfileCard.tsx';
 import { AVATAR_PRESET_OPTIONS, PlayerAvatar } from './PlayerAvatar.tsx';
+import { TierChatChip } from './TierIdentityBadges.tsx';
+import { TierShowcaseCard } from './TierShowcaseOverlay.tsx';
+import { resolveEffectiveTier } from '../utils/tierIdentity.ts';
 
 export interface AccountProfilePatch {
   displayName?: string;
@@ -69,6 +74,8 @@ interface ProfileViewProps {
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onLogout?: () => void;
   onOpenVault?: () => void;
+  tierAppearance?: TierAppearanceConfig;
+  onOpenAppearance?: () => void;
 }
 
 export function ProfileView({
@@ -85,6 +92,8 @@ export function ProfileView({
   onClaimFounder,
   onLogout,
   onOpenVault,
+  tierAppearance,
+  onOpenAppearance,
 }: ProfileViewProps) {
   const [nameInput, setNameInput] = useState(profile?.name || '');
   const [avatarUrlInput, setAvatarUrlInput] = useState(
@@ -467,6 +476,20 @@ export function ProfileView({
                   <span>Founder &amp; VIP</span>
                 </button>
               )}
+
+              {onOpenAppearance && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playMenuOpen();
+                    onOpenAppearance();
+                  }}
+                  className="paper-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-[#1E1B4B] hover:bg-[#312E81] text-[#FEF3C7] text-sm font-semibold cursor-pointer min-h-[44px]"
+                >
+                  <Sparkles className="w-4 h-4 text-[#FBBF24]" />
+                  <span>Effects &amp; Style</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -509,6 +532,43 @@ export function ProfileView({
                 <span>Verified Email: {profile.verifiedEmail}</span>
               </div>
             )}
+          </div>
+
+          {/* Live Three-Tier Identity Card Preview */}
+          <div className="pt-4 border-t border-[#1E242B]/12 grid grid-cols-1 md:grid-cols-[1.2fr_1fr] gap-4 items-center">
+            <TierShowcaseCard
+              player={{
+                id: profile.id,
+                name: profile.name,
+                avatarUrl: avatarUrlInput || profile.avatarUrl,
+                avatarColor: profile.avatarColor,
+                profileAccentColor: accentColorInput || profile.profileAccentColor,
+                isFounder: Boolean(profile.isFounder && profile.accountRole === 'founder'),
+                founderBadge: profile.founderBadge,
+                isVip: Boolean(profile.isVip),
+                vipBadge: profile.vipBadge,
+                appearance: tierAppearance,
+              }}
+              compact
+            />
+            <div className="paper-card-soft p-4 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+                In-Match Chat &amp; Identity Chip
+              </div>
+              <TierChatChip
+                tier={resolveEffectiveTier({
+                  isFounder: Boolean(profile.isFounder),
+                  accountRole: profile.accountRole,
+                  isVip: Boolean(profile.isVip),
+                  requireFounderRole: true,
+                })}
+                name={profile.name}
+                accountId={profile.id}
+              />
+              <p className="text-[11px] text-[#5B6472] leading-snug">
+                Public Account ID: <span className="font-mono font-bold text-[#1E242B]">{profile.id}</span>
+              </p>
+            </div>
           </div>
         </div>
       </section>

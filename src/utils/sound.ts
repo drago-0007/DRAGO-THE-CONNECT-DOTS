@@ -43,7 +43,17 @@ export type SoundCue =
   | 'treasure_unlock'
   | 'loading_done'
   | 'achievement'
-  | 'fire_whoosh';
+  | 'fire_whoosh'
+  | 'founder_entrance'
+  | 'founder_reveal'
+  | 'crown_activate'
+  | 'founder_victory'
+  | 'founder_celebration'
+  | 'founder_profile'
+  | 'vip_entrance'
+  | 'vip_victory'
+  | 'player_entrance'
+  | 'player_victory';
 
 const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   ui_click: 35,
@@ -89,6 +99,16 @@ const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   loading_done: 260,
   achievement: 360,
   fire_whoosh: 220,
+  founder_entrance: 600,
+  founder_reveal: 500,
+  crown_activate: 300,
+  founder_victory: 700,
+  founder_celebration: 500,
+  founder_profile: 240,
+  vip_entrance: 500,
+  vip_victory: 600,
+  player_entrance: 400,
+  player_victory: 500,
 };
 
 const MAX_ACTIVE_VOICES = 12;
@@ -1255,6 +1275,198 @@ export class SoundEngine {
       duration: 0.2,
       peak: 0.15,
     });
+  }
+
+  // ==================== Three-Tier Exclusive Audio Suites ====================
+
+  public playFounderEntrance(): void {
+    const audio = this.getOutputContext('founder_entrance');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 180,
+      freqEnd: 820,
+      q: 0.8,
+      duration: 0.36,
+      peak: 0.18,
+    });
+    [110, 164.81, 220, 329.63].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sawtooth',
+        freqStart: freq,
+        freqEnd: freq * 1.02,
+        delay: idx * 0.08,
+        duration: 0.42,
+        peak: 0.075,
+        attack: 0.02,
+      });
+    });
+  }
+
+  public playFounderReveal(): void {
+    const audio = this.getOutputContext('founder_reveal');
+    if (!audio) return;
+    [146.83, 220, 293.66, 440, 587.33].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.06,
+        duration: 0.38,
+        peak: 0.11,
+      });
+    });
+  }
+
+  public playCrownActivate(): void {
+    const audio = this.getOutputContext('crown_activate');
+    if (!audio) return;
+    [587.33, 880, 1174.66, 1760].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sine',
+        freqStart: freq,
+        delay: idx * 0.045,
+        duration: 0.24,
+        peak: 0.1,
+      });
+    });
+  }
+
+  public playFounderVictory(): void {
+    const audio = this.getOutputContext('founder_victory');
+    if (!audio) return;
+    const anthem = [146.83, 220, 293.66, 369.99, 440, 587.33, 880];
+    anthem.forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: idx < 3 ? 'sawtooth' : 'triangle',
+        freqStart: freq,
+        delay: idx * 0.07,
+        duration: 0.46,
+        peak: idx < 3 ? 0.065 : 0.11,
+        attack: 0.015,
+      });
+    });
+  }
+
+  public playFounderCelebration(): void {
+    const audio = this.getOutputContext('founder_celebration');
+    if (!audio) return;
+    [440, 554.37, 659.25, 880, 1108.73].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.055,
+        duration: 0.28,
+        peak: 0.11,
+      });
+    });
+  }
+
+  public playFounderProfile(): void {
+    const audio = this.getOutputContext('founder_profile');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 220,
+      freqEnd: 440,
+      duration: 0.22,
+      peak: 0.1,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 659.25,
+      delay: 0.08,
+      duration: 0.24,
+      peak: 0.09,
+    });
+  }
+
+  public playVipEntrance(): void {
+    const audio = this.getOutputContext('vip_entrance');
+    if (!audio) return;
+    [392, 493.88, 587.33, 783.99].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sine',
+        freqStart: freq,
+        delay: idx * 0.065,
+        duration: 0.3,
+        peak: 0.11,
+      });
+    });
+  }
+
+  public playVipVictory(): void {
+    const audio = this.getOutputContext('vip_victory');
+    if (!audio) return;
+    [392, 493.88, 587.33, 783.99, 987.77].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.06,
+        duration: 0.34,
+        peak: 0.12,
+      });
+    });
+  }
+
+  public playPlayerEntrance(): void {
+    const audio = this.getOutputContext('player_entrance');
+    if (!audio) return;
+    [329.63, 440, 587.33].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'sine',
+        freqStart: freq,
+        delay: idx * 0.06,
+        duration: 0.22,
+        peak: 0.09,
+      });
+    });
+  }
+
+  public playPlayerVictory(): void {
+    const audio = this.getOutputContext('player_victory');
+    if (!audio) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.055,
+        duration: 0.26,
+        peak: 0.11,
+      });
+    });
+  }
+
+  public playTierEvent(
+    tier: 'founder' | 'vip' | 'player',
+    event: 'entrance' | 'victory' | 'profile' | 'reveal' | 'crown'
+  ): void {
+    if (event === 'crown') {
+      if (tier === 'founder') this.playCrownActivate();
+      else if (tier === 'vip') this.playMagicSpell();
+      else this.playCrystalActivate();
+      return;
+    }
+    if (event === 'reveal') {
+      if (tier === 'founder') this.playFounderReveal();
+      else if (tier === 'vip') this.playVipEntrance();
+      else this.playPortalOpen();
+      return;
+    }
+    if (event === 'profile') {
+      if (tier === 'founder') this.playFounderProfile();
+      else if (tier === 'vip') this.playMagicSpell();
+      else this.playOptionSelect();
+      return;
+    }
+    if (event === 'victory') {
+      if (tier === 'founder') this.playFounderVictory();
+      else if (tier === 'vip') this.playVipVictory();
+      else this.playPlayerVictory();
+      return;
+    }
+    // entrance
+    if (tier === 'founder') this.playFounderEntrance();
+    else if (tier === 'vip') this.playVipEntrance();
+    else this.playPlayerEntrance();
   }
 
   // ==================== Legacy Aliases ====================

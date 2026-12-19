@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Copy, DoorOpen, Globe, QrCode, RefreshCw, RotateCcw, Users, Wifi, WifiOff } from 'lucide-react';
-import { GAME_CATALOG, VIP_BADGE_LABEL, type RoomViewState, type UserSettings } from '../../shared/types.ts';
+import { AlertTriangle, Check, Copy, DoorOpen, Globe, QrCode, RefreshCw, RotateCcw, Swords, Users, Wifi, WifiOff } from 'lucide-react';
+import { GAME_CATALOG, type RoomViewState, type UserSettings } from '../../shared/types.ts';
 import type { IceCandidateType, P2PIceDiagnostics, P2PNetworkMode } from '../utils/p2pIce.ts';
 import type { P2PConnectionState } from '../utils/p2pTransport.ts';
 import { TicTacToeGame } from './games/TicTacToeGame.tsx';
@@ -22,6 +22,9 @@ import {
   VictorySketchCelebration,
 } from './PaperEffects.tsx';
 import { FantasyFxOverlay } from './FantasyFxOverlay.tsx';
+import { TierBadge, TierPlayerName } from './TierIdentityBadges.tsx';
+import { roomPlayerToShowcase, TierVersusOverlay } from './TierShowcaseOverlay.tsx';
+import { resolveEffectiveTier } from '../utils/tierIdentity.ts';
 
 export interface ArenaP2PStatus {
   role: 'host' | 'guest';
@@ -100,6 +103,50 @@ export function GameArena({
 }: GameArenaProps) {
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+  const shownVersusKeyRef = useRef<string | null>(null);
+  const prevStatusRef = useRef<RoomViewState['status']>(room.status);
+  const [versusOpen, setVersusOpen] = useState(false);
+
+  const p1 = room.players[0];
+  const p2 = room.players[1];
+  const isLocalOfflineEarly = room.code === 'LOCAL' || room.code === 'OFFLINE';
+  const isRobotEarly = room.code === 'ROBOT' || Boolean(room.options.vsBot);
+  const hasTierShowcasePlayer = Boolean(
+    p1?.isFounder || p2?.isFounder || p1?.isVip || p2?.isVip
+  );
+
+  // Auto-show the Versus entrance screen once per active match when Founder/VIP or multiplayer
+  useEffect(() => {
+    if (room.status !== 'playing') return;
+    const matchKey = `${room.code}:${room.gameId}:${p1?.id || ''}:${p2?.id || ''}`;
+    if (shownVersusKeyRef.current === matchKey) return;
+    shownVersusKeyRef.current = matchKey;
+    if (!isLocalOfflineEarly && !isRobotEarly && p2) {
+      setVersusOpen(true);
+    } else if (hasTierShowcasePlayer) {
+      setVersusOpen(true);
+    }
+  }, [room.status, room.code, room.gameId, p1?.id, p2, isLocalOfflineEarly, isRobotEarly, hasTierShowcasePlayer]);
+
+  // Play tier-specific victory cue when transitioning into finished state
+  useEffect(() => {
+    const wasFinished = prevStatusRef.current === 'finished';
+    prevStatusRef.current = room.status;
+    if (!wasFinished && room.status === 'finished' && room.game) {
+      let wSeat: number | null = null;
+      if ('winnerSeat' in room.game.data) {
+        wSeat = room.game.data.winnerSeat;
+      }
+      if (wSeat !== null && room.players[wSeat]) {
+        const winner = room.players[wSeat];
+        const wTier = resolveEffectiveTier({
+          isFounder: Boolean(winner.isFounder),
+          isVip: Boolean(winner.isVip),
+        });
+        soundEngine.playTierEvent(wTier, 'victory');
+      }
+    }
+  }, [room.status, room.game, room.players]);
 
   useEffect(() => {
     return () => {
@@ -110,8 +157,6 @@ export function GameArena({
   }, []);
 
   const meta = GAME_CATALOG.find((g) => g.id === room.gameId);
-  const p1 = room.players[0];
-  const p2 = room.players[1];
   const mySeat = room.mySeat ?? 0;
   const myRematchVoted = room.rematchVotes[mySeat === 0 ? 0 : 1];
   const isLocalOffline = room.code === 'LOCAL' || room.code === 'OFFLINE';
@@ -210,22 +255,30 @@ export function GameArena({
                     profileAccentColor={p1.profileAccentColor}
                     isFounder={Boolean(p1.isFounder)}
                     isVip={Boolean(p1.isVip)}
+                    frameId={p1.appearance?.avatarFrame}
                     size="xs"
                   />
                 )}
-                <strong
-                  style={
-                    p1?.profileAccentColor ? { color: p1.profileAccentColor } : undefined
-                  }
-                  className={p1?.connected ? 'text-[#1D63B8]' : 'text-[#5B6472]'}
-                >
-                  {p1?.name || 'Player 1'}
-                </strong>
+                {p1?.isFounder || p1?.isVip ? (
+                  <TierPlayerName
+                    name={p1.name}
+                    tier={p1.isFounder ? 'founder' : 'vip'}
+                    appearance={p1.appearance}
+                    className="text-xs font-extrabold"
+                  />
+                ) : (
+                  <strong
+                    style={
+                      p1?.profileAccentColor ? { color: p1.profileAccentColor } : undefined
+                    }
+                    className={p1?.connected ? 'text-[#1D63B8]' : 'text-[#5B6472]'}
+                  >
+                    {p1?.name || 'Player 1'}
+                  </strong>
+                )}
                 {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" />}
                 {p1?.isVip && !p1?.isFounder && (
-                  <span className="rounded border border-[#B4690E]/55 bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
-                    {p1.vipBadge || VIP_BADGE_LABEL}
-                  </span>
+                  <TierBadge tier="vip" label={p1.vipBadge} size="xs" compact />
                 )}
               </span>
               {!isSoloMatch && (
@@ -240,22 +293,30 @@ export function GameArena({
                         profileAccentColor={p2.profileAccentColor}
                         isFounder={Boolean(p2.isFounder)}
                         isVip={Boolean(p2.isVip)}
+                        frameId={p2.appearance?.avatarFrame}
                         size="xs"
                       />
                     )}
-                    <strong
-                      style={
-                        p2?.profileAccentColor ? { color: p2.profileAccentColor } : undefined
-                      }
-                      className={p2 ? (p2.connected ? 'text-[#BE123C]' : 'text-[#5B6472]') : 'text-[#5B6472]'}
-                    >
-                      {p2 ? p2.name : 'Waiting for opponent...'}
-                    </strong>
+                    {p2 && (p2.isFounder || p2.isVip) ? (
+                      <TierPlayerName
+                        name={p2.name}
+                        tier={p2.isFounder ? 'founder' : 'vip'}
+                        appearance={p2.appearance}
+                        className="text-xs font-extrabold"
+                      />
+                    ) : (
+                      <strong
+                        style={
+                          p2?.profileAccentColor ? { color: p2.profileAccentColor } : undefined
+                        }
+                        className={p2 ? (p2.connected ? 'text-[#BE123C]' : 'text-[#5B6472]') : 'text-[#5B6472]'}
+                      >
+                        {p2 ? p2.name : 'Waiting for opponent...'}
+                      </strong>
+                    )}
                     {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" />}
                     {p2?.isVip && !p2?.isFounder && (
-                      <span className="rounded border border-[#B4690E]/55 bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
-                        {p2.vipBadge || VIP_BADGE_LABEL}
-                      </span>
+                      <TierBadge tier="vip" label={p2.vipBadge} size="xs" compact />
                     )}
                   </span>
                 </>
@@ -269,6 +330,20 @@ export function GameArena({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {p1 && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlock();
+                setVersusOpen(true);
+              }}
+              className="paper-btn px-2.5 py-2 bg-[#FFFDF9]/35 hover:bg-[#FFFDF9]/60 text-[#1E242B] text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[40px]"
+              title="View Player Identity & Versus Card"
+            >
+              <Swords className="w-3.5 h-3.5 text-[#6D28D9]" />
+              <span>VS</span>
+            </button>
+          )}
           {isNonMultiplayer && onSwitchToOnline && (
             <button
               type="button"
@@ -539,6 +614,17 @@ export function GameArena({
             </details>
           )}
         </div>
+      )}
+
+      {versusOpen && p1 && (
+        <TierVersusOverlay
+          player1={roomPlayerToShowcase(p1)}
+          player2={p2 ? roomPlayerToShowcase(p2) : null}
+          gameTitle={meta?.title || room.gameId}
+          animationsEnabled={settings.animationsEnabled}
+          quality={settings.graphicsQuality}
+          onDismiss={() => setVersusOpen(false)}
+        />
       )}
     </div>
   );

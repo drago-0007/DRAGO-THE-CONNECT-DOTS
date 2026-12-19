@@ -5,8 +5,10 @@ import {
   type GameId,
   type RoomOptions,
   type RoomViewState,
+  type TierAppearanceConfig,
 } from '../../shared/types.ts';
 import type { P2PNetworkMode } from './p2pIce.ts';
+import { sanitizeAppearanceForTier } from './tierIdentity.ts';
 
 export const OFFER_PREFIX = 'DCO1:';
 export const ANSWER_PREFIX = 'DCA1:';
@@ -27,6 +29,7 @@ export interface P2PPeerInfo {
   isFounder?: boolean;
   founderBadge?: string | null;
   founderEffectsEnabled?: boolean;
+  appearance?: TierAppearanceConfig | null;
 }
 
 export interface P2POfferPayload {
@@ -174,6 +177,10 @@ function validatePeerInfo(raw: unknown, allowDataUrl = true): P2PPeerInfo | null
       : null;
   const founderEffectsEnabled =
     typeof obj.founderEffectsEnabled === 'boolean' ? obj.founderEffectsEnabled : undefined;
+  // Remote peers over P2P can never self-claim Founder cosmetics.
+  const appearance = obj.appearance
+    ? sanitizeAppearanceForTier(obj.appearance as Partial<TierAppearanceConfig>, isVip ? 'vip' : 'player')
+    : undefined;
   return {
     id: sanitizePeerId(obj.id),
     name: sanitizePeerName(obj.name),
@@ -182,6 +189,7 @@ function validatePeerInfo(raw: unknown, allowDataUrl = true): P2PPeerInfo | null
     ...(profileAccentColor ? { profileAccentColor } : {}),
     ...(isVip ? { isVip: true, ...(vipBadge ? { vipBadge } : {}) } : {}),
     ...(founderEffectsEnabled !== undefined ? { founderEffectsEnabled } : {}),
+    ...(appearance ? { appearance } : {}),
   };
 }
 

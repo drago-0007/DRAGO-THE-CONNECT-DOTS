@@ -40,6 +40,7 @@ interface FounderVipViewProps {
   profile: PlayerProfile | null;
   publicFounder: PublicFounderProfile | null;
   onGoToProfile: () => void;
+  onOpenAppearance?: () => void;
   onVipSessionChange?: (session: StoredVipSession | null) => void;
 }
 
@@ -56,6 +57,7 @@ export function FounderVipView({
   profile,
   publicFounder,
   onGoToProfile,
+  onOpenAppearance,
   onVipSessionChange,
 }: FounderVipViewProps) {
   const [activeSubTab, setActiveSubTab] = useState<LoungeTab>('founder');
@@ -330,17 +332,32 @@ export function FounderVipView({
                     <span>@{verifiedAccount.instagramUsername || FLOATING_INSTAGRAM_USERNAME}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      onGoToProfile();
-                    }}
-                    className="paper-btn px-4 py-2 bg-[#6D28D9] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[40px]"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>Manage Founder Profile</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onOpenAppearance && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playMenuOpen();
+                          onOpenAppearance();
+                        }}
+                        className="paper-btn px-4 py-2 bg-[#DC2626] hover:bg-[#B91C1C] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Effects &amp; Appearance</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        onGoToProfile();
+                      }}
+                      className="paper-btn px-4 py-2 bg-[#6D28D9] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Manage Founder Profile</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -487,8 +504,21 @@ export function FounderVipView({
                   <p>Only safe public profile flags are shared in matches — never IDs or passwords.</p>
                 </div>
               </div>
-              {vipSession && !isServerVerifiedFounder && (
-                <div className="pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                {onOpenAppearance && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playMenuOpen();
+                      onOpenAppearance();
+                    }}
+                    className="paper-btn px-4 py-2 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Customize VIP Effects</span>
+                  </button>
+                )}
+                {vipSession && !isServerVerifiedFounder && (
                   <button
                     type="button"
                     onClick={handleSignOutVip}
@@ -496,8 +526,8 @@ export function FounderVipView({
                   >
                     Sign Out VIP Pass
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         ) : (

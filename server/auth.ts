@@ -151,6 +151,12 @@ const FORBIDDEN_PRIVILEGE_FIELDS = new Set([
   'user_id',
   'passwordHash',
   'password_hash',
+  'isVip',
+  'is_vip',
+  'vipId',
+  'vip_id',
+  'vipBadge',
+  'vip_badge',
 ]);
 
 export function findForbiddenPrivilegeField(body: unknown): string | null {
@@ -164,13 +170,19 @@ export function findForbiddenPrivilegeField(body: unknown): string | null {
 }
 
 const PRESET_AVATAR_PREFIX = 'preset:';
-const ALLOWED_AVATAR_PRESETS = new Set([
+export const ALLOWED_AVATAR_PRESETS = new Set([
   'preset:crown-gold',
   'preset:pencil-cobalt',
   'preset:crimson-shield',
   'preset:emerald-leaf',
   'preset:violet-star',
   'preset:paper-owl',
+  'preset:dragon-crimson',
+  'preset:dragon-gold',
+  'preset:dragon-shadow',
+  'preset:vip-phoenix',
+  'preset:magic-knight',
+  'preset:forest-mage',
 ]);
 
 export function sanitizeAvatarUrl(raw: unknown): string | null {
