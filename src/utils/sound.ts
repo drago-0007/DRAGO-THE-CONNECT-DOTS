@@ -53,7 +53,12 @@ export type SoundCue =
   | 'vip_entrance'
   | 'vip_victory'
   | 'player_entrance'
-  | 'player_victory';
+  | 'player_victory'
+  | 'intro_wind'
+  | 'intro_dragon_arrive'
+  | 'intro_awaken'
+  | 'intro_dot_pulse'
+  | 'intro_logo_reveal';
 
 const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   ui_click: 35,
@@ -109,6 +114,11 @@ const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   vip_victory: 600,
   player_entrance: 400,
   player_victory: 500,
+  intro_wind: 1200,
+  intro_dragon_arrive: 800,
+  intro_awaken: 900,
+  intro_dot_pulse: 160,
+  intro_logo_reveal: 1200,
 };
 
 const MAX_ACTIVE_VOICES = 12;
@@ -1467,6 +1477,124 @@ export class SoundEngine {
     if (tier === 'founder') this.playFounderEntrance();
     else if (tier === 'vip') this.playVipEntrance();
     else this.playPlayerEntrance();
+  }
+
+  // ==================== Cinematic Intro Audio Suite ====================
+
+  public playIntroWind(): void {
+    const audio = this.getOutputContext('intro_wind');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 240,
+      freqEnd: 520,
+      q: 0.7,
+      duration: 1.4,
+      peak: 0.085,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 110,
+      freqEnd: 98,
+      duration: 1.8,
+      peak: 0.055,
+      attack: 0.35,
+    });
+  }
+
+  public playIntroDragonArrive(): void {
+    const audio = this.getOutputContext('intro_dragon_arrive');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 160,
+      freqEnd: 740,
+      q: 0.85,
+      duration: 0.42,
+      peak: 0.16,
+    });
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 200,
+      freqEnd: 620,
+      q: 0.9,
+      delay: 0.48,
+      duration: 0.36,
+      peak: 0.12,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 92,
+      freqEnd: 73.42,
+      duration: 0.7,
+      peak: 0.11,
+      attack: 0.06,
+    });
+  }
+
+  public playIntroAwaken(): void {
+    const audio = this.getOutputContext('intro_awaken');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sawtooth',
+      freqStart: 73.42,
+      freqEnd: 146.83,
+      duration: 0.85,
+      peak: 0.06,
+      attack: 0.12,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 220,
+      freqEnd: 293.66,
+      delay: 0.18,
+      duration: 0.65,
+      peak: 0.095,
+      attack: 0.05,
+    });
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 380,
+      freqEnd: 1680,
+      q: 0.9,
+      delay: 0.25,
+      duration: 0.55,
+      peak: 0.14,
+    });
+  }
+
+  public playIntroDotPulse(step = 0): void {
+    const audio = this.getOutputContext('intro_dot_pulse');
+    if (!audio) return;
+    const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+    const freq = scale[Math.abs(step) % scale.length];
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: freq,
+      freqEnd: freq * 1.015,
+      duration: 0.24,
+      peak: 0.09,
+      attack: 0.01,
+    });
+  }
+
+  public playIntroLogoReveal(): void {
+    const audio = this.getOutputContext('intro_logo_reveal');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 280,
+      freqEnd: 1920,
+      q: 0.75,
+      duration: 0.55,
+      peak: 0.15,
+    });
+    const chord = [146.83, 220, 293.66, 369.99, 440, 587.33];
+    chord.forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: idx < 2 ? 'sawtooth' : 'triangle',
+        freqStart: freq,
+        delay: idx * 0.045,
+        duration: 0.9,
+        peak: idx < 2 ? 0.055 : 0.1,
+        attack: 0.04,
+      });
+    });
   }
 
   // ==================== Legacy Aliases ====================

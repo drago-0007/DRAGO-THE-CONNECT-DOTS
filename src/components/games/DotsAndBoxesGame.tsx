@@ -486,6 +486,17 @@ export function DotsAndBoxesGame({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, stageSize.width, stageSize.height);
 
+    const isLocalFounderSeat = (seat: DotsPlayerSeat) => {
+      const pl = players.find((p) => p.seat === seat);
+      return Boolean(
+        pl?.isFounder &&
+          pl.founderEffectsEnabled !== false &&
+          settings.founderEffectsEnabled !== false &&
+          (isLocalPassAndPlay || seat === ownSeat)
+      );
+    };
+    const founderInk = palette.darkSurface ? '#E5E7EB' : '#111827';
+
     const boxCols = state.cols - 1;
     state.boxes.forEach((seat, idx) => {
       if (seat === null) return;
@@ -497,8 +508,9 @@ export function DotsAndBoxesGame({
       const bx = metrics.originX + dc * metrics.step;
       const by = metrics.originY + dr * metrics.step;
       const seatPal = getSeatPalette(seat);
-      const fill = seatPal.box;
-      const strokeColor = seatPal.stroke;
+      const founderBox = isLocalFounderSeat(seat);
+      const fill = founderBox ? hexToRgba(founderInk, palette.darkSurface ? 0.16 : 0.12) : seatPal.box;
+      const strokeColor = founderBox ? founderInk : seatPal.stroke;
 
       ctx.fillStyle = fill;
       ctx.fillRect(bx + 2, by + 2, metrics.step - 4, metrics.step - 4);
@@ -512,7 +524,7 @@ export function DotsAndBoxesGame({
 
       ctx.save();
       ctx.strokeStyle = strokeColor;
-      ctx.globalAlpha = 0.2;
+      ctx.globalAlpha = founderBox ? 0.34 : 0.2;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(bx + 5, by + metrics.step - 5);
@@ -529,8 +541,8 @@ export function DotsAndBoxesGame({
       if (metrics.step >= 18) {
         ctx.save();
         ctx.fillStyle = strokeColor;
-        ctx.globalAlpha = 0.88;
-        ctx.font = `700 ${Math.max(9, Math.round(metrics.step * 0.34))}px "Patrick Hand", sans-serif`;
+        ctx.globalAlpha = 0.92;
+        ctx.font = `${founderBox ? 'italic ' : ''}700 ${Math.max(9, Math.round(metrics.step * 0.34))}px "Patrick Hand", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(getSeatBoxLabel(seat), bx + metrics.step / 2, by + metrics.step / 2);
@@ -547,7 +559,12 @@ export function DotsAndBoxesGame({
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
         const isLast = state.lastEdge?.type === type && state.lastEdge.index === idx;
-        const color = isLast ? palette.selectedLineColor : getSeatPalette(seat).stroke;
+        const founderEdge = isLocalFounderSeat(seat);
+        const color = isLast
+          ? palette.selectedLineColor
+          : founderEdge
+            ? founderInk
+            : getSeatPalette(seat).stroke;
         drawColoredPencilSegment(ctx, pA.x, pA.y, pB.x, pB.y, color, 1, hashEdgeSeed(key), metrics.lineWidth, isLast);
       });
     };
@@ -569,7 +586,7 @@ export function DotsAndBoxesGame({
         ctx.fill();
       }
     }
-  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, metrics, palette, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
+  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, isLocalPassAndPlay, metrics, ownSeat, palette, players, settings.founderEffectsEnabled, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
 
   useEffect(() => {
     rebuildStaticLayer();
@@ -626,13 +643,18 @@ export function DotsAndBoxesGame({
         const [d1, d2] = canonicalEdgeToDisplayDots(anim.type, anim.index, state.cols, metrics.rotated);
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
-        const color = getSeatPalette(anim.seat).stroke;
         const animPlayer = players.find((pl) => pl.seat === anim.seat);
         const isFounderStroke = Boolean(
           animPlayer?.isFounder &&
             animPlayer.founderEffectsEnabled !== false &&
-            (animPlayer.seat !== ownSeat || settings.founderEffectsEnabled !== false)
+            settings.founderEffectsEnabled !== false &&
+            (isLocalPassAndPlay || animPlayer.seat === ownSeat)
         );
+        const color = isFounderStroke
+          ? palette.darkSurface
+            ? '#E5E7EB'
+            : '#111827'
+          : getSeatPalette(anim.seat).stroke;
 
         // Founder-only magical glowing aura underneath the drawn pencil line
         if (isFounderStroke && settings.animationsEnabled) {

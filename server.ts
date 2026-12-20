@@ -124,6 +124,9 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
 
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
+    transports: ['websocket', 'polling'],
+    pingInterval: 20_000,
+    pingTimeout: 25_000,
     cors: {
       origin: (origin, callback) => {
         if (isOriginAllowed(origin)) {
@@ -450,11 +453,22 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
 }
 
 async function startServer() {
-  const { httpServer } = await createServerBundle();
+  const { httpServer, io, roomManager } = await createServerBundle();
   const port = Number(process.env.PORT) || 3000;
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`THE CONNECT DOTS server running on http://0.0.0.0:${port}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, cleaning up rooms and shutting down...`);
+    roomManager.dispose();
+    io.close(() => {
+      httpServer.close(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(0), 3000).unref?.();
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 if (!process.env.VITEST) {

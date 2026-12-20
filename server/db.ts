@@ -750,6 +750,16 @@ export async function recordCompletedMatch(input: {
   isBotMatch: boolean;
   player1IsFounder?: boolean;
   player2IsFounder?: boolean;
+  playerCount?: number;
+  participants?: Array<{
+    id: string;
+    name: string;
+    seat: 0 | 1 | 2 | 3;
+    score: number;
+    isWinner: boolean;
+    isBot?: boolean;
+    isFounder?: boolean;
+  }>;
   summary: string;
 }): Promise<MatchRecord> {
   const now = Date.now();
@@ -785,10 +795,10 @@ export async function recordCompletedMatch(input: {
     },
   ];
 
-  const appendPlayerStats = (playerId: string, playerScore: number, isBot: boolean) => {
+  const appendPlayerStats = (playerId: string, playerScore: number, isBot: boolean, won: boolean) => {
     if (isBot || playerId.startsWith('bot-')) return;
-    const isWin = !input.isDraw && input.winnerId === playerId ? 1 : 0;
-    const isLoss = !input.isDraw && input.winnerId !== playerId ? 1 : 0;
+    const isWin = !input.isDraw && won ? 1 : 0;
+    const isLoss = !input.isDraw && !won ? 1 : 0;
     const isDraw = input.isDraw ? 1 : 0;
 
     statements.push({
@@ -810,15 +820,44 @@ export async function recordCompletedMatch(input: {
     });
   };
 
-  appendPlayerStats(input.player1Id, input.player1Score, false);
-  appendPlayerStats(input.player2Id, input.player2Score, input.isBotMatch);
+  if (input.participants && input.participants.length > 0) {
+    const seen = new Set<string>();
+    for (const p of input.participants) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      appendPlayerStats(p.id, p.score, Boolean(p.isBot), p.isWinner);
+    }
+  } else {
+    appendPlayerStats(input.player1Id, input.player1Score, false, input.winnerId === input.player1Id);
+    appendPlayerStats(
+      input.player2Id,
+      input.player2Score,
+      input.isBotMatch,
+      input.winnerId === input.player2Id
+    );
+  }
 
   await runBatch(statements);
 
   return {
-    ...input,
+    id: input.id,
+    roomCode: input.roomCode,
+    gameId: input.gameId,
+    player1Id: input.player1Id,
+    player1Name: input.player1Name,
+    player2Id: input.player2Id,
+    player2Name: input.player2Name,
+    player1Score: input.player1Score,
+    player2Score: input.player2Score,
+    winnerId: input.winnerId,
+    winnerName: input.winnerName,
+    isDraw: input.isDraw,
+    isBotMatch: input.isBotMatch,
     player1IsFounder: p1Founder,
     player2IsFounder: p2Founder,
+    playerCount: input.playerCount ?? input.participants?.length ?? 2,
+    participants: input.participants?.map(({ isBot: _b, ...rest }) => rest),
+    summary: input.summary,
     createdAt: now,
   };
 }

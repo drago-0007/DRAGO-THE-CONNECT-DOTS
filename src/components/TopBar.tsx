@@ -13,6 +13,7 @@ interface TopBarProps {
   isVip?: boolean;
   onSelectTab: (tab: NavTab) => void;
   onQuickMatch: () => void;
+  onOpenPublicFounder?: () => void;
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon: typeof Home }[] = [
@@ -33,6 +34,7 @@ export function TopBar({
   isVip = false,
   onSelectTab,
   onQuickMatch,
+  onOpenPublicFounder,
 }: TopBarProps) {
   return (
     <>
@@ -95,6 +97,16 @@ export function TopBar({
                 title="Open VIP Sanctuary"
               >
                 <TierBadge tier="vip" size="xs" compact />
+              </button>
+            ) : onOpenPublicFounder ? (
+              <button
+                type="button"
+                onClick={onOpenPublicFounder}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-400/50 bg-[#120A1E] hover:bg-[#1E1030] text-amber-200 text-xs font-extrabold cursor-pointer min-h-[36px] transition"
+                title="View Public Founder Profile"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-300" />
+                <span>DRAGO</span>
               </button>
             ) : null}
             <button

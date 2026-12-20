@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
 import type {
+  DotsPlayerCount,
+  DotsSize,
   GameId,
   MatchRecord,
+  OnlinePlayerSummary,
   PlayMode,
   PlayerProfile,
   PublicFounderProfile,
   RoomOptions,
+  RoomSummary,
   RoomViewState,
   TierAppearanceConfig,
   UserSettings,
@@ -30,7 +34,15 @@ import {
 } from './components/LivingNotebookBackground.tsx';
 import { CreatorIntro } from './components/CreatorIntro.tsx';
 import { ExitConfirmModal } from './components/ExitConfirmModal.tsx';
+import { FounderProfileCard } from './components/FounderProfileCard.tsx';
 import { soundEngine } from './utils/sound.ts';
+import { socketClient, type SocketConnectionState } from './utils/socketClient.ts';
+import {
+  clearLegacyPlayerName,
+  getOrCreateGuestName,
+  resolveEffectiveAvatarUrl,
+  saveGuestName,
+} from './utils/guestIsolation.ts';
 import {
   detectMatchKind,
   isMatchInProgress,
@@ -46,7 +58,7 @@ import {
   type WebBackGuardHandle,
 } from './utils/nativeAndroid.ts';
 import { loadProfileMedia, saveProfileMedia, type StoredProfileMedia } from './utils/profileMedia.ts';
-import { loadActiveVipSession, type StoredVipSession } from './utils/vipAuth.ts';
+import { clearActiveVipSession, loadActiveVipSession, type StoredVipSession } from './utils/vipAuth.ts';
 import {
   loadTierAppearance,
   resolveEffectiveTier,
@@ -81,7 +93,6 @@ import {
 } from './utils/localAuth.ts';
 
 const PLAYER_ID_KEY = 'connect_dots_player_id';
-const PLAYER_NAME_KEY = 'connect_dots_player_name';
 const SETTINGS_KEY = 'connect_dots_settings';
 const INTRO_SEEN_SESSION_KEY = 'connect_dots_intro_seen_session';
 
@@ -93,6 +104,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   musicVolume: 0.35,
   ambienceEnabled: false,
   animationsEnabled: true,
+  introEnabled: true,
   pencilSoundEnabled: true,
   dotsPaperTheme: 'cream',
   founderEffectsEnabled: true,
@@ -108,14 +120,6 @@ function getOrCreatePlayerId(): string {
       ? `plr-${crypto.randomUUID().slice(0, 12)}`
       : `plr-${Math.random().toString(36).slice(2, 12)}`;
   localStorage.setItem(PLAYER_ID_KEY, created);
-  return created;
-}
-
-function getOrCreatePlayerName(): string {
-  const existing = localStorage.getItem(PLAYER_NAME_KEY);
-  if (existing && existing.trim().length >= 2) return existing;
-  const created = `Player ${Math.floor(100 + Math.random() * 900)}`;
-  localStorage.setItem(PLAYER_NAME_KEY, created);
   return created;
 }
 
@@ -238,13 +242,14 @@ function buildGuestP2PMatchRecord(room: RoomViewState): MatchRecord | null {
 
 export default function App() {
   const [guestPlayerId] = useState<string>(() => getOrCreatePlayerId());
-  const [playerName, setPlayerName] = useState<string>(() => getOrCreatePlayerName());
+  const [playerName, setPlayerName] = useState<string>(() => getOrCreateGuestName());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
 
   // Authenticated session token & account live strictly in JS/React memory (never localStorage)
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authAccount, setAuthAccount] = useState<PlayerProfile | null>(null);
   const [publicFounder, setPublicFounder] = useState<PublicFounderProfile | null>(null);
+  const [publicFounderOpen, setPublicFounderOpen] = useState(false);
   const [founderBootstrap, setFounderBootstrap] = useState<{
     founderClaimed: boolean;
     requiresClaimSecret: boolean;
@@ -252,6 +257,8 @@ export default function App() {
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
+      const initialSettings = loadSettings();
+      if (initialSettings.introEnabled === false) return false;
       return sessionStorage.getItem(INTRO_SEEN_SESSION_KEY) !== '1';
     } catch {
       return true;
@@ -280,6 +287,16 @@ export default function App() {
   const [p2pReconnectOpen, setP2pReconnectOpen] = useState(false);
   const [p2pSetupOpen, setP2pSetupOpen] = useState(false);
   const [p2pPreferredGame, setP2pPreferredGame] = useState<GameId>('dotsandboxes');
+  const [serverPreferredPlayerCount, setServerPreferredPlayerCount] = useState<DotsPlayerCount>(2);
+  const [serverPreferredDotsSize, setServerPreferredDotsSize] = useState<DotsSize>(100);
+
+  // Live Socket.IO Server Multiplayer State (2-4P for Dots & Boxes, 2P for duels)
+  const [socketState, setSocketState] = useState<SocketConnectionState>('idle');
+  const [socketDetail, setSocketDetail] = useState<string | null>(null);
+  const [serverRoom, setServerRoom] = useState<RoomViewState | null>(null);
+  const [openRooms, setOpenRooms] = useState<RoomSummary[]>([]);
+  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerSummary[]>([]);
+  const [matchmakingActive, setMatchmakingActive] = useState(false);
 
   const [toastError, setToastError] = useState<string | null>(null);
   const [toastIsError, setToastIsError] = useState(true);
@@ -292,7 +309,8 @@ export default function App() {
   const [exitPulseKey, setExitPulseKey] = useState(0);
 
   const playerId = authAccount ? authAccount.id : guestPlayerId;
-  const displayedRoom = p2pRoom ?? offlineRoom;
+  const activeServerMatch = serverRoom && serverRoom.status !== 'waiting' ? serverRoom : null;
+  const displayedRoom = activeServerMatch ?? p2pRoom ?? offlineRoom;
   const isLocalOnlyAccount = isLocalAccountId(authAccount?.id);
 
   const [profileMedia, setProfileMedia] = useState<StoredProfileMedia>(() => loadProfileMedia());
@@ -300,10 +318,17 @@ export default function App() {
 
   const effectiveProfile = useMemo(() => {
     const base = buildEffectiveProfile(authAccount ?? profile, playerId, playerName, localStats);
+    const avatarUrl = resolveEffectiveAvatarUrl({
+      isAuthenticated: Boolean(authAccount),
+      accountAvatarUrl: base.avatarUrl,
+      guestAvatarUrl: profileMedia.avatarUrl,
+    });
     return {
       ...base,
-      avatarUrl: profileMedia.avatarUrl ?? base.avatarUrl ?? null,
-      profileAccentColor: profileMedia.profileAccentColor || base.profileAccentColor || '#1D63B8',
+      avatarUrl,
+      profileAccentColor: authAccount
+        ? base.profileAccentColor || profileMedia.profileAccentColor || '#1D63B8'
+        : profileMedia.profileAccentColor || base.profileAccentColor || '#1D63B8',
       isVip: Boolean(base.isFounder || vipSession),
       vipId: vipSession?.vipId ?? base.vipId ?? null,
       vipBadge: vipSession?.badge ?? base.vipBadge ?? null,
@@ -422,6 +447,7 @@ export default function App() {
   const isAnyModalOpen =
     Boolean(setupGameId) ||
     p2pSetupOpen ||
+    publicFounderOpen ||
     (p2pReconnectOpen && Boolean(p2pRoom && p2pRole)) ||
     Boolean(exitDialog);
 
@@ -432,6 +458,7 @@ export default function App() {
     backStateRef.current.modalOpen =
       Boolean(setupGameId) ||
       p2pSetupOpen ||
+      publicFounderOpen ||
       (p2pReconnectOpen && Boolean(p2pRoom && p2pRole));
     backStateRef.current.exitDialogOpen = Boolean(exitDialog);
   }, [
@@ -440,6 +467,7 @@ export default function App() {
     activeTab,
     setupGameId,
     p2pSetupOpen,
+    publicFounderOpen,
     p2pReconnectOpen,
     p2pRoom,
     p2pRole,
@@ -563,10 +591,144 @@ export default function App() {
     setP2pReconnectOpen(false);
   }, []);
 
+  useEffect(() => {
+    socketClient.setCallbacks({
+      onConnectionState: (state, detail) => {
+        setSocketState(state);
+        setSocketDetail(detail ?? null);
+      },
+      onRoomState: (nextRoom) => {
+        setMatchmakingActive(false);
+        setServerRoom((prev) => {
+          if (prev && prev.status !== 'finished' && nextRoom.status === 'finished') {
+            playRoomFinishCue(nextRoom);
+            void refreshHistory();
+          } else if ((!prev || prev.status === 'waiting') && nextRoom.status === 'playing') {
+            soundEngine.playGameOpen();
+          }
+          return nextRoom;
+        });
+      },
+      onRoomExpired: (payload) => {
+        setServerRoom((cur) => (cur?.code === payload.code ? null : cur));
+        showToast(payload.reason || `Room ${payload.code} expired.`, false);
+      },
+      onLobbyRooms: (rooms) => setOpenRooms(rooms),
+      onLobbyOnline: (players) => setOnlinePlayers(players),
+      onMatched: () => {
+        setMatchmakingActive(false);
+        soundEngine.playSuccess();
+      },
+      onInvite: (invite) => {
+        showToast(`${invite.fromPlayerName} invited you to room ${invite.roomCode}!`, false);
+      },
+    });
+    return () => {
+      socketClient.dispose();
+    };
+  }, [refreshHistory, showToast]);
+
+  const registerSocketIdentity = useCallback(() => {
+    void socketClient.registerIdentity({
+      playerId,
+      name: effectiveProfile.name,
+      avatarColor: effectiveProfile.avatarColor || '#1D63B8',
+      avatarUrl: effectiveProfile.avatarUrl ?? null,
+      profileAccentColor: effectiveProfile.profileAccentColor ?? null,
+      authToken,
+      founderEffectsEnabled: Boolean(effectiveProfile.isFounder && settings.founderEffectsEnabled !== false),
+      isVip: Boolean(effectiveProfile.isVip),
+      vipBadge: effectiveProfile.vipBadge ?? null,
+      appearance: sanitizedAppearance,
+    });
+  }, [
+    authToken,
+    effectiveProfile.avatarColor,
+    effectiveProfile.avatarUrl,
+    effectiveProfile.isFounder,
+    effectiveProfile.isVip,
+    effectiveProfile.name,
+    effectiveProfile.profileAccentColor,
+    effectiveProfile.vipBadge,
+    playerId,
+    sanitizedAppearance,
+    settings.founderEffectsEnabled,
+  ]);
+
+  useEffect(() => {
+    if (socketState === 'connected') {
+      registerSocketIdentity();
+    }
+  }, [registerSocketIdentity, socketState]);
+
+  const handleConnectServer = useCallback(() => {
+    socketClient.ensureConnected();
+    if (socketClient.isConnected()) {
+      registerSocketIdentity();
+    }
+  }, [registerSocketIdentity]);
+
+  const handleCreateServerRoom = useCallback(
+    async (gameId: GameId, options: RoomOptions) => {
+      handleConnectServer();
+      const res = await socketClient.createRoom(gameId, options);
+      if (!res.ok) return { ok: false as const, error: res.error };
+      if (res.room) setServerRoom(res.room);
+      setOfflineRoom(null);
+      offlineSessionRef.current?.dispose();
+      offlineSessionRef.current = null;
+      return { ok: true as const, code: res.code };
+    },
+    [handleConnectServer]
+  );
+
+  const handleJoinServerRoom = useCallback(
+    async (code: string) => {
+      handleConnectServer();
+      const res = await socketClient.joinRoom(code);
+      if (!res.ok) return { ok: false as const, error: res.error };
+      if (res.room) setServerRoom(res.room);
+      setOfflineRoom(null);
+      offlineSessionRef.current?.dispose();
+      offlineSessionRef.current = null;
+      return { ok: true as const, code: res.code };
+    },
+    [handleConnectServer]
+  );
+
+  const handleStartServerRoom = useCallback(async () => {
+    const res = await socketClient.startRoom();
+    if (!res.ok) return { ok: false as const, error: res.error };
+    return { ok: true as const };
+  }, []);
+
+  const handleQuickMatchServer = useCallback(
+    async (gameId: GameId, options: RoomOptions) => {
+      handleConnectServer();
+      const res = await socketClient.joinMatchmaking(gameId, options);
+      if (!res.ok) return { ok: false as const, error: res.error };
+      if (!res.matched) {
+        setMatchmakingActive(true);
+        return { ok: true as const, waiting: true };
+      }
+      setMatchmakingActive(false);
+      return { ok: true as const, waiting: false };
+    },
+    [handleConnectServer]
+  );
+
+  const handleCancelMatchmaking = useCallback(() => {
+    setMatchmakingActive(false);
+    void socketClient.leaveMatchmaking();
+  }, []);
+
   const handleLeaveRoom = useCallback(
     (targetTab?: NavTab | null) => {
       soundEngine.playBackNav();
-      if (p2pRoom) {
+      if (serverRoom) {
+        void socketClient.leaveRoom();
+        setServerRoom(null);
+      } else if (p2pRoom) {
         cleanupP2PSession(true);
       } else if (offlineRoom) {
         offlineSessionRef.current?.dispose();
@@ -577,7 +739,7 @@ export default function App() {
         setActiveTab(targetTab);
       }
     },
-    [cleanupP2PSession, offlineRoom, p2pRoom]
+    [cleanupP2PSession, offlineRoom, p2pRoom, serverRoom]
   );
 
   const openLeaveOrExecute = useCallback(
@@ -627,6 +789,10 @@ export default function App() {
 
     // Confirmed EXIT APP — mark exiting flag first to prevent infinite back loops
     backStateRef.current.isExiting = true;
+    if (serverRoom) {
+      void socketClient.leaveRoom();
+      setServerRoom(null);
+    }
     if (p2pTransportRef.current) {
       p2pTransportRef.current.send({ type: 'leave' });
     }
@@ -650,7 +816,7 @@ export default function App() {
     window.setTimeout(() => {
       backStateRef.current.isExiting = false;
     }, 600);
-  }, [exitDialog, handleLeaveRoom, showToast]);
+  }, [exitDialog, handleLeaveRoom, serverRoom, showToast]);
 
   const handleCancelExitDialog = useCallback(() => {
     setExitDialog(null);
@@ -664,6 +830,7 @@ export default function App() {
         setSetupGameId(null);
         setP2pSetupOpen(false);
         setP2pReconnectOpen(false);
+        setPublicFounderOpen(false);
       },
       leaveRoomNow: () => handleLeaveRoom(null),
       openExitDialog: (req) => {
@@ -780,7 +947,7 @@ export default function App() {
       setAuthAccount(account);
       setProfile(account);
       setPlayerName(account.name);
-      localStorage.setItem(PLAYER_NAME_KEY, account.name);
+      clearLegacyPlayerName();
       void refreshFounderMeta();
       void refreshHistory();
     },
@@ -832,7 +999,7 @@ export default function App() {
     setAuthAccount(account);
     setProfile(account);
     setPlayerName(account.name);
-    localStorage.setItem(PLAYER_NAME_KEY, account.name);
+    clearLegacyPlayerName();
     offlineSessionRef.current?.updatePlayerIdentity({
       name: account.name,
       avatarUrl: account.avatarUrl ?? null,
@@ -948,7 +1115,7 @@ export default function App() {
     setAuthAccount(updated);
     setProfile(updated);
     setPlayerName(updated.name);
-    localStorage.setItem(PLAYER_NAME_KEY, updated.name);
+    clearLegacyPlayerName();
     offlineSessionRef.current?.updatePlayerIdentity({
       name: updated.name,
       avatarUrl: updated.avatarUrl ?? null,
@@ -960,12 +1127,29 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (serverRoom) {
+      void socketClient.leaveRoom();
+      setServerRoom(null);
+    }
     setAuthToken(null);
     setAuthAccount(null);
     setProfile(null);
-    const guestName = localStorage.getItem(PLAYER_NAME_KEY) || 'Player';
-    setPlayerName(guestName);
+    clearActiveVipSession();
+    setVipSession(null);
+    setTierAppearance(loadTierAppearance('player'));
+    setProfileMedia(saveProfileMedia({ avatarUrl: null, profileAccentColor: '#1D63B8' }));
+    setRecentMatches([]);
+    clearLegacyPlayerName();
+    const isolatedGuestName = getOrCreateGuestName();
+    setPlayerName(isolatedGuestName);
+    offlineSessionRef.current?.updatePlayerIdentity({
+      name: isolatedGuestName,
+      avatarUrl: null,
+      isFounder: false,
+      founderBadge: null,
+    });
     void refreshFounderMeta();
+    void refreshHistory();
   };
 
   const persistOfflineFinish = useCallback(
@@ -1329,13 +1513,20 @@ export default function App() {
       setSetupGameId(null);
       if (mode === 'multiplayer') {
         setP2pPreferredGame(gameId);
+        if (gameId === 'dotsandboxes') {
+          if (options.playerCount) setServerPreferredPlayerCount(options.playerCount);
+          if (options.dotsSize) setServerPreferredDotsSize(options.dotsSize);
+        } else {
+          setServerPreferredPlayerCount(2);
+        }
         soundEngine.playMenuOpen();
-        setP2pSetupOpen(true);
+        setActiveTab('rooms');
+        handleConnectServer();
         return;
       }
       handleStartLocalSession(gameId, mode, options);
     },
-    [handleStartLocalSession]
+    [handleConnectServer, handleStartLocalSession]
   );
 
   const handleUpdateName = (nextName: string) => {
@@ -1343,13 +1534,21 @@ export default function App() {
       void handleUpdateAccountProfile({ displayName: nextName });
       return;
     }
-    setPlayerName(nextName);
-    localStorage.setItem(PLAYER_NAME_KEY, nextName);
-    offlineSessionRef.current?.updatePlayerIdentity({ name: nextName });
+    const clean = saveGuestName(nextName);
+    setPlayerName(clean);
+    offlineSessionRef.current?.updatePlayerIdentity({ name: clean });
   };
 
   const handleAction = (type: string, data?: Record<string, unknown>) => {
     const actionId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (activeServerMatch) {
+      void socketClient.sendAction(type, data ?? {}, actionId).then((res) => {
+        if (!res.ok) {
+          showToast(res.error);
+        }
+      });
+      return;
+    }
     if (p2pRoom && p2pRole) {
       if (p2pRole === 'host') {
         const res = p2pHostEngineRef.current?.applyAction(0, type, data ?? {}, actionId);
@@ -1379,6 +1578,13 @@ export default function App() {
   };
 
   const handleRematch = () => {
+    if (activeServerMatch) {
+      soundEngine.playConfirm();
+      void socketClient.requestRematch().then((res) => {
+        if (!res.ok) showToast(res.error);
+      });
+      return;
+    }
     if (p2pRoom && p2pRole) {
       soundEngine.playConfirm();
       if (p2pRole === 'host') {
@@ -1472,6 +1678,14 @@ export default function App() {
           {showIntro && !displayedRoom && (
             <CreatorIntro
               animationsEnabled={settings.animationsEnabled}
+              introEnabled={settings.introEnabled !== false}
+              quality={settings.graphicsQuality}
+              soundEnabled={settings.soundEnabled}
+              soundVolume={settings.soundVolume}
+              onChangeQuality={(graphicsQuality) => setSettings((prev) => ({ ...prev, graphicsQuality }))}
+              onToggleSound={(soundEnabled) => setSettings((prev) => ({ ...prev, soundEnabled }))}
+              onChangeVolume={(soundVolume) => setSettings((prev) => ({ ...prev, soundVolume }))}
+              onToggleIntroEnabled={(introEnabled) => setSettings((prev) => ({ ...prev, introEnabled }))}
               onFinish={handleFinishIntro}
             />
           )}
@@ -1487,6 +1701,10 @@ export default function App() {
               isFounder={Boolean(effectiveProfile.isFounder)}
               founderBadge={effectiveProfile.founderBadge}
               isVip={Boolean(effectiveProfile.isVip)}
+              onOpenPublicFounder={() => {
+                soundEngine.playMenuOpen();
+                setPublicFounderOpen(true);
+              }}
               onSelectTab={(tab) => {
                 if (displayedRoom) {
                   openLeaveOrExecute(tab);
@@ -1562,6 +1780,25 @@ export default function App() {
                 />
               ) : activeTab === 'rooms' ? (
                 <RoomsView
+                  server={{
+                    connectionState: socketState,
+                    connectionDetail: socketDetail,
+                    activeRoom: serverRoom,
+                    openRooms,
+                    onlinePlayers,
+                    myPlayerId: playerId,
+                    defaultGameId: p2pPreferredGame,
+                    defaultPlayerCount: serverPreferredPlayerCount,
+                    defaultDotsSize: serverPreferredDotsSize,
+                    matchmakingActive,
+                    onConnect: handleConnectServer,
+                    onCreateRoom: handleCreateServerRoom,
+                    onJoinRoom: handleJoinServerRoom,
+                    onStartRoom: handleStartServerRoom,
+                    onLeaveRoom: () => handleLeaveRoom(null),
+                    onQuickMatch: handleQuickMatchServer,
+                    onCancelMatchmaking: handleCancelMatchmaking,
+                  }}
                   p2p={{
                     localPeer: localP2PPeer,
                     connectionState: p2pState,
@@ -1634,6 +1871,11 @@ export default function App() {
                   settings={settings}
                   onChange={setSettings}
                   onOpenAppearance={() => setAppearanceOpen(true)}
+                  onReplayIntro={() => {
+                    soundEngine.unlock();
+                    soundEngine.playMenuOpen();
+                    setShowIntro(true);
+                  }}
                   onRequestExit={handleRequestExitApp}
                 />
               )}
@@ -1716,6 +1958,36 @@ export default function App() {
           </div>
         </div>
       )}
+      {publicFounderOpen && (
+        <div
+          className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-[6px] sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Public Founder Profile"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              soundEngine.playBackNav();
+              setPublicFounderOpen(false);
+            }
+          }}
+        >
+          <div className="relative w-full max-w-xl">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playBackNav();
+                setPublicFounderOpen(false);
+              }}
+              aria-label="Close Founder profile"
+              className="absolute -top-3 -right-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-amber-300/60 bg-[#140A20] text-amber-200 hover:bg-[#241238] shadow-lg cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <FounderProfileCard founder={publicFounder} />
+          </div>
+        </div>
+      )}
+
       {exitDialog && (
         <ExitConfirmModal
           request={exitDialog}

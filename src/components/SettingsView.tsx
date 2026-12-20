@@ -29,6 +29,7 @@ interface SettingsViewProps {
   settings: UserSettings;
   onChange: (next: UserSettings) => void;
   onOpenAppearance?: () => void;
+  onReplayIntro?: () => void;
   onRequestExit?: () => void;
 }
 
@@ -271,7 +272,7 @@ function GameColorsLivePreview({ colors }: { colors: GameColorSettings }) {
   );
 }
 
-export function SettingsView({ settings, onChange, onOpenAppearance, onRequestExit }: SettingsViewProps) {
+export function SettingsView({ settings, onChange, onOpenAppearance, onReplayIntro, onRequestExit }: SettingsViewProps) {
   const sfxVolume = settings.sfxVolume ?? 0.85;
   const savedColors = settings.gameColors ?? loadGameColors();
   const [draftColors, setDraftColors] = useState<GameColorSettings>(() => ({ ...savedColors }));
@@ -810,7 +811,7 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onRequestEx
                   <span>Founder Special Effects</span>
                 </span>
                 <span className="text-[11px] font-normal text-[#5B6472]">
-                  Applies only when the verified Founder account is playing. Identity badge stays visible when OFF.
+                  Personal black-ink scratch style &amp; aura shown only on the verified Founder&apos;s own device.
                 </span>
               </span>
               <input
@@ -824,6 +825,41 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onRequestEx
                 className="w-5 h-5 accent-[#6D28D9] shrink-0"
               />
             </label>
+
+            <div className="pt-2 border-t border-[#1E242B]/12 space-y-2.5">
+              <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] cursor-pointer">
+                <span className="flex flex-col">
+                  <span>Show Cinematic Intro on Launch</span>
+                  <span className="text-[11px] font-normal text-[#5B6472]">
+                    Plays the 22.5s DRAGO 6-scene fantasy intro once per session.
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={settings.introEnabled !== false}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    soundEngine.playToggle(checked);
+                    onChange({ ...settings, introEnabled: checked });
+                  }}
+                  className="w-5 h-5 accent-[#BE123C] shrink-0"
+                />
+              </label>
+
+              {onReplayIntro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playMenuOpen();
+                    onReplayIntro();
+                  }}
+                  className="paper-btn w-full py-2 px-3 bg-gradient-to-r from-[#1A0A22] to-[#4C0519] hover:brightness-115 text-[#FDE68A] text-xs font-extrabold cursor-pointer min-h-[40px]"
+                >
+                  Replay Cinematic Intro
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

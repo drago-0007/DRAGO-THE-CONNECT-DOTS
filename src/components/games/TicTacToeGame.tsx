@@ -39,13 +39,24 @@ export function TicTacToeGame({
   const isMyTurn = room.status === 'playing' && state.turnSeat === mySeat;
   const p1 = room.players[0];
   const p2 = room.players[1];
+  const localViewerPlayer = isLocalPassAndPlay
+    ? (p1?.isFounder ? p1 : p2?.isFounder ? p2 : null)
+    : room.players.find((p) => p.seat === (room.mySeat ?? 0)) ?? null;
+  const isLocalViewerFounder = Boolean(
+    localViewerPlayer?.isFounder &&
+      localViewerPlayer.founderEffectsEnabled !== false &&
+      founderEffectsEnabled
+  );
   const p1FounderFx = Boolean(
-    p1?.isFounder && p1.founderEffectsEnabled !== false && founderEffectsEnabled
+    isLocalViewerFounder && p1?.isFounder && p1.founderEffectsEnabled !== false
   );
   const p2FounderFx = Boolean(
-    p2?.isFounder && p2.founderEffectsEnabled !== false && founderEffectsEnabled
+    isLocalViewerFounder && p2?.isFounder && p2.founderEffectsEnabled !== false
   );
   const hasFounderFxInMatch = p1FounderFx || p2FounderFx;
+  const founderInkColor = darkBoard ? '#E5E7EB' : '#111827';
+  const xStrokeColor = p1FounderFx ? founderInkColor : colors.xColor;
+  const oStrokeColor = p2FounderFx ? founderInkColor : colors.oColor;
   const activePlayer = state.turnSeat === 0 ? p1 : p2;
   const winnerPlayer = state.winnerSeat === 0 ? p1 : p2;
   const mySymbol = mySeat === 0 ? 'X' : 'O';
@@ -134,7 +145,9 @@ export function TicTacToeGame({
 
         <div
           key={`${room.status}-${state.turnSeat}`}
-          className="font-display text-base sm:text-lg font-bold animate-turn-pop text-center"
+          className={`text-base sm:text-lg font-bold animate-turn-pop text-center ${
+            hasFounderFxInMatch ? 'font-display italic tracking-wider' : 'font-display'
+          }`}
           style={{
             color:
               room.status === 'finished' && !state.isDraw
@@ -197,11 +210,12 @@ export function TicTacToeGame({
                   key={`${idx}-X`}
                   filter={p1FounderFx ? 'url(#dc-ttt-win-glow)' : 'url(#dc-ttt-x-glow)'}
                   className={p1FounderFx ? 'founder-symbol-glow' : undefined}
+                  data-founder-ink={p1FounderFx ? 'true' : undefined}
                 >
                   <path
                     pathLength={100}
                     d={`M${center.x - 24} ${center.y - 23} Q${center.x + 1} ${center.y - 2} ${center.x + 24} ${center.y + 24}`}
-                    stroke={colors.xColor}
+                    stroke={xStrokeColor}
                     strokeWidth={isWinningCell ? '6.5' : '5'}
                     strokeLinecap="round"
                     className="animate-stroke-draw"
@@ -209,22 +223,34 @@ export function TicTacToeGame({
                   <path
                     pathLength={100}
                     d={`M${center.x + 24} ${center.y - 24} Q${center.x - 1} ${center.y + 2} ${center.x - 24} ${center.y + 24}`}
-                    stroke={colors.xColor}
+                    stroke={xStrokeColor}
                     strokeWidth={isWinningCell ? '6.5' : '5'}
                     strokeLinecap="round"
                     className="animate-stroke-draw"
                     style={{ animationDelay: '130ms' }}
                   />
                   {p1FounderFx && (
-                    <circle
-                      cx={center.x}
-                      cy={center.y}
-                      r="30"
-                      stroke="#F59E0B"
-                      strokeOpacity="0.45"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
-                    />
+                    <>
+                      <path
+                        pathLength={100}
+                        d={`M${center.x - 22} ${center.y - 25} Q${center.x + 3} ${center.y - 1} ${center.x + 26} ${center.y + 22}`}
+                        stroke={xStrokeColor}
+                        strokeOpacity="0.45"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        className="animate-stroke-draw"
+                        style={{ animationDelay: '90ms' }}
+                      />
+                      <circle
+                        cx={center.x}
+                        cy={center.y}
+                        r="30"
+                        stroke="#F59E0B"
+                        strokeOpacity="0.45"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 4"
+                      />
+                    </>
                   )}
                 </g>
               );
@@ -234,26 +260,39 @@ export function TicTacToeGame({
                 <g
                   key={`${idx}-O`}
                   className={p2FounderFx ? 'founder-symbol-glow' : undefined}
+                  data-founder-ink={p2FounderFx ? 'true' : undefined}
                 >
                   <path
                     pathLength={100}
                     filter={p2FounderFx ? 'url(#dc-ttt-win-glow)' : 'url(#dc-ttt-o-glow)'}
                     d={`M${center.x} ${center.y - 25} C${center.x + 15} ${center.y - 25} ${center.x + 26} ${center.y - 13} ${center.x + 25} ${center.y + 1} C${center.x + 24} ${center.y + 16} ${center.x + 13} ${center.y + 26} ${center.x - 1} ${center.y + 25} C${center.x - 16} ${center.y + 24} ${center.x - 26} ${center.y + 12} ${center.x - 25} ${center.y - 1} C${center.x - 24} ${center.y - 15} ${center.x - 12} ${center.y - 25} ${center.x + 1} ${center.y - 24}`}
-                    stroke={colors.oColor}
+                    stroke={oStrokeColor}
                     strokeWidth={isWinningCell ? '6.5' : '5'}
                     strokeLinecap="round"
                     className="animate-stroke-draw"
                   />
                   {p2FounderFx && (
-                    <circle
-                      cx={center.x}
-                      cy={center.y}
-                      r="31"
-                      stroke="#A855F7"
-                      strokeOpacity="0.45"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
-                    />
+                    <>
+                      <path
+                        pathLength={100}
+                        d={`M${center.x + 2} ${center.y - 26} C${center.x + 17} ${center.y - 24} ${center.x + 27} ${center.y - 11} ${center.x + 26} ${center.y + 3} C${center.x + 22} ${center.y + 17} ${center.x + 11} ${center.y + 27} ${center.x - 2} ${center.y + 26} C${center.x - 18} ${center.y + 23} ${center.x - 27} ${center.y + 10} ${center.x - 24} ${center.y - 3} C${center.x - 22} ${center.y - 17} ${center.x - 10} ${center.y - 26} ${center.x + 2} ${center.y - 25}`}
+                        stroke={oStrokeColor}
+                        strokeOpacity="0.45"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        className="animate-stroke-draw"
+                        style={{ animationDelay: '90ms' }}
+                      />
+                      <circle
+                        cx={center.x}
+                        cy={center.y}
+                        r="31"
+                        stroke="#A855F7"
+                        strokeOpacity="0.45"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 4"
+                      />
+                    </>
                   )}
                 </g>
               );

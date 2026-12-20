@@ -101,7 +101,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
     };
     if (game.id === 'dotsandboxes') {
       opts.dotsSize = dotsSize;
-      opts.playerCount = mode === 'multiplayer' ? 2 : playerCount;
+      opts.playerCount = playerCount;
       if (mode === 'robot') {
         opts.botDifficulty = botDifficulty;
       }
@@ -202,7 +202,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                     <span>Players</span>
                   </div>
                   <span className="text-[10px] text-slate-400">
-                    Offline &amp; Robot • Direct P2P is 2P
+                    Offline, Robot &amp; Online Rooms • Direct P2P is 2P
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -349,7 +349,9 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                   Play Multiplayer
                 </div>
                 <div className="text-[11px] text-blue-100/90 leading-snug">
-                  Real humans • Direct P2P &amp; Wi-Fi LAN • No server
+                  {game.maxPlayers === 4
+                    ? 'Real humans • Online Rooms (2–4P) & Direct P2P (2P)'
+                    : 'Real humans • Online 2P Rooms & Direct P2P'}
                 </div>
               </div>
             </button>

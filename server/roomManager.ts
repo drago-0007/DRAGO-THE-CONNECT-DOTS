@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import type {
   DotBotDifficulty,
+  DotsPlayerCount,
+  DotsPlayerSeat,
   GameId,
   GameViewState,
   OnlinePlayerSummary,
@@ -27,6 +29,7 @@ import { pickDotBotMove } from './games/dotbot.ts';
 import {
   applyDotsMove,
   createDotsAndBoxesState,
+  sanitizeDotsPlayerCount,
   sanitizeDotsSize,
   type DotsAndBoxesState,
 } from './games/dotsandboxes.ts';
@@ -91,11 +94,16 @@ interface InternalRoom {
   gameId: GameId;
   status: 'waiting' | 'playing' | 'finished';
   options: RoomOptions;
+  maxPlayers: DotsPlayerCount;
+  hostPlayerId: string;
   players: RoomPlayer[];
-  rematchVotes: [boolean, boolean];
+  rematchVotes: boolean[];
+  seenActionIds: Set<string>;
   game: InternalGameState | null;
   recordedMatch: boolean;
   createdAt: number;
+  lastActivityAt: number;
+  expiresAt: number;
   timers: {
     bot?: ReturnType<typeof setTimeout>;
     memory?: ReturnType<typeof setTimeout>;
@@ -108,9 +116,16 @@ interface OnlineSession {
   player: PlayerProfile;
   socketIds: Set<string>;
   roomCode: string | null;
+  disconnectedAt: number | null;
 }
 
 const SIX_DIGIT_CODE_RE = /^\d{6}$/;
+export const WAITING_ROOM_TTL_MS = 15 * 60_000;
+export const FINISHED_ROOM_TTL_MS = 10 * 60_000;
+export const DISCONNECT_GRACE_MS = 2 * 60_000;
+export const QUEUE_TTL_MS = 2 * 60_000;
+export const CLEANUP_INTERVAL_MS = 60_000;
+const MAX_SEEN_ACTIONS_PER_ROOM = 500;
 
 export function generateRoomCode(existing: Set<string>): string {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -131,9 +146,124 @@ export class RoomManager {
   private socketToPlayer = new Map<string, string>();
   private queue: Array<{ playerId: string; gameId: GameId | 'any'; joinedAt: number }> = [];
   private actionTimestamps = new Map<string, number[]>();
+  private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(io: Server) {
     this.io = io;
+    this.cleanupTimer = setInterval(() => {
+      this.cleanupExpiredResources(Date.now());
+    }, CLEANUP_INTERVAL_MS);
+    this.cleanupTimer.unref?.();
+  }
+
+  public dispose(): void {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+    for (const room of this.rooms.values()) {
+      this.clearRoomTimers(room);
+    }
+    this.rooms.clear();
+    this.online.clear();
+    this.socketToPlayer.clear();
+    this.queue = [];
+    this.actionTimestamps.clear();
+  }
+
+  /**
+   * Sweeps expired waiting/finished rooms, stale matchmaking entries,
+   * disconnected online sessions past grace period, and rate-limit buckets.
+   */
+  public cleanupExpiredResources(now = Date.now()): {
+    removedRooms: number;
+    removedSessions: number;
+    removedQueue: number;
+  } {
+    let removedRooms = 0;
+    let removedSessions = 0;
+    const prevQueueLen = this.queue.length;
+
+    // 1. Expired rooms (waiting TTL, finished TTL, or all humans gone past grace)
+    for (const [code, room] of this.rooms) {
+      const hasConnectedHuman = room.players.some((p) => !p.isBot && p.connected);
+      const isExpired =
+        (room.status === 'waiting' && now >= room.expiresAt) ||
+        (room.status === 'finished' && now - room.lastActivityAt >= FINISHED_ROOM_TTL_MS) ||
+        (!hasConnectedHuman && now - room.lastActivityAt >= DISCONNECT_GRACE_MS);
+
+      if (isExpired) {
+        this.clearRoomTimers(room);
+        for (const p of room.players) {
+          const s = this.online.get(p.id);
+          if (s && s.roomCode === code) {
+            s.roomCode = null;
+            for (const sid of s.socketIds) {
+              this.io.to(sid).emit('room:expired', { code, reason: 'Room expired due to inactivity.' });
+            }
+          }
+        }
+        this.rooms.delete(code);
+        removedRooms++;
+      }
+    }
+
+    // 2. Stale matchmaking queue entries
+    this.queue = this.queue.filter((q) => {
+      if (now - q.joinedAt >= QUEUE_TTL_MS) return false;
+      const s = this.online.get(q.playerId);
+      return Boolean(s && s.socketIds.size > 0);
+    });
+    const removedQueue = prevQueueLen - this.queue.length;
+
+    // 3. Stale offline sessions
+    for (const [playerId, session] of this.online) {
+      if (session.socketIds.size === 0 && !session.roomCode) {
+        if (session.disconnectedAt !== null && now - session.disconnectedAt >= DISCONNECT_GRACE_MS) {
+          this.online.delete(playerId);
+          removedSessions++;
+        }
+      }
+    }
+
+    // 4. Prune old action rate-limit timestamps
+    for (const [playerId, hits] of this.actionTimestamps) {
+      const fresh = hits.filter((t) => now - t < 2000);
+      if (fresh.length === 0) this.actionTimestamps.delete(playerId);
+      else this.actionTimestamps.set(playerId, fresh);
+    }
+
+    if (removedRooms > 0 || removedSessions > 0) {
+      this.emitLobbyState();
+    }
+
+    return { removedRooms, removedSessions, removedQueue };
+  }
+
+  public getRoomSnapshot(code: string): RoomSummary | null {
+    const room = this.rooms.get(code);
+    if (!room) return null;
+    const host = room.players.find((p) => p.id === room.hostPlayerId) ?? room.players[0];
+    return {
+      code: room.code,
+      gameId: room.gameId,
+      hostName: host?.name ?? 'Host',
+      hostIsFounder: Boolean(host?.isFounder),
+      hostFounderBadge: host?.isFounder ? host.founderBadge ?? null : null,
+      playerCount: room.players.length,
+      maxPlayers: room.maxPlayers,
+      status: room.status,
+      options: room.options,
+      createdAt: room.createdAt,
+    };
+  }
+
+  public expireRoomForTest(code: string): void {
+    const room = this.rooms.get(code);
+    if (room) {
+      room.expiresAt = Date.now() - 1000;
+      room.lastActivityAt = Date.now() - FINISHED_ROOM_TTL_MS - 1000;
+    }
   }
 
   private checkRateLimit(playerId: string): boolean {
@@ -155,7 +285,7 @@ export class RoomManager {
     room.timers = {};
   }
 
-  private initGameState(gameId: GameId, options: RoomOptions): InternalGameState {
+  private initGameState(gameId: GameId, options: RoomOptions, actualPlayerCount?: number): InternalGameState {
     switch (gameId) {
       case 'tictactoe':
         return { gameId, data: createTicTacToeState(0) };
@@ -178,7 +308,8 @@ export class RoomManager {
         const diff: DotBotDifficulty | undefined = options.vsBot
           ? options.botDifficulty ?? 'normal'
           : undefined;
-        return { gameId, data: createDotsAndBoxesState(dotSize, diff, 2) };
+        const pCount = sanitizeDotsPlayerCount(actualPlayerCount ?? options.playerCount, 2);
+        return { gameId, data: createDotsAndBoxesState(dotSize, diff, pCount) };
       }
       case 'movies':
         return { gameId, data: createMovieBattleState(5) };
@@ -211,16 +342,20 @@ export class RoomManager {
 
   private buildRoomView(room: InternalRoom, viewerPlayerId: string): RoomViewState {
     const player = room.players.find((p) => p.id === viewerPlayerId);
-    const mySeat = player ? (player.seat as 0 | 1) : null;
+    const mySeat: DotsPlayerSeat | null = player ? player.seat : null;
+    const gameViewerSeat: 0 | 1 | null = mySeat === 0 || mySeat === 1 ? mySeat : null;
     return {
       code: room.code,
       gameId: room.gameId,
       status: room.status,
       options: room.options,
       players: room.players,
+      maxPlayers: room.maxPlayers,
+      hostPlayerId: room.hostPlayerId,
       mySeat,
       rematchVotes: room.rematchVotes,
-      game: this.projectGameView(room.game, mySeat),
+      expiresAt: room.expiresAt,
+      game: this.projectGameView(room.game, gameViewerSeat),
     };
   }
 
@@ -242,10 +377,11 @@ export class RoomManager {
   }
 
   public getOpenRooms(): RoomSummary[] {
+    const now = Date.now();
     const list: RoomSummary[] = [];
     for (const room of this.rooms.values()) {
-      if (room.status === 'waiting' && room.players.length < 2) {
-        const host = room.players[0];
+      if (room.status === 'waiting' && room.players.length < room.maxPlayers && now < room.expiresAt) {
+        const host = room.players.find((p) => p.id === room.hostPlayerId) ?? room.players[0];
         list.push({
           code: room.code,
           gameId: room.gameId,
@@ -253,6 +389,7 @@ export class RoomManager {
           hostIsFounder: Boolean(host?.isFounder),
           hostFounderBadge: host?.isFounder ? host.founderBadge ?? null : null,
           playerCount: room.players.length,
+          maxPlayers: room.maxPlayers,
           status: room.status,
           options: room.options,
           createdAt: room.createdAt,
@@ -492,12 +629,13 @@ export class RoomManager {
 
   private finalizeMatch(
     room: InternalRoom,
-    winnerSeat: 0 | 1 | null,
+    winnerSeat: DotsPlayerSeat | null,
     isDraw: boolean,
-    scores: [number, number],
+    scores: number[],
     summary: string
   ): void {
     room.status = 'finished';
+    room.lastActivityAt = Date.now();
     this.clearRoomTimers(room);
 
     if (room.recordedMatch || room.players.length < 2) return;
@@ -505,7 +643,16 @@ export class RoomManager {
 
     const p1 = room.players[0];
     const p2 = room.players[1];
-    const winner = winnerSeat !== null ? room.players[winnerSeat] : null;
+    const winner = winnerSeat !== null ? room.players.find((p) => p.seat === winnerSeat) ?? null : null;
+    const participants = room.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      seat: p.seat,
+      score: scores[p.seat] ?? 0,
+      isWinner: !isDraw && winnerSeat === p.seat,
+      isBot: p.isBot,
+      isFounder: Boolean(p.isFounder),
+    }));
 
     void recordCompletedMatch({
       id: crypto.randomUUID(),
@@ -515,14 +662,16 @@ export class RoomManager {
       player1Name: p1.name,
       player2Id: p2.id,
       player2Name: p2.name,
-      player1Score: scores[0],
-      player2Score: scores[1],
+      player1Score: scores[0] ?? 0,
+      player2Score: scores[1] ?? 0,
       winnerId: winner ? winner.id : null,
       winnerName: winner ? winner.name : null,
       isDraw,
-      isBotMatch: Boolean(room.options.vsBot || p2.isBot),
+      isBotMatch: Boolean(room.options.vsBot || room.players.some((p) => p.isBot)),
       player1IsFounder: Boolean(p1.isFounder),
       player2IsFounder: Boolean(p2.isFounder),
+      playerCount: room.players.length,
+      participants,
       summary,
     }).catch((err) => {
       console.error('Failed to persist completed match:', err);
@@ -575,11 +724,17 @@ export class RoomManager {
 
         let session = this.online.get(profile.id);
         if (!session) {
-          session = { player: profile, socketIds: new Set([socket.id]), roomCode: null };
+          session = {
+            player: profile,
+            socketIds: new Set([socket.id]),
+            roomCode: null,
+            disconnectedAt: null,
+          };
           this.online.set(profile.id, session);
         } else {
           session.player = profile;
           session.socketIds.add(socket.id);
+          session.disconnectedAt = null;
         }
 
         // Restore room connection if player was in an active room
@@ -595,6 +750,7 @@ export class RoomManager {
               rp.avatarUrl = profile.avatarUrl ?? null;
               rp.isFounder = Boolean(profile.isFounder);
               rp.founderBadge = profile.isFounder ? profile.founderBadge ?? null : null;
+              room.lastActivityAt = Date.now();
               activeRoomView = this.buildRoomView(room, profile.id);
               this.broadcastRoomState(room);
             } else {
@@ -623,13 +779,22 @@ export class RoomManager {
       }
       this.removeFromQueue(playerId);
 
+      const now = Date.now();
       const existingCodes = new Set(this.rooms.keys());
       const code = generateRoomCode(existingCodes);
       const catalog = GAME_CATALOG.find((g) => g.id === payload.gameId)!;
+      const requestedVsBot = Boolean(payload.options?.vsBot && catalog.supportsBot);
+      const maxPlayers: DotsPlayerCount = requestedVsBot
+        ? 2
+        : catalog.maxPlayers === 4
+          ? sanitizeDotsPlayerCount(payload.options?.playerCount, 2)
+          : 2;
+
       const options: RoomOptions = {
         dotsSize: payload.options?.dotsSize,
+        playerCount: maxPlayers,
         botDifficulty: payload.options?.botDifficulty ?? 'normal',
-        vsBot: Boolean(payload.options?.vsBot && catalog.supportsBot),
+        vsBot: requestedVsBot,
         memorySize: payload.options?.memorySize === 24 ? 24 : 16,
       };
 
@@ -665,11 +830,16 @@ export class RoomManager {
         gameId: payload.gameId,
         status: options.vsBot ? 'playing' : 'waiting',
         options,
+        maxPlayers,
+        hostPlayerId: session.player.id,
         players,
-        rematchVotes: [false, false],
-        game: options.vsBot ? this.initGameState(payload.gameId, options) : null,
+        rematchVotes: players.map(() => false),
+        seenActionIds: new Set<string>(),
+        game: options.vsBot ? this.initGameState(payload.gameId, options, players.length) : null,
         recordedMatch: false,
-        createdAt: Date.now(),
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: now + WAITING_ROOM_TTL_MS,
         timers: {},
       };
 
@@ -699,23 +869,42 @@ export class RoomManager {
       const room = this.rooms.get(code);
       if (!room) return cb?.({ ok: false, error: `Room "${code}" was not found or has expired.` });
 
+      const now = Date.now();
+      if (room.status === 'waiting' && now >= room.expiresAt) {
+        this.clearRoomTimers(room);
+        this.rooms.delete(code);
+        this.emitLobbyState();
+        return cb?.({ ok: false, error: `Room "${code}" has expired. Ask the host to create a new room.` });
+      }
+
       const existingPlayer = room.players.find((p) => p.id === playerId);
       if (existingPlayer) {
         existingPlayer.connected = true;
         session.roomCode = code;
+        room.lastActivityAt = now;
         this.broadcastRoomState(room);
         this.emitLobbyState();
         return cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
       }
 
-      if (room.players.length >= 2) {
-        return cb?.({ ok: false, error: 'Room is already full.' });
+      if (room.status !== 'waiting') {
+        return cb?.({ ok: false, error: 'That match has already started or finished.' });
+      }
+
+      if (room.players.length >= room.maxPlayers) {
+        return cb?.({ ok: false, error: `Room is already full (${room.players.length}/${room.maxPlayers}).` });
       }
 
       if (session.roomCode && session.roomCode !== code) {
         this.handleLeaveRoom(playerId, session.roomCode);
       }
       this.removeFromQueue(playerId);
+
+      const usedSeats = new Set(room.players.map((p) => p.seat));
+      let seat: DotsPlayerSeat = 0;
+      while (usedSeats.has(seat) && seat < 3) {
+        seat = (seat + 1) as DotsPlayerSeat;
+      }
 
       room.players.push({
         id: session.player.id,
@@ -724,16 +913,63 @@ export class RoomManager {
         avatarUrl: session.player.avatarUrl ?? null,
         isBot: false,
         connected: true,
-        seat: 1,
+        seat,
         isFounder: Boolean(session.player.isFounder),
         founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
       });
-
-      room.status = 'playing';
-      room.game = this.initGameState(room.gameId, room.options);
-      room.recordedMatch = false;
-      room.rematchVotes = [false, false];
+      room.players.sort((a, b) => a.seat - b.seat);
+      room.lastActivityAt = now;
+      room.expiresAt = now + WAITING_ROOM_TTL_MS;
+      room.rematchVotes = room.players.map(() => false);
       session.roomCode = code;
+
+      // Auto-start when room reaches target capacity (2P starts immediately when 2nd joins; 4P starts at 4/4 or via room:start)
+      if (room.players.length >= room.maxPlayers) {
+        room.status = 'playing';
+        room.game = this.initGameState(room.gameId, room.options, room.players.length);
+        room.recordedMatch = false;
+        room.seenActionIds.clear();
+        this.startRoomTimers(room);
+      }
+
+      this.broadcastRoomState(room);
+      this.emitLobbyState();
+      cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
+    });
+
+    socket.on('room:start', (payloadOrCb: unknown, maybeCb?: Function) => {
+      const cb = typeof payloadOrCb === 'function' ? (payloadOrCb as Function) : maybeCb;
+      const playerId = this.socketToPlayer.get(socket.id);
+      if (!playerId) return cb?.({ ok: false, error: 'Register profile first.' });
+      const session = this.online.get(playerId);
+      if (!session?.roomCode) return cb?.({ ok: false, error: 'You are not in a room.' });
+      const room = this.rooms.get(session.roomCode);
+      if (!room) return cb?.({ ok: false, error: 'Room not found.' });
+      if (room.hostPlayerId !== playerId) {
+        return cb?.({ ok: false, error: 'Only the room host can start the match.' });
+      }
+      if (room.status !== 'waiting') {
+        return cb?.({ ok: false, error: 'Match has already started.' });
+      }
+      if (room.players.length < 2) {
+        return cb?.({ ok: false, error: 'At least 2 players are required to start.' });
+      }
+
+      // Normalize seats cleanly 0..N-1 before initializing the board
+      room.players.sort((a, b) => a.seat - b.seat);
+      room.players.forEach((p, idx) => {
+        p.seat = idx as DotsPlayerSeat;
+      });
+      room.options = {
+        ...room.options,
+        playerCount: room.players.length as DotsPlayerCount,
+      };
+      room.status = 'playing';
+      room.game = this.initGameState(room.gameId, room.options, room.players.length);
+      room.recordedMatch = false;
+      room.seenActionIds.clear();
+      room.rematchVotes = room.players.map(() => false);
+      room.lastActivityAt = Date.now();
 
       this.startRoomTimers(room);
       this.broadcastRoomState(room);
@@ -741,7 +977,8 @@ export class RoomManager {
       cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
     });
 
-    socket.on('room:leave', (_payload: unknown, cb?: Function) => {
+    socket.on('room:leave', (payloadOrCb: unknown, maybeCb?: Function) => {
+      const cb = typeof payloadOrCb === 'function' ? (payloadOrCb as Function) : maybeCb;
       const playerId = this.socketToPlayer.get(socket.id);
       if (!playerId) return cb?.({ ok: true });
       const session = this.online.get(playerId);
@@ -756,10 +993,14 @@ export class RoomManager {
       if (!playerId) return cb?.({ ok: false, error: 'Not registered.' });
       const sender = this.online.get(playerId);
       const target = this.online.get(payload?.targetPlayerId);
-      const room = this.rooms.get(String(payload?.roomCode || '').toUpperCase());
+      const code = String(payload?.roomCode || '').trim();
+      const room = this.rooms.get(code);
 
       if (!sender || !target || !room) {
         return cb?.({ ok: false, error: 'Player or room unavailable.' });
+      }
+      if (room.status !== 'waiting' || room.players.length >= room.maxPlayers) {
+        return cb?.({ ok: false, error: 'Room is no longer accepting players.' });
       }
 
       const invite: RoomInvitePayload = {
@@ -878,11 +1119,14 @@ export class RoomManager {
         memorySize: 16,
       };
 
+      const now = Date.now();
       const room: InternalRoom = {
         code,
         gameId: chosenGame,
         status: 'playing',
         options,
+        maxPlayers: 2,
+        hostPlayerId: oppSession.player.id,
         players: [
           {
             id: oppSession.player.id,
@@ -908,9 +1152,12 @@ export class RoomManager {
           },
         ],
         rematchVotes: [false, false],
-        game: this.initGameState(chosenGame, options),
+        seenActionIds: new Set<string>(),
+        game: this.initGameState(chosenGame, options, 2),
         recordedMatch: false,
-        createdAt: Date.now(),
+        createdAt: now,
+        lastActivityAt: now,
+        expiresAt: now + WAITING_ROOM_TTL_MS,
         timers: {},
       };
 
@@ -938,31 +1185,51 @@ export class RoomManager {
       cb?.({ ok: true });
     });
 
-    socket.on('game:action', (payload: { type: string; data?: Record<string, unknown> }, cb?: Function) => {
-      const playerId = this.socketToPlayer.get(socket.id);
-      if (!playerId) return cb?.({ ok: false, error: 'Not registered.' });
-      if (!this.checkRateLimit(playerId)) {
-        return cb?.({ ok: false, error: 'Action rate limit exceeded. Slow down slightly.' });
+    socket.on(
+      'game:action',
+      (payload: { type: string; data?: Record<string, unknown>; actionId?: string }, cb?: Function) => {
+        const playerId = this.socketToPlayer.get(socket.id);
+        if (!playerId) return cb?.({ ok: false, error: 'Not registered.' });
+        if (!this.checkRateLimit(playerId)) {
+          return cb?.({ ok: false, error: 'Action rate limit exceeded. Slow down slightly.' });
+        }
+
+        const session = this.online.get(playerId);
+        if (!session?.roomCode) return cb?.({ ok: false, error: 'You are not in a room.' });
+
+        const room = this.rooms.get(session.roomCode);
+        if (!room || !room.game) return cb?.({ ok: false, error: 'Game has not started.' });
+
+        const player = room.players.find((p) => p.id === playerId);
+        if (!player) return cb?.({ ok: false, error: 'Not seated in this room.' });
+
+        const actionId =
+          typeof payload?.actionId === 'string' && payload.actionId.length > 0 && payload.actionId.length <= 80
+            ? `${playerId}:${payload.actionId}`
+            : null;
+        if (actionId && room.seenActionIds.has(actionId)) {
+          return cb?.({ ok: true, duplicate: true });
+        }
+
+        const result = this.handleGameAction(room, player.seat, payload?.type, payload?.data ?? {});
+        if (!result.ok) {
+          return cb?.({ ok: false, error: result.error });
+        }
+
+        if (actionId) {
+          room.seenActionIds.add(actionId);
+          if (room.seenActionIds.size > MAX_SEEN_ACTIONS_PER_ROOM) {
+            const oldest = room.seenActionIds.values().next().value;
+            if (oldest) room.seenActionIds.delete(oldest);
+          }
+        }
+        room.lastActivityAt = Date.now();
+
+        this.broadcastRoomState(room);
+        this.scheduleBotTurnIfNeeded(room);
+        cb?.({ ok: true });
       }
-
-      const session = this.online.get(playerId);
-      if (!session?.roomCode) return cb?.({ ok: false, error: 'You are not in a room.' });
-
-      const room = this.rooms.get(session.roomCode);
-      if (!room || !room.game) return cb?.({ ok: false, error: 'Game has not started.' });
-
-      const player = room.players.find((p) => p.id === playerId);
-      if (!player) return cb?.({ ok: false, error: 'Not seated in this room.' });
-
-      const result = this.handleGameAction(room, player.seat as 0 | 1, payload?.type, payload?.data ?? {});
-      if (!result.ok) {
-        return cb?.({ ok: false, error: result.error });
-      }
-
-      this.broadcastRoomState(room);
-      this.scheduleBotTurnIfNeeded(room);
-      cb?.({ ok: true });
-    });
+    );
 
     socket.on('game:rematch', (_payload: unknown, cb?: Function) => {
       const playerId = this.socketToPlayer.get(socket.id);
@@ -974,14 +1241,22 @@ export class RoomManager {
       const player = room.players.find((p) => p.id === playerId);
       if (!player) return cb?.({ ok: false, error: 'Seat missing.' });
 
-      room.rematchVotes[player.seat as 0 | 1] = true;
-      const hasBot = room.players.some((p) => p.isBot);
-      if (hasBot) room.rematchVotes[1] = true;
+      while (room.rematchVotes.length < room.players.length) {
+        room.rematchVotes.push(false);
+      }
+      room.rematchVotes[player.seat] = true;
+      room.players.forEach((p) => {
+        if (p.isBot) room.rematchVotes[p.seat] = true;
+      });
+      room.lastActivityAt = Date.now();
 
-      if (room.rematchVotes[0] && room.rematchVotes[1] && room.players.length === 2) {
+      const allVoted =
+        room.players.length >= 2 && room.players.every((p) => Boolean(room.rematchVotes[p.seat]));
+      if (allVoted) {
         room.status = 'playing';
-        room.game = this.initGameState(room.gameId, room.options);
-        room.rematchVotes = [false, false];
+        room.game = this.initGameState(room.gameId, room.options, room.players.length);
+        room.rematchVotes = room.players.map(() => false);
+        room.seenActionIds.clear();
         room.recordedMatch = false;
         this.startRoomTimers(room);
       }
@@ -1000,6 +1275,7 @@ export class RoomManager {
       session.socketIds.delete(socket.id);
 
       if (session.socketIds.size === 0) {
+        session.disconnectedAt = Date.now();
         this.removeFromQueue(playerId);
         if (session.roomCode) {
           const room = this.rooms.get(session.roomCode);
@@ -1007,6 +1283,7 @@ export class RoomManager {
             const rp = room.players.find((p) => p.id === playerId);
             if (rp) {
               rp.connected = false;
+              room.lastActivityAt = Date.now();
               this.broadcastRoomState(room);
             }
           }
@@ -1031,18 +1308,56 @@ export class RoomManager {
 
     const leaving = room.players.find((p) => p.id === playerId);
     if (!leaving) return;
+    room.lastActivityAt = Date.now();
 
-    // If match was playing against another human, award win to remaining human
-    const remainingHuman = room.players.find((p) => p.id !== playerId && !p.isBot);
+    // Waiting lobby: remove player cleanly, re-seat & migrate host if needed
+    if (room.status === 'waiting') {
+      room.players = room.players.filter((p) => p.id !== playerId);
+      if (room.players.every((p) => p.isBot)) {
+        this.clearRoomTimers(room);
+        this.rooms.delete(code);
+      } else {
+        room.players.sort((a, b) => a.seat - b.seat);
+        room.players.forEach((p, idx) => {
+          p.seat = idx as DotsPlayerSeat;
+        });
+        if (room.hostPlayerId === playerId) {
+          const nextHost = room.players.find((p) => !p.isBot) ?? room.players[0];
+          room.hostPlayerId = nextHost.id;
+        }
+        room.rematchVotes = room.players.map(() => false);
+        this.broadcastRoomState(room);
+      }
+      this.emitLobbyState();
+      return;
+    }
+
+    const remainingHumans = room.players.filter((p) => p.id !== playerId && !p.isBot);
+
+    // 3–4P active Dots & Boxes with 2+ remaining humans: keep match alive, mark leaver disconnected & skip their turn
+    if (room.status === 'playing' && room.gameId === 'dotsandboxes' && remainingHumans.length >= 2) {
+      leaving.connected = false;
+      if (room.game?.gameId === 'dotsandboxes' && room.game.data.turnSeat === leaving.seat) {
+        const count = room.game.data.playerCount ?? room.players.length;
+        let nextSeat = ((leaving.seat + 1) % count) as DotsPlayerSeat;
+        for (let i = 0; i < count; i++) {
+          const cand = room.players.find((p) => p.seat === nextSeat);
+          if (cand && cand.connected) break;
+          nextSeat = ((nextSeat + 1) % count) as DotsPlayerSeat;
+        }
+        room.game.data = { ...room.game.data, turnSeat: nextSeat };
+      }
+      this.broadcastRoomState(room);
+      this.emitLobbyState();
+      return;
+    }
+
+    // 2P (or final remaining human in 3–4P): award win to remaining human
+    const remainingHuman = remainingHumans[0];
     if (room.status === 'playing' && remainingHuman && !room.recordedMatch) {
-      const remSeat = remainingHuman.seat as 0 | 1;
-      this.finalizeMatch(
-        room,
-        remSeat,
-        false,
-        [remSeat === 0 ? 1 : 0, remSeat === 1 ? 1 : 0],
-        `${leaving.name} left the match.`
-      );
+      const remSeat = remainingHuman.seat;
+      const winScores = room.players.map((p) => (p.seat === remSeat ? 1 : 0));
+      this.finalizeMatch(room, remSeat, false, winScores, `${leaving.name} left the match.`);
     }
 
     room.players = room.players.filter((p) => p.id !== playerId);
@@ -1063,7 +1378,7 @@ export class RoomManager {
 
   private handleGameAction(
     room: InternalRoom,
-    seat: 0 | 1,
+    seat: DotsPlayerSeat,
     actionType: string,
     data: Record<string, unknown>
   ): { ok: true } | { ok: false; error: string } {
@@ -1072,6 +1387,29 @@ export class RoomManager {
     }
 
     const g = room.game;
+
+    if (g.gameId === 'dotsandboxes' && actionType === 'drawEdge') {
+      const edgeType = data.edgeType === 'h' || data.edgeType === 'v' ? data.edgeType : null;
+      if (!edgeType) return { ok: false, error: 'Invalid edge type.' };
+      const res = applyDotsMove(g.data, seat, edgeType, Number(data.index));
+      if (!res.ok) return res;
+      g.data = res.state;
+      if (res.finished) {
+        const scoreSummary = res.state.scores.map((s, idx) => `P${idx + 1}:${s}`).join(' ');
+        this.finalizeMatch(
+          room,
+          res.state.winnerSeat,
+          res.state.isDraw,
+          res.state.scores,
+          `Dots and Boxes (${res.state.dotCount} dots, ${res.state.playerCount ?? 2}P): ${scoreSummary}`
+        );
+      }
+      return { ok: true };
+    }
+
+    if (seat !== 0 && seat !== 1) {
+      return { ok: false, error: 'Invalid seat for this 2-player game.' };
+    }
 
     if (g.gameId === 'tictactoe' && actionType === 'move') {
       const res = applyTicTacToeMove(g.data, seat, Number(data.cellIndex));
@@ -1182,24 +1520,6 @@ export class RoomManager {
           false,
           res.state.scores,
           `Rock Paper Scissors: ${res.state.scores[0]}–${res.state.scores[1]}`
-        );
-      }
-      return { ok: true };
-    }
-
-    if (g.gameId === 'dotsandboxes' && actionType === 'drawEdge') {
-      const edgeType = data.edgeType === 'h' || data.edgeType === 'v' ? data.edgeType : null;
-      if (!edgeType) return { ok: false, error: 'Invalid edge type.' };
-      const res = applyDotsMove(g.data, seat, edgeType, Number(data.index));
-      if (!res.ok) return res;
-      g.data = res.state;
-      if (res.finished) {
-        this.finalizeMatch(
-          room,
-          res.state.winnerSeat as 0 | 1 | null,
-          res.state.isDraw,
-          [res.state.scores[0] ?? 0, res.state.scores[1] ?? 0],
-          `Dots and Boxes (${res.state.dotCount} dots): ${res.state.scores[0]}–${res.state.scores[1]}`
         );
       }
       return { ok: true };

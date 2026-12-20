@@ -30,6 +30,8 @@ export interface GameMetadata {
   category: string;
   rules: string[];
   supportsBot: boolean;
+  minPlayers: 2;
+  maxPlayers: 2 | 4;
   accent: 'cyan' | 'blue' | 'violet';
 }
 
@@ -42,9 +44,11 @@ export const GAME_CATALOG: GameMetadata[] = [
     rules: [
       'Connect two adjacent horizontal or vertical dots on your turn.',
       'Completing the fourth side of a 1×1 box claims it and grants an extra turn.',
-      'Play on 50, 100, 150, 200, 250, or 300 dot grids with 2–4 players offline, vs DotBot, or via Direct P2P.',
+      'Play on 50, 100, 150, 200, 250, or 300 dot grids with 2–4 players offline, vs DotBot, in online Server Rooms, or via Direct P2P.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 4,
     accent: 'cyan',
   },
   {
@@ -57,6 +61,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'First player to align three marks horizontally, vertically, or diagonally wins.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'blue',
   },
   {
@@ -70,6 +76,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'Each guess reveals Correct Digits (multiset matches) and Correct Positions (exact index matches).',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'violet',
   },
   {
@@ -82,6 +90,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'Matching a pair scores 1 point and grants another turn; mismatches return control.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'cyan',
   },
   {
@@ -94,6 +104,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'Slide tiles to merge equal values up to 2048. Reaching 2048 or outscoring when both finish wins.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'blue',
   },
   {
@@ -106,6 +118,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'First player to win 3 rounds takes the match.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'violet',
   },
   {
@@ -118,6 +132,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'First correct answer wins the round; ties and skips are handled cleanly across 5 rounds.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'cyan',
   },
   {
@@ -130,6 +146,8 @@ export const GAME_CATALOG: GameMetadata[] = [
       'Numbers are called in sync and marked automatically; tap Call Bingo as soon as you complete a line.',
     ],
     supportsBot: true,
+    minPlayers: 2,
+    maxPlayers: 2,
     accent: 'blue',
   },
 ];
@@ -237,6 +255,15 @@ export interface PlayerGameStats {
   lastPlayedAt: number;
 }
 
+export interface MatchParticipant {
+  id: string;
+  name: string;
+  seat: DotsPlayerSeat;
+  score: number;
+  isWinner: boolean;
+  isFounder?: boolean;
+}
+
 export interface MatchRecord {
   id: string;
   roomCode: string;
@@ -253,6 +280,8 @@ export interface MatchRecord {
   isBotMatch: boolean;
   player1IsFounder?: boolean;
   player2IsFounder?: boolean;
+  playerCount?: number;
+  participants?: MatchParticipant[];
   summary: string;
   createdAt: number;
 }
@@ -290,6 +319,7 @@ export interface RoomSummary {
   hostIsFounder?: boolean;
   hostFounderBadge?: string | null;
   playerCount: number;
+  maxPlayers?: number;
   status: 'waiting' | 'playing' | 'finished';
   options: RoomOptions;
   createdAt: number;
@@ -342,6 +372,7 @@ export interface UserSettings {
   musicVolume?: number;
   ambienceEnabled?: boolean;
   animationsEnabled: boolean;
+  introEnabled?: boolean;
   pencilSoundEnabled: boolean;
   dotsPaperTheme: 'cream' | 'obsidian';
   founderEffectsEnabled?: boolean;
@@ -509,7 +540,10 @@ export interface RoomViewState {
   status: 'waiting' | 'playing' | 'finished';
   options: RoomOptions;
   players: RoomPlayer[];
+  maxPlayers?: number;
+  hostPlayerId?: string;
   mySeat: DotsPlayerSeat | null;
-  rematchVotes: [boolean, boolean];
+  rematchVotes: boolean[];
+  expiresAt?: number;
   game: GameViewState | null;
 }
