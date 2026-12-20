@@ -75,6 +75,8 @@ export function setCustomServerUrl(url: string): { url: string; error?: string }
   return { url: normalized };
 }
 
+export const DEFAULT_PUBLIC_SERVER_URL = 'https://drago-the-connect-dots-1.onrender.com';
+
 export function getServerBaseUrl(): string {
   const custom = getCustomServerUrl();
   if (custom) return custom;
@@ -84,6 +86,10 @@ export function getServerBaseUrl(): string {
       ? normalizeServerUrl(String(import.meta.env.VITE_API_BASE_URL))
       : '';
   if (envUrl && !isDisallowedAndroidServerUrl(envUrl)) return envUrl;
+
+  if (isNativeAndroid()) {
+    return DEFAULT_PUBLIC_SERVER_URL;
+  }
 
   return '';
 }

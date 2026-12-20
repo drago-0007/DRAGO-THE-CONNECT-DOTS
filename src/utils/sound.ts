@@ -838,6 +838,27 @@ export class SoundEngine {
     });
   }
 
+  public playPencilDraw(intensity = 0.7): void {
+    const audio = this.getOutputContext('pencil_stroke');
+    if (!audio) return;
+    const clamped = Math.max(0.25, Math.min(1, intensity));
+    this.playFilteredNoise(audio.ctx, audio.out, this.pencilBuffer, {
+      freqStart: 1450 + clamped * 450,
+      freqEnd: 2100 + clamped * 550,
+      q: 1.35,
+      duration: 0.13 + clamped * 0.14,
+      peak: 0.16 * clamped,
+    });
+    this.playFilteredNoise(audio.ctx, audio.out, this.pencilBuffer, {
+      freqStart: 1650 + clamped * 320,
+      freqEnd: 2350,
+      q: 1.6,
+      delay: 0.11,
+      duration: 0.14,
+      peak: 0.11 * clamped,
+    });
+  }
+
   public playBoxClaim(): void {
     const audio = this.getOutputContext('box_claim');
     if (!audio) return;
@@ -1594,6 +1615,92 @@ export class SoundEngine {
         peak: idx < 2 ? 0.055 : 0.1,
         attack: 0.04,
       });
+    });
+  }
+
+  public playDragonHeavyBreath(): void {
+    const audio = this.getOutputContext('dragon_breath');
+    if (!audio) return;
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 180,
+      freqEnd: 460,
+      q: 0.7,
+      duration: 1.05,
+      peak: 0.16,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 82,
+      freqEnd: 61,
+      duration: 0.95,
+      peak: 0.09,
+      attack: 0.18,
+    });
+  }
+
+  public playDragonRoar(): void {
+    const audio = this.getOutputContext('intro_awaken');
+    if (!audio) return;
+    // Layered chest rumble + guttural sawtooth growl + roaring wind rush
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sawtooth',
+      freqStart: 118,
+      freqEnd: 58,
+      duration: 1.45,
+      peak: 0.095,
+      attack: 0.08,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sawtooth',
+      freqStart: 174,
+      freqEnd: 88,
+      delay: 0.04,
+      duration: 1.3,
+      peak: 0.075,
+      attack: 0.1,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 64,
+      freqEnd: 42,
+      duration: 1.6,
+      peak: 0.14,
+      attack: 0.06,
+    });
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 420,
+      freqEnd: 1380,
+      q: 0.65,
+      duration: 0.65,
+      peak: 0.22,
+    });
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 1150,
+      freqEnd: 290,
+      q: 0.85,
+      delay: 0.48,
+      duration: 1.15,
+      peak: 0.18,
+    });
+  }
+
+  public playCastleImpact(): void {
+    const audio = this.getOutputContext('intro_dot_pulse');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'triangle',
+      freqStart: 96,
+      freqEnd: 38,
+      duration: 0.85,
+      peak: 0.18,
+      attack: 0.015,
+    });
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 320,
+      freqEnd: 120,
+      q: 0.65,
+      duration: 0.72,
+      peak: 0.12,
     });
   }
 

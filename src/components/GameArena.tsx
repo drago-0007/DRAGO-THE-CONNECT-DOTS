@@ -158,7 +158,7 @@ export function GameArena({
 
   const meta = GAME_CATALOG.find((g) => g.id === room.gameId);
   const mySeat = room.mySeat ?? 0;
-  const myRematchVoted = room.rematchVotes[mySeat === 0 ? 0 : 1];
+  const myRematchVoted = Boolean(room.rematchVotes[mySeat]);
   const isLocalOffline = room.code === 'LOCAL' || room.code === 'OFFLINE';
   const isRobotMatch = room.code === 'ROBOT' || Boolean(room.options.vsBot);
   const isNonMultiplayer = isLocalOffline || isRobotMatch;

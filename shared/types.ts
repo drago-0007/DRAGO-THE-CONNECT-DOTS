@@ -303,6 +303,7 @@ export interface RoomPlayer {
   profileAccentColor?: string | null;
   isBot: boolean;
   connected: boolean;
+  ready?: boolean;
   seat: DotsPlayerSeat;
   isFounder?: boolean;
   founderBadge?: string | null;

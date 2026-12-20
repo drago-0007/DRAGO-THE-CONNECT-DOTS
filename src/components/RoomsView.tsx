@@ -50,6 +50,7 @@ export interface RoomsServerBridge {
   onConnect: () => void;
   onCreateRoom: (gameId: GameId, options: RoomOptions) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   onJoinRoom: (code: string) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
+  onToggleReady?: (ready?: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
   onStartRoom: () => Promise<{ ok: true } | { ok: false; error: string }>;
   onLeaveRoom: () => void;
   onQuickMatch: (gameId: GameId, options: RoomOptions) => Promise<{ ok: true; waiting?: boolean } | { ok: false; error: string }>;
@@ -69,45 +70,50 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
   return (
     <div className="space-y-4 animate-paper-settle max-w-2xl mx-auto">
       {server && (
-        <div
-          className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-purple-400/30 bg-[#0A0612]/90 shadow-lg"
-          role="tablist"
-          aria-label="Multiplayer transport mode"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMode === 'server'}
-            onClick={() => {
-              soundEngine.playOptionSelect();
-              setMode('server');
-            }}
-            className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
-              activeMode === 'server'
-                ? 'bg-gradient-to-r from-[#7F1D1D] via-[#991B1B] to-[#6D28D9] text-white border border-amber-300/45 shadow-md'
-                : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
-            }`}
+        <div className="space-y-2">
+          <div
+            className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-purple-400/30 bg-[#0A0612]/90 shadow-lg"
+            role="tablist"
+            aria-label="Multiplayer transport mode"
           >
-            <Radio className="w-4 h-4 shrink-0" />
-            <span>Online Rooms (2–4P)</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMode === 'p2p'}
-            onClick={() => {
-              soundEngine.playOptionSelect();
-              setMode('p2p');
-            }}
-            className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
-              activeMode === 'p2p'
-                ? 'bg-[#1D63B8] text-white border border-cyan-300/45 shadow-md'
-                : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
-            }`}
-          >
-            <Wifi className="w-4 h-4 shrink-0" />
-            <span>Direct P2P (2P)</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'server'}
+              onClick={() => {
+                soundEngine.playOptionSelect();
+                setMode('server');
+              }}
+              className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+                activeMode === 'server'
+                  ? 'bg-gradient-to-r from-[#7F1D1D] via-[#991B1B] to-[#6D28D9] text-white border border-amber-300/45 shadow-md'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <Radio className="w-4 h-4 shrink-0" />
+              <span>Online Rooms (2–4P)</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'p2p'}
+              onClick={() => {
+                soundEngine.playOptionSelect();
+                setMode('p2p');
+              }}
+              className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+                activeMode === 'p2p'
+                  ? 'bg-[#1D63B8] text-white border border-cyan-300/45 shadow-md'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <Wifi className="w-4 h-4 shrink-0" />
+              <span>Direct P2P (LAN Fallback)</span>
+            </button>
+          </div>
+          <p className="text-[11px] text-center text-slate-300/90 px-2">
+            Use <strong className="text-amber-200">Online Rooms</strong> for reliable 2–4P play across Wi-Fi and mobile data. <strong className="text-cyan-200">Direct P2P</strong> is an optional 2P no-server LAN fallback.
+          </p>
         </div>
       )}
 
@@ -126,6 +132,7 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
           onConnect={server.onConnect}
           onCreateRoom={server.onCreateRoom}
           onJoinRoom={server.onJoinRoom}
+          onToggleReady={server.onToggleReady}
           onStartRoom={server.onStartRoom}
           onLeaveRoom={server.onLeaveRoom}
           onQuickMatch={server.onQuickMatch}
@@ -136,7 +143,7 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
           <div className="paper-card-soft px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-[#3B4452]">
             <ShieldCheck className="w-4 h-4 text-[#1E7F6B] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong className="text-[#1E242B]">Direct Serverless WebRTC • Real Players Only:</strong> Connect two devices directly with QR codes or copy/share invitation codes over Wi-Fi LAN or the internet — no private game server required. For Offline Pass &amp; Play or DotBot AI, open any game from the <strong>Games</strong> tab.
+              <strong className="text-[#1E242B]">Optional Direct WebRTC Fallback • 2P Only:</strong> Connect two nearby devices directly over Wi-Fi LAN with QR codes or copy/share offer codes when no server is reachable. For mobile data or 3–4 players, switch back to <strong>Online Rooms</strong>.
             </p>
           </div>
 

@@ -36,7 +36,12 @@ import { CreatorIntro } from './components/CreatorIntro.tsx';
 import { ExitConfirmModal } from './components/ExitConfirmModal.tsx';
 import { FounderProfileCard } from './components/FounderProfileCard.tsx';
 import { soundEngine } from './utils/sound.ts';
-import { socketClient, type SocketConnectionState } from './utils/socketClient.ts';
+import {
+  clearActiveRoomCode,
+  socketClient,
+  type SocketConnectionState,
+} from './utils/socketClient.ts';
+import { getServerBaseUrl } from './utils/networkConfig.ts';
 import {
   clearLegacyPlayerName,
   getOrCreateGuestName,
@@ -610,6 +615,7 @@ export default function App() {
         });
       },
       onRoomExpired: (payload) => {
+        clearActiveRoomCode();
         setServerRoom((cur) => (cur?.code === payload.code ? null : cur));
         showToast(payload.reason || `Room ${payload.code} expired.`, false);
       },
@@ -696,6 +702,13 @@ export default function App() {
     [handleConnectServer]
   );
 
+  const handleToggleReady = useCallback(async (ready?: boolean) => {
+    const res = await socketClient.setReady(ready);
+    if (!res.ok) return { ok: false as const, error: res.error };
+    if (res.room) setServerRoom(res.room);
+    return { ok: true as const };
+  }, []);
+
   const handleStartServerRoom = useCallback(async () => {
     const res = await socketClient.startRoom();
     if (!res.ok) return { ok: false as const, error: res.error };
@@ -726,6 +739,7 @@ export default function App() {
     (targetTab?: NavTab | null) => {
       soundEngine.playBackNav();
       if (serverRoom) {
+        clearActiveRoomCode();
         void socketClient.leaveRoom();
         setServerRoom(null);
       } else if (p2pRoom) {
@@ -1009,7 +1023,7 @@ export default function App() {
   };
 
   const handleLogin = async (input: { email: string; password: string }) => {
-    if (Capacitor.isNativePlatform() && !import.meta.env.VITE_API_BASE_URL) {
+    if (Capacitor.isNativePlatform() && !getServerBaseUrl()) {
       const localRes = await loginLocalAccount(input);
       if (localRes.ok) applyLocalAccountSession(localRes.account);
       return localRes.ok ? { ok: true as const } : { ok: false as const, error: localRes.error };
@@ -1032,7 +1046,7 @@ export default function App() {
     password: string;
     displayName: string;
   }) => {
-    if (Capacitor.isNativePlatform() && !import.meta.env.VITE_API_BASE_URL) {
+    if (Capacitor.isNativePlatform() && !getServerBaseUrl()) {
       const localRes = await registerLocalAccount(input);
       if (localRes.ok) applyLocalAccountSession(localRes.account);
       return localRes.ok ? { ok: true as const } : { ok: false as const, error: localRes.error };
@@ -1665,7 +1679,8 @@ export default function App() {
             onLeave={() => openLeaveOrExecute(null)}
             onSwitchToOnline={() => {
               setP2pPreferredGame(displayedRoom.gameId);
-              setP2pSetupOpen(true);
+              openLeaveOrExecute('rooms');
+              handleConnectServer();
             }}
             onSwitchToOffline={() => {
               const g = displayedRoom.gameId;
@@ -1754,7 +1769,8 @@ export default function App() {
                   onLeave={() => openLeaveOrExecute(null)}
                   onSwitchToOnline={() => {
                     setP2pPreferredGame(displayedRoom.gameId);
-                    setP2pSetupOpen(true);
+                    openLeaveOrExecute('rooms');
+                    handleConnectServer();
                   }}
                   onSwitchToOffline={() => {
                     const g = displayedRoom.gameId;
@@ -1770,8 +1786,9 @@ export default function App() {
                   onSelectGame={(gId) => setSetupGameId(gId)}
                   onOpenP2P={(gId) => {
                     if (gId) setP2pPreferredGame(gId);
-                    soundEngine.playMenuOpen();
-                    setP2pSetupOpen(true);
+                    soundEngine.playTabSwitch();
+                    setActiveTab('rooms');
+                    handleConnectServer();
                   }}
                   onOpenAbout={() => {
                     soundEngine.playTabSwitch();
@@ -1794,6 +1811,7 @@ export default function App() {
                     onConnect: handleConnectServer,
                     onCreateRoom: handleCreateServerRoom,
                     onJoinRoom: handleJoinServerRoom,
+                    onToggleReady: handleToggleReady,
                     onStartRoom: handleStartServerRoom,
                     onLeaveRoom: () => handleLeaveRoom(null),
                     onQuickMatch: handleQuickMatchServer,

@@ -417,6 +417,18 @@ export class RoomManager {
     return list;
   }
 
+  public getActiveRoomCount(): number {
+    return this.rooms.size;
+  }
+
+  public getOnlineCount(): number {
+    let count = 0;
+    for (const session of this.online.values()) {
+      if (session.socketIds.size > 0) count++;
+    }
+    return count;
+  }
+
   public syncAuthenticatedPlayer(profile: PlayerProfile): void {
     const session = this.online.get(profile.id);
     if (!session) return;
@@ -806,6 +818,7 @@ export class RoomManager {
           avatarUrl: session.player.avatarUrl ?? null,
           isBot: false,
           connected: true,
+          ready: true,
           seat: 0,
           isFounder: Boolean(session.player.isFounder),
           founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
@@ -913,6 +926,7 @@ export class RoomManager {
         avatarUrl: session.player.avatarUrl ?? null,
         isBot: false,
         connected: true,
+        ready: false,
         seat,
         isFounder: Boolean(session.player.isFounder),
         founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
@@ -975,6 +989,26 @@ export class RoomManager {
       this.broadcastRoomState(room);
       this.emitLobbyState();
       cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
+    });
+
+    socket.on('room:ready', (payload: { ready?: boolean } | Function, maybeCb?: Function) => {
+      const cb = typeof payload === 'function' ? (payload as Function) : maybeCb;
+      const body = typeof payload === 'object' && payload ? payload : {};
+      const playerId = this.socketToPlayer.get(socket.id);
+      if (!playerId) return cb?.({ ok: false, error: 'Register profile first.' });
+      const session = this.online.get(playerId);
+      if (!session?.roomCode) return cb?.({ ok: false, error: 'You are not in a room.' });
+      const room = this.rooms.get(session.roomCode);
+      if (!room) return cb?.({ ok: false, error: 'Room not found.' });
+      if (room.status !== 'waiting') {
+        return cb?.({ ok: false, error: 'Match has already started.' });
+      }
+      const rp = room.players.find((p) => p.id === playerId);
+      if (!rp) return cb?.({ ok: false, error: 'You are not seated in this room.' });
+      rp.ready = typeof body.ready === 'boolean' ? body.ready : !rp.ready;
+      room.lastActivityAt = Date.now();
+      this.broadcastRoomState(room);
+      cb?.({ ok: true, ready: rp.ready, room: this.buildRoomView(room, playerId) });
     });
 
     socket.on('room:leave', (payloadOrCb: unknown, maybeCb?: Function) => {

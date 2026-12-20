@@ -114,7 +114,9 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+    } else if (origin && req.method === 'OPTIONS') {
+      return res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
     }
     if (req.method === 'OPTIONS') {
       return res.status(204).end();
@@ -125,6 +127,7 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
     transports: ['websocket', 'polling'],
+    allowEIO3: false,
     pingInterval: 20_000,
     pingTimeout: 25_000,
     cors: {
@@ -151,7 +154,14 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
     if (!dbOk) {
       return res.status(503).json({ ok: false, storage, timestamp: Date.now() });
     }
-    return res.json({ ok: true, storage, timestamp: Date.now() });
+    return res.json({
+      ok: true,
+      storage,
+      socketPath: '/socket.io',
+      activeRooms: roomManager.getActiveRoomCount(),
+      onlinePlayers: roomManager.getOnlineCount(),
+      timestamp: Date.now(),
+    });
   });
 
   app.get('/api/apk/download', (_req, res) => {

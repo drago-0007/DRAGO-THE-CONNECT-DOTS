@@ -60,6 +60,8 @@ jobs:
         run: npm test
 
       - name: Build production web app
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://drago-the-connect-dots-1.onrender.com' }}
         run: npm run build
 
       - name: Sync Capacitor Android

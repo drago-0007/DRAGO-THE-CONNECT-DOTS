@@ -308,14 +308,18 @@ describe('Preserved Fantasy Features & Android Workflow', () => {
     expect(html).toContain('inline-flex fixed');
   });
 
-  it('renders fantasy CreatorIntro with DEMON CASTLE title, Skip Intro, and Instagram link', () => {
+  it('renders minimal static CreatorIntro with DRAGO title, static dragon outline, Founder details, and Instagram link', () => {
     const html = renderToStaticMarkup(
       createElement(CreatorIntro, { animationsEnabled: false, onFinish: () => {} })
     );
-    expect(html).toContain('DEMON CASTLE');
-    expect(html).toContain('Skip Intro');
-    expect(html).toContain('fantasy-title-glow');
+    expect(html).toContain('DRAGO');
+    expect(html).toContain('data-drago-tattoo="static"');
+    expect(html).toContain('Founder of the Demon Castle');
+    expect(html).toContain('Instagram:');
     expect(html).toContain('https://www.instagram.com/itzzzz_me_drago_game_lover_7/');
+    expect(html).not.toContain('<canvas');
+    expect(html).not.toContain('Skip Intro');
+    expect(html).not.toContain('fantasy-title-glow');
   });
 
   it('keeps Founder & VIP vault locked when unverified', () => {

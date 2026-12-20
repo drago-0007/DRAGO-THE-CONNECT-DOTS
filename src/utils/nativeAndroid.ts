@@ -192,6 +192,21 @@ export async function setImmersiveGameplay(active: boolean): Promise<void> {
   }
 }
 
+export async function setIntroStatusBar(active: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    if (active) {
+      await StatusBar.setStyle({ style: Style.Light });
+      await StatusBar.setBackgroundColor({ color: '#FBF6EC' });
+    } else {
+      await StatusBar.setStyle({ style: Style.Light });
+      await StatusBar.setBackgroundColor({ color: '#FBF6EC' });
+    }
+  } catch {
+    // Ignore status bar toggle errors
+  }
+}
+
 export async function subscribeNetworkStatus(
   onChange: (connected: boolean) => void
 ): Promise<() => void> {

@@ -10,7 +10,14 @@ import type {
 } from '../../shared/types.ts';
 import { getServerBaseUrl } from './networkConfig.ts';
 
-export type SocketConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline';
+export type SocketConnectionState =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'failed'
+  | 'offline';
 
 export interface SocketRegisterIdentity {
   playerId: string;
@@ -39,6 +46,51 @@ export interface SocketClientCallbacks {
   onInvite?: (invite: RoomInvitePayload) => void;
 }
 
+export const ACTIVE_ROOM_SESSION_KEY = 'drago_active_room_v1';
+const ACTIVE_ROOM_MAX_AGE_MS = 15 * 60_000;
+
+export function saveActiveRoomCode(code: string): void {
+  if (typeof sessionStorage === 'undefined' || !/^\d{6}$/.test(code)) return;
+  try {
+    sessionStorage.setItem(
+      ACTIVE_ROOM_SESSION_KEY,
+      JSON.stringify({ code, savedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage quota or sandbox errors
+  }
+}
+
+export function loadActiveRoomCode(now = Date.now()): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_ROOM_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { code?: unknown; savedAt?: unknown };
+    if (
+      typeof parsed?.code === 'string' &&
+      /^\d{6}$/.test(parsed.code) &&
+      typeof parsed?.savedAt === 'number' &&
+      now - parsed.savedAt <= ACTIVE_ROOM_MAX_AGE_MS
+    ) {
+      return parsed.code;
+    }
+    sessionStorage.removeItem(ACTIVE_ROOM_SESSION_KEY);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveRoomCode(): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(ACTIVE_ROOM_SESSION_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function extractRoomCodeFromScan(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -65,10 +117,12 @@ function generateActionId(): string {
 
 export class DragoSocketClient {
   private socket: Socket | null = null;
+  private socketBaseUrl: string | null = null;
   private callbacks: SocketClientCallbacks = {};
   private lastIdentity: SocketRegisterIdentity | null = null;
   private connState: SocketConnectionState = 'idle';
   private connDetail: string | null = null;
+  private connectFailures = 0;
 
   public setCallbacks(callbacks: SocketClientCallbacks) {
     this.callbacks = callbacks;
@@ -82,6 +136,10 @@ export class DragoSocketClient {
     return Boolean(this.socket?.connected);
   }
 
+  public getActiveServerUrl(): string {
+    return getServerBaseUrl();
+  }
+
   private setState(state: SocketConnectionState, detail: string | null = null) {
     this.connState = state;
     this.connDetail = detail;
@@ -90,6 +148,16 @@ export class DragoSocketClient {
 
   public ensureConnected(): Socket | null {
     if (typeof window === 'undefined') return null;
+    const baseUrl = getServerBaseUrl();
+
+    // If the user changed the configured server URL, recreate the socket cleanly
+    if (this.socket && this.socketBaseUrl !== baseUrl) {
+      this.socket.removeAllListeners();
+      this.socket.disconnect();
+      this.socket = null;
+      this.socketBaseUrl = null;
+    }
+
     if (this.socket) {
       if (!this.socket.connected && !this.socket.active) {
         this.setState('connecting', 'Connecting to Demon Castle server...');
@@ -98,12 +166,14 @@ export class DragoSocketClient {
       return this.socket;
     }
 
-    const baseUrl = getServerBaseUrl();
     const target = baseUrl || undefined; // undefined connects to same origin in browser
+    this.socketBaseUrl = baseUrl;
+    this.connectFailures = 0;
 
     this.setState('connecting', 'Connecting to Demon Castle server...');
 
     const socket = io(target, {
+      path: '/socket.io',
       transports: ['websocket', 'polling'],
       autoConnect: true,
       reconnection: true,
@@ -114,6 +184,7 @@ export class DragoSocketClient {
     });
 
     socket.on('connect', () => {
+      this.connectFailures = 0;
       this.setState('connected', null);
       if (this.lastIdentity) {
         void this.registerIdentity(this.lastIdentity);
@@ -122,9 +193,9 @@ export class DragoSocketClient {
 
     socket.on('disconnect', (reason) => {
       if (reason === 'io client disconnect') {
-        this.setState('idle', null);
+        this.setState('disconnected', null);
       } else {
-        this.setState('reconnecting', 'Reconnecting to server...');
+        this.setState('reconnecting', 'Connection lost. Reconnecting to server...');
       }
     });
 
@@ -132,20 +203,39 @@ export class DragoSocketClient {
       this.setState('reconnecting', 'Reconnecting to server...');
     });
 
-    socket.on('connect_error', () => {
-      this.setState(
-        'offline',
-        baseUrl
-          ? 'Could not reach the multiplayer server. Check your internet connection.'
-          : 'Live room server is offline. You can still play Offline, vs DotBot, or Direct P2P.'
-      );
+    socket.io.on('reconnect_failed', () => {
+      this.setState('failed', 'Unable to reconnect to the multiplayer server.');
+    });
+
+    socket.on('connect_error', (err) => {
+      this.connectFailures += 1;
+      const reason = err?.message ? ` (${err.message})` : '';
+      if (this.connectFailures >= 3) {
+        this.setState(
+          'failed',
+          baseUrl
+            ? `Could not reach ${baseUrl}${reason}. Check your internet connection or server address.`
+            : `Live room server unreachable${reason}. You can still play Offline, vs DotBot, or Direct P2P.`
+        );
+      } else {
+        this.setState(
+          'offline',
+          baseUrl
+            ? 'Could not reach the multiplayer server. Retrying...'
+            : 'Live room server is offline. You can still play Offline, vs DotBot, or Direct P2P.'
+        );
+      }
     });
 
     socket.on('room:state', (room: RoomViewState) => {
+      if (room?.code && /^\d{6}$/.test(room.code)) {
+        saveActiveRoomCode(room.code);
+      }
       this.callbacks.onRoomState?.(room);
     });
 
     socket.on('room:expired', (payload: { code: string; reason: string }) => {
+      clearActiveRoomCode();
       this.callbacks.onRoomExpired?.(payload);
     });
 
@@ -158,6 +248,9 @@ export class DragoSocketClient {
     });
 
     socket.on('matchmaking:matched', (payload: { code: string; gameId: GameId }) => {
+      if (payload?.code && /^\d{6}$/.test(payload.code)) {
+        saveActiveRoomCode(payload.code);
+      }
       this.callbacks.onMatched?.(payload);
     });
 
@@ -167,6 +260,17 @@ export class DragoSocketClient {
 
     this.socket = socket;
     return socket;
+  }
+
+  public reconnectWithCurrentUrl(): Socket | null {
+    if (this.socket) {
+      this.socket.removeAllListeners();
+      this.socket.disconnect();
+      this.socket = null;
+      this.socketBaseUrl = null;
+    }
+    this.connectFailures = 0;
+    return this.ensureConnected();
   }
 
   private emitWithAck<T>(event: string, payload?: unknown, timeoutMs = 10_000): Promise<SocketAck<T>> {
@@ -210,16 +314,46 @@ export class DragoSocketClient {
     });
   }
 
-  public async registerIdentity(identity: SocketRegisterIdentity): Promise<SocketAck<{ player?: unknown }>> {
+  public async registerIdentity(
+    identity: SocketRegisterIdentity
+  ): Promise<SocketAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>> {
     this.lastIdentity = { ...identity };
-    return this.emitWithAck('auth:register', identity);
+    const res = await this.emitWithAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>(
+      'auth:register',
+      identity
+    );
+    if (res.ok) {
+      if (res.activeRoom) {
+        saveActiveRoomCode(res.activeRoom.code);
+        this.callbacks.onRoomState?.(res.activeRoom);
+      } else {
+        // Attempt graceful resume from temporary session pointer after app reopen/network switch
+        const savedCode = loadActiveRoomCode();
+        if (savedCode) {
+          const rejoin = await this.joinRoom(savedCode);
+          if (!rejoin.ok) {
+            clearActiveRoomCode();
+          } else if (rejoin.room) {
+            this.callbacks.onRoomState?.(rejoin.room);
+          }
+        }
+      }
+    }
+    return res;
   }
 
   public async createRoom(
     gameId: GameId,
     options: RoomOptions = {}
   ): Promise<SocketAck<{ code: string; room?: RoomViewState }>> {
-    return this.emitWithAck('room:create', { gameId, options });
+    const res = await this.emitWithAck<{ code: string; room?: RoomViewState }>('room:create', {
+      gameId,
+      options,
+    });
+    if (res.ok && res.room?.code) {
+      saveActiveRoomCode(res.room.code);
+    }
+    return res;
   }
 
   public async joinRoom(rawCode: string): Promise<SocketAck<{ code: string; room?: RoomViewState }>> {
@@ -227,7 +361,19 @@ export class DragoSocketClient {
     if (!/^\d{6}$/.test(code)) {
       return { ok: false, error: 'Enter a valid 6-digit numeric room code.' };
     }
-    return this.emitWithAck('room:join', { code });
+    const res = await this.emitWithAck<{ code: string; room?: RoomViewState }>('room:join', {
+      code,
+    });
+    if (res.ok && res.room?.code) {
+      saveActiveRoomCode(res.room.code);
+    }
+    return res;
+  }
+
+  public async setReady(
+    ready?: boolean
+  ): Promise<SocketAck<{ ready: boolean; room?: RoomViewState }>> {
+    return this.emitWithAck('room:ready', typeof ready === 'boolean' ? { ready } : {});
   }
 
   public async startRoom(): Promise<SocketAck<{ code: string }>> {
@@ -235,6 +381,7 @@ export class DragoSocketClient {
   }
 
   public async leaveRoom(): Promise<SocketAck> {
+    clearActiveRoomCode();
     if (!this.socket?.connected) {
       return { ok: true };
     }
@@ -287,6 +434,7 @@ export class DragoSocketClient {
       this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;
+      this.socketBaseUrl = null;
     }
     this.setState('idle', null);
   }

@@ -8,14 +8,17 @@ import { GAME_CATALOG, type RoomViewState } from '../shared/types.ts';
 import { RoomManager } from '../server/roomManager.ts';
 import {
   CreatorIntro,
+  INTRO_INSTAGRAM_HANDLE,
   INTRO_INSTAGRAM_URL,
-  INTRO_SCENES,
   INTRO_TOTAL_DURATION_MS,
-  getSceneAtMs,
 } from '../src/components/CreatorIntro.tsx';
 import { ArticulatedDragon } from '../src/components/DragonSystem.tsx';
 import { TicTacToeGame } from '../src/components/games/TicTacToeGame.tsx';
 import { extractRoomCodeFromScan } from '../src/utils/socketClient.ts';
+import {
+  DEFAULT_PUBLIC_SERVER_URL,
+  isDisallowedAndroidServerUrl,
+} from '../src/utils/networkConfig.ts';
 import {
   GUEST_PLAYER_NAME_KEY,
   LEGACY_PLAYER_NAME_KEY,
@@ -239,6 +242,63 @@ describe('Master Upgrade: 4P Socket.IO Multiplayer & Cleanup', () => {
     expect(evt.code).toBe(code);
     expect(manager.getRoomSnapshot(code)).toBeNull();
   });
+
+  it('syncs lobby ready status across host and joiner, exposes health counts, and returns activeRoom on reconnect', async () => {
+    const host = await connectClient('u_ready_host', 'HostReady');
+    const joiner = await connectClient('u_ready_joiner', 'JoinReady');
+
+    const created = await emitAck(host, 'room:create', {
+      gameId: 'dotsandboxes',
+      options: { playerCount: 4, dotsSize: 50 },
+    });
+    expect(created.ok).toBe(true);
+    const code = created.room!.code;
+    expect(created.room?.players[0]?.ready).toBe(true);
+    expect(manager.getActiveRoomCount()).toBeGreaterThanOrEqual(1);
+    expect(manager.getOnlineCount()).toBeGreaterThanOrEqual(2);
+
+    const joined = await emitAck(joiner, 'room:join', { code });
+    expect(joined.ok).toBe(true);
+    expect(joined.room?.players.find((p) => p.id === 'u_ready_joiner')?.ready).toBe(false);
+
+    const readyRes = await emitAck<{ ready?: boolean }>(joiner, 'room:ready', { ready: true });
+    expect(readyRes.ok).toBe(true);
+    expect(readyRes.ready).toBe(true);
+    expect(readyRes.room?.players.find((p) => p.id === 'u_ready_joiner')?.ready).toBe(true);
+
+    // Simulate temporary disconnect and reconnect with auth:register -> activeRoom returned
+    joiner.disconnect();
+    await new Promise((r) => setTimeout(r, 80));
+
+    const reconnectedSock = ioClient(`http://127.0.0.1:${port}`, { transports: ['websocket'] });
+    clients.push(reconnectedSock);
+    const regAck = await new Promise<{ ok: boolean; activeRoom?: RoomViewState | null }>((resolve) => {
+      reconnectedSock.on('connect', () => {
+        reconnectedSock.emit(
+          'auth:register',
+          { playerId: 'u_ready_joiner', name: 'JoinReady' },
+          resolve
+        );
+      });
+    });
+    expect(regAck.ok).toBe(true);
+    expect(regAck.activeRoom?.code).toBe(code);
+
+    await emitAck(host, 'room:leave');
+    await emitAck(reconnectedSock, 'room:leave');
+  });
+});
+
+describe('Android Public Server URL Guard', () => {
+  it('uses HTTPS Render backend fallback and blocks localhost/preview/http URLs on Android', () => {
+    expect(DEFAULT_PUBLIC_SERVER_URL).toMatch(/^https:\/\//);
+    expect(isDisallowedAndroidServerUrl(DEFAULT_PUBLIC_SERVER_URL)).toBe(false);
+    expect(isDisallowedAndroidServerUrl('http://drago-the-connect-dots-1.onrender.com')).toBe(true);
+    expect(isDisallowedAndroidServerUrl('http://localhost:3000')).toBe(true);
+    expect(isDisallowedAndroidServerUrl('https://127.0.0.1:3000')).toBe(true);
+    expect(isDisallowedAndroidServerUrl('https://ais-dev-example.run.app')).toBe(true);
+    expect(isDisallowedAndroidServerUrl('https://ais-pre-example.run.app')).toBe(true);
+  });
 });
 
 describe('QR Room Code Extraction', () => {
@@ -251,19 +311,10 @@ describe('QR Room Code Extraction', () => {
   });
 });
 
-describe('Cinematic 6-Scene Intro & Articulated Dragon', () => {
-  it('defines 6 coordinated scenes across 22.5 seconds and resolves scene timing cleanly', () => {
-    expect(INTRO_SCENES).toHaveLength(6);
-    expect(INTRO_TOTAL_DURATION_MS).toBe(22_500);
-    expect(getSceneAtMs(0).id).toBe(1);
-    expect(getSceneAtMs(5_000).id).toBe(2);
-    expect(getSceneAtMs(9_500).id).toBe(3);
-    expect(getSceneAtMs(13_500).id).toBe(4);
-    expect(getSceneAtMs(17_500).id).toBe(5);
-    expect(getSceneAtMs(21_000).id).toBe(6);
-  });
+describe('Minimal Static App-Opening DRAGO Intro', () => {
+  it('renders centered DRAGO title, static dragon tattoo outline beside it, Founder details, and zero extra controls', () => {
+    expect(INTRO_TOTAL_DURATION_MS).toBeLessThanOrEqual(3_000);
 
-  it('renders CreatorIntro controls and ArticulatedDragon SVG joints cleanly', () => {
     const html = renderToStaticMarkup(
       createElement(CreatorIntro, {
         animationsEnabled: true,
@@ -274,11 +325,26 @@ describe('Cinematic 6-Scene Intro & Articulated Dragon', () => {
         onFinish: () => {},
       })
     );
-    expect(html).toContain('DEMON CASTLE');
-    expect(html).toContain('Skip Intro');
-    expect(html).toContain('Replay');
-    expect(html).toContain('fantasy-title-glow');
+
+    expect(html).toContain('data-drago-title="true"');
+    expect(html).toContain('DRAGO');
+    expect(html).toContain('data-drago-tattoo="static"');
+    expect(html).toContain('mix-blend-multiply');
+    expect(html).toContain('<img');
+    expect(html).toContain('Founder of the Demon Castle');
+    expect(html).toContain('Instagram:');
+    expect(html).toContain(INTRO_INSTAGRAM_HANDLE);
     expect(html).toContain(INTRO_INSTAGRAM_URL);
+
+    // Strictly forbids animated canvas, menus, buttons, sliders, skip bars, or extra scenes
+    expect(html).not.toContain('<canvas');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<input');
+    expect(html).not.toContain('Skip Intro');
+    expect(html).not.toContain('Replay');
+    expect(html).not.toContain('Act 1/6');
+    expect(html).not.toContain('Tap dragon');
+    expect(html).not.toContain('fantasy-title-glow');
 
     const dragonHtml = renderToStaticMarkup(
       createElement(ArticulatedDragon, {

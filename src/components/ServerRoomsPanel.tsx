@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  Activity,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Crown,
   Loader2,
@@ -10,6 +13,7 @@ import {
   QrCode,
   Radio,
   Search,
+  Server,
   Sparkles,
   Users,
   Wifi,
@@ -31,7 +35,17 @@ import { PlayerAvatar } from './PlayerAvatar.tsx';
 import { QrScannerModal } from './QrScannerModal.tsx';
 import { FounderBadge } from './FounderBadge.tsx';
 import { TierBadge } from './TierIdentityBadges.tsx';
-import { extractRoomCodeFromScan, type SocketConnectionState } from '../utils/socketClient.ts';
+import {
+  extractRoomCodeFromScan,
+  socketClient,
+  type SocketConnectionState,
+} from '../utils/socketClient.ts';
+import {
+  apiUrl,
+  getCustomServerUrl,
+  getServerBaseUrl,
+  setCustomServerUrl,
+} from '../utils/networkConfig.ts';
 import { soundEngine } from '../utils/sound.ts';
 
 interface ServerRoomsPanelProps {
@@ -47,6 +61,7 @@ interface ServerRoomsPanelProps {
   onConnect: () => void;
   onCreateRoom: (gameId: GameId, options: RoomOptions) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   onJoinRoom: (code: string) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
+  onToggleReady?: (ready?: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
   onStartRoom: () => Promise<{ ok: true } | { ok: false; error: string }>;
   onLeaveRoom: () => void;
   onQuickMatch: (gameId: GameId, options: RoomOptions) => Promise<{ ok: true; waiting?: boolean } | { ok: false; error: string }>;
@@ -67,6 +82,7 @@ export function ServerRoomsPanel({
   onConnect,
   onCreateRoom,
   onJoinRoom,
+  onToggleReady,
   onStartRoom,
   onLeaveRoom,
   onQuickMatch,
@@ -86,6 +102,11 @@ export function ServerRoomsPanel({
   const [copied, setCopied] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
+  const [serverInput, setServerInput] = useState(() => getCustomServerUrl());
+  const [serverMsg, setServerMsg] = useState<string | null>(null);
+  const [healthResult, setHealthResult] = useState<string | null>(null);
+  const [healthBusy, setHealthBusy] = useState(false);
 
   useEffect(() => {
     onConnect();
@@ -229,20 +250,102 @@ export function ServerRoomsPanel({
     }
   };
 
+  const handleSaveServerUrl = () => {
+    setServerMsg(null);
+    const saved = setCustomServerUrl(serverInput);
+    if (saved.error) {
+      soundEngine.playError();
+      setServerMsg(saved.error);
+      return;
+    }
+    soundEngine.playConfirm();
+    setServerInput(saved.url);
+    setServerMsg(
+      saved.url
+        ? `Saved server address: ${saved.url}. Reconnecting...`
+        : 'Cleared custom address. Using default server.'
+    );
+    socketClient.reconnectWithCurrentUrl();
+    onConnect();
+  };
+
+  const handleTestHealth = async () => {
+    setHealthBusy(true);
+    setHealthResult(null);
+    const startedAt = Date.now();
+    try {
+      const resp = await fetch(apiUrl('/api/health'), { method: 'GET' });
+      const latency = Date.now() - startedAt;
+      if (!resp.ok) {
+        setHealthResult(`Server returned HTTP ${resp.status} (${latency}ms).`);
+        return;
+      }
+      const data = (await resp.json()) as {
+        status?: string;
+        database?: string;
+        activeRooms?: number;
+        onlinePlayers?: number;
+      };
+      setHealthResult(
+        `Reachable (${latency}ms) · DB: ${data.database || 'unknown'} · Rooms: ${data.activeRooms ?? 0} · Online: ${data.onlinePlayers ?? 0}`
+      );
+      soundEngine.playSuccess();
+    } catch {
+      setHealthResult('Unreachable — check network connection or HTTPS server address.');
+      soundEngine.playError();
+    } finally {
+      setHealthBusy(false);
+    }
+  };
+
+  const handleToggleReadyClick = async (nextReady: boolean) => {
+    if (!onToggleReady) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await onToggleReady(nextReady);
+      if (!res.ok) {
+        soundEngine.playError();
+        setError(res.error);
+      } else {
+        soundEngine.playToggle(nextReady);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const statusChip = (() => {
     switch (connectionState) {
       case 'connected':
         return {
-          label: 'Server Live',
+          label: 'Connected',
           cls: 'border-emerald-400/40 bg-emerald-950/60 text-emerald-200',
           icon: <Wifi className="w-3.5 h-3.5 text-emerald-300" />,
         };
       case 'connecting':
-      case 'reconnecting':
         return {
-          label: connectionState === 'reconnecting' ? 'Reconnecting...' : 'Connecting...',
+          label: 'Connecting...',
           cls: 'border-amber-400/40 bg-amber-950/60 text-amber-200',
           icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />,
+        };
+      case 'reconnecting':
+        return {
+          label: 'Reconnecting...',
+          cls: 'border-amber-400/40 bg-amber-950/60 text-amber-200',
+          icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />,
+        };
+      case 'failed':
+        return {
+          label: 'Connection Failed',
+          cls: 'border-rose-400/50 bg-rose-950/75 text-rose-100',
+          icon: <WifiOff className="w-3.5 h-3.5 text-rose-300" />,
+        };
+      case 'disconnected':
+        return {
+          label: 'Disconnected',
+          cls: 'border-slate-400/40 bg-slate-900/70 text-slate-200',
+          icon: <WifiOff className="w-3.5 h-3.5 text-slate-300" />,
         };
       default:
         return {
@@ -321,6 +424,7 @@ export function ServerRoomsPanel({
                 const playerIsHost = activeRoom.hostPlayerId
                   ? p.id === activeRoom.hostPlayerId
                   : p.seat === 0;
+                const isReady = Boolean(p.ready || playerIsHost);
                 return (
                   <div
                     key={p.id}
@@ -357,12 +461,23 @@ export function ServerRoomsPanel({
                         </div>
                       </div>
                     </div>
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        p.connected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-amber-400 animate-pulse'
-                      }`}
-                      aria-label={p.connected ? 'Online' : 'Reconnecting'}
-                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wide ${
+                          isReady
+                            ? 'border-emerald-400/45 bg-emerald-950/60 text-emerald-200'
+                            : 'border-slate-500/40 bg-slate-900/60 text-slate-300'
+                        }`}
+                      >
+                        {isReady ? 'Ready' : 'Not Ready'}
+                      </span>
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          p.connected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-amber-400 animate-pulse'
+                        }`}
+                        aria-label={p.connected ? 'Online' : 'Reconnecting'}
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -379,6 +494,7 @@ export function ServerRoomsPanel({
               <img
                 src={qrDataUrl}
                 alt={`Room ${activeRoom.code} QR code`}
+                referrerPolicy="no-referrer"
                 className="w-36 h-36 rounded-xl border border-white/20 bg-white p-1"
               />
             ) : (
@@ -424,12 +540,33 @@ export function ServerRoomsPanel({
                     : 'Need 2+ Players'}
               </span>
             </button>
-          ) : (
-            <div className="text-xs text-amber-200 font-semibold inline-flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Waiting for host to start or room to fill...</span>
-            </div>
-          )}
+          ) : (() => {
+            const me = activeRoom.players.find((pl) => pl.id === myPlayerId);
+            const iAmReady = Boolean(me?.ready);
+            return (
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onToggleReady && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleToggleReadyClick(!iAmReady)}
+                    className={`min-h-[44px] px-4 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      iAmReady
+                        ? 'border-emerald-400/55 bg-emerald-700/80 hover:bg-emerald-700 text-white'
+                        : 'border-amber-400/55 bg-amber-500/20 hover:bg-amber-500/35 text-amber-100'
+                    }`}
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{iAmReady ? 'Ready' : 'Mark Ready'}</span>
+                  </button>
+                )}
+                <div className="text-xs text-amber-200 font-semibold inline-flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Waiting for host...</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
     );
@@ -706,6 +843,69 @@ export function ServerRoomsPanel({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Collapsible Server Connection & Health Diagnostics */}
+      <div className="rounded-2xl border border-white/12 bg-[#0A0612]/90 text-slate-200 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setServerSettingsOpen((v) => !v)}
+          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold hover:bg-white/[0.04] cursor-pointer transition"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Server className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">
+              Server: {getServerBaseUrl() || 'Same Origin (Web)'}
+            </span>
+          </span>
+          {serverSettingsOpen ? (
+            <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+          )}
+        </button>
+
+        {serverSettingsOpen && (
+          <div className="px-4 pb-4 pt-1 border-t border-white/10 space-y-3">
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              On Android or when connecting to a separate host, set your deployed HTTPS server URL below (leave blank to use the default).
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="url"
+                value={serverInput}
+                onChange={(e) => setServerInput(e.target.value)}
+                placeholder="https://drago-the-connect-dots-1.onrender.com"
+                aria-label="Custom HTTPS server URL"
+                className="flex-1 min-w-[190px] min-h-[40px] rounded-xl border border-white/18 bg-[#130C22] px-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleSaveServerUrl}
+                className="min-h-[40px] px-3.5 rounded-xl border border-amber-400/45 bg-amber-500/20 hover:bg-amber-500/35 text-amber-100 text-xs font-bold cursor-pointer transition"
+              >
+                Save &amp; Reconnect
+              </button>
+              <button
+                type="button"
+                disabled={healthBusy}
+                onClick={() => void handleTestHealth()}
+                className="min-h-[40px] px-3.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 hover:bg-cyan-500/25 disabled:opacity-50 text-cyan-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                {healthBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
+                <span>Test Health</span>
+              </button>
+            </div>
+            {serverMsg && (
+              <div className="text-[11px] text-amber-200 font-semibold">{serverMsg}</div>
+            )}
+            {healthResult && (
+              <div className="text-[11px] text-cyan-200 font-mono bg-black/40 border border-white/10 rounded-lg px-2.5 py-2">
+                {healthResult}
+              </div>
+            )}
           </div>
         )}
       </div>

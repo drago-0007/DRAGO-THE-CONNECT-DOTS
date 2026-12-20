@@ -23,6 +23,8 @@
     font-family: var(--font-sans);
     background-color: var(--paper-cream);
     color: var(--ink);
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   h1,
@@ -755,14 +757,25 @@
   animation-play-state: paused !important;
 }
 
-/* Fullscreen Mobile Game Lock */
+/* Fullscreen Mobile Game & Cinematic Intro Lock (removes scrollbar white/cream strip) */
+html.intro-fullscreen-lock,
+body.intro-fullscreen-lock {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  height: 100dvh !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background-color: #FBF6EC !important;
+}
+
 html.game-fullscreen-lock,
 body.game-fullscreen-lock {
   overflow: hidden !important;
   overscroll-behavior: none !important;
   touch-action: none !important;
   height: 100dvh !important;
-  width: 100dvw !important;
+  width: 100% !important;
   position: fixed !important;
   inset: 0 !important;
   margin: 0 !important;
