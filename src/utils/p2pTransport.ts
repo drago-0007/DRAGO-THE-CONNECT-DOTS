@@ -153,7 +153,7 @@ export class P2PPeerTransport {
           clearTimeout(this.connectTimeoutTimer);
           this.connectTimeoutTimer = null;
         }
-        if (this.dc?.readyState === 'open') {
+        if (this.dc?.readyState === 'open' && this.state !== 'connected') {
           this.setState('connected');
           this.startHeartbeat();
           void this.pollCandidateStats();
@@ -176,6 +176,10 @@ export class P2PPeerTransport {
         }
       } else if (connState === 'failed') {
         this.stopHeartbeat();
+        if (this.disconnectTimer) {
+          clearTimeout(this.disconnectTimer);
+          this.disconnectTimer = null;
+        }
         if (this.connectTimeoutTimer) {
           clearTimeout(this.connectTimeoutTimer);
           this.connectTimeoutTimer = null;
@@ -194,6 +198,14 @@ export class P2PPeerTransport {
       if (this.closedManually) return;
       if (pc.iceConnectionState === 'failed') {
         this.stopHeartbeat();
+        if (this.disconnectTimer) {
+          clearTimeout(this.disconnectTimer);
+          this.disconnectTimer = null;
+        }
+        if (this.connectTimeoutTimer) {
+          clearTimeout(this.connectTimeoutTimer);
+          this.connectTimeoutTimer = null;
+        }
         this.setState(
           'failed',
           explainConnectionFailure(this.diagnostics, this.mode)
@@ -414,9 +426,17 @@ export class P2PPeerTransport {
     });
     this.wireDataChannel(dc);
 
-    const offerDesc = await pc.createOffer();
-    await pc.setLocalDescription(offerDesc);
-    await this.waitForIceGathering(pc, params.mode);
+    let offerDesc: RTCSessionDescriptionInit;
+    try {
+      offerDesc = await pc.createOffer();
+      await pc.setLocalDescription(offerDesc);
+      await this.waitForIceGathering(pc, params.mode);
+    } catch (err) {
+      this.close();
+      const message = err instanceof Error ? err.message : 'Failed to create WebRTC invite offer.';
+      this.setState('failed', message);
+      throw err;
+    }
 
     const localSdp = pc.localDescription?.sdp ?? offerDesc.sdp ?? '';
     const diagnostics = this.updateDiagnostics(localSdp, params.mode);
