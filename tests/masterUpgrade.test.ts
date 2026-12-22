@@ -337,17 +337,19 @@ describe('Preserved Fantasy Features & Android Workflow', () => {
     expect(html).not.toContain('Server-Verified Founder');
   });
 
-  it('keeps GitHub Actions Android build workflow aligned with Capacitor 7 JDK 21', () => {
+  it('keeps GitHub Actions Android build workflow aligned with Node 22 and Capacitor 7 JDK 21', () => {
     const yml = readFileSync(resolve(process.cwd(), '.github/workflows/android-build.yml'), 'utf8');
     expect(yml).toContain('runs-on: ubuntu-latest');
-    expect(yml).toContain("node-version: '20'");
+    expect(yml).toContain('node-version: "22.18.0"');
     expect(yml).toContain('distribution: temurin');
-    expect(yml).toContain("java-version: '21'");
-    expect(yml).toContain('npm install');
+    expect(yml).toContain('java-version: "21"');
+    expect(yml).toContain('npm ci');
+    expect(yml).toContain('npm run lint');
+    expect(yml).toContain('npm test');
     expect(yml).toContain('npm run build');
     expect(yml).toContain('npx cap sync android');
     expect(yml).toContain('./gradlew assembleDebug --no-daemon');
-    expect(yml).toContain('name: DEMON-CASTLE-ANDROID-APK');
+    expect(yml).toContain('name: DRAGO-THE-CONNECT-DOTS-APK');
     expect(yml).toContain('path: android/app/build/outputs/apk/debug/app-debug.apk');
   });
 });
