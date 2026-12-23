@@ -72,7 +72,7 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
       {server && (
         <div className="space-y-2">
           <div
-            className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-purple-400/30 bg-[#0A0612]/90 shadow-lg"
+            className="paper-card grid grid-cols-2 gap-2 p-1.5"
             role="tablist"
             aria-label="Multiplayer transport mode"
           >
@@ -86,8 +86,8 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
               }}
               className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
                 activeMode === 'server'
-                  ? 'bg-gradient-to-r from-[#7F1D1D] via-[#991B1B] to-[#6D28D9] text-white border border-amber-300/45 shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'bg-gradient-to-r from-[#7C3AED] to-[#1D63B8] text-white border border-white/50 shadow-sm'
+                  : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/45 border border-transparent'
               }`}
             >
               <Radio className="w-4 h-4 shrink-0" />
@@ -103,16 +103,16 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
               }}
               className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
                 activeMode === 'p2p'
-                  ? 'bg-[#1D63B8] text-white border border-cyan-300/45 shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'bg-[#1D63B8] text-white border border-white/50 shadow-sm'
+                  : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/45 border border-transparent'
               }`}
             >
               <Wifi className="w-4 h-4 shrink-0" />
               <span>Direct P2P (LAN Fallback)</span>
             </button>
           </div>
-          <p className="text-[11px] text-center text-slate-300/90 px-2">
-            Use <strong className="text-amber-200">Online Rooms</strong> for reliable 2–4P play across Wi-Fi and mobile data. <strong className="text-cyan-200">Direct P2P</strong> is an optional 2P no-server LAN fallback.
+          <p className="text-[11px] sm:text-xs text-center text-[#3B4452] px-2 font-medium">
+            Use <strong className="text-[#7C3AED]">Online Rooms</strong> for reliable 2–4P play across Wi-Fi and mobile data. <strong className="text-[#1D63B8]">Direct P2P</strong> is an optional 2P no-server LAN fallback.
           </p>
         </div>
       )}

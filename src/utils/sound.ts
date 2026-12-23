@@ -165,6 +165,7 @@ export class SoundEngine {
   private unlocked = false;
   private gestureHooked = false;
   private visibilityHooked = false;
+  private visibilityHandler: (() => void) | null = null;
   private activeVoices = 0;
   private lastPlayedAt = new Map<SoundCue, number>();
   private deps: SoundEngineDeps;
@@ -235,7 +236,7 @@ export class SoundEngine {
 
     if (typeof document !== 'undefined' && !this.visibilityHooked) {
       this.visibilityHooked = true;
-      document.addEventListener('visibilitychange', () => {
+      this.visibilityHandler = () => {
         if (document.hidden) {
           this.stopMusicLoop();
           this.stopAmbienceLoop();
@@ -254,7 +255,8 @@ export class SoundEngine {
           }
           this.syncAmbientLoops();
         }
-      });
+      };
+      document.addEventListener('visibilitychange', this.visibilityHandler);
     }
 
     return () => {
@@ -263,6 +265,14 @@ export class SoundEngine {
       window.removeEventListener('touchstart', handleGesture, true);
       this.gestureHooked = false;
     };
+  }
+
+  public detachVisibilityListener(): void {
+    if (typeof document !== 'undefined' && this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+    }
+    this.visibilityHandler = null;
+    this.visibilityHooked = false;
   }
 
   public unlock(): boolean {

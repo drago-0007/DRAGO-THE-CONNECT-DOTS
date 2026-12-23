@@ -865,7 +865,7 @@ export class RoomManager {
 
       this.broadcastRoomState(room);
       this.emitLobbyState();
-      cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
+      cb?.({ ok: true, code: room.code, room: this.buildRoomView(room, playerId) });
     });
 
     socket.on('room:join', (payload: { code: string }, cb?: Function) => {
@@ -893,11 +893,16 @@ export class RoomManager {
       const existingPlayer = room.players.find((p) => p.id === playerId);
       if (existingPlayer) {
         existingPlayer.connected = true;
+        existingPlayer.name = session.player.name;
+        existingPlayer.avatarColor = session.player.avatarColor;
+        existingPlayer.avatarUrl = session.player.avatarUrl ?? null;
+        existingPlayer.isFounder = Boolean(session.player.isFounder);
+        existingPlayer.founderBadge = session.player.isFounder ? session.player.founderBadge ?? null : null;
         session.roomCode = code;
         room.lastActivityAt = now;
         this.broadcastRoomState(room);
         this.emitLobbyState();
-        return cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
+        return cb?.({ ok: true, code: room.code, room: this.buildRoomView(room, playerId) });
       }
 
       if (room.status !== 'waiting') {
@@ -948,7 +953,7 @@ export class RoomManager {
 
       this.broadcastRoomState(room);
       this.emitLobbyState();
-      cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
+      cb?.({ ok: true, code: room.code, room: this.buildRoomView(room, playerId) });
     });
 
     socket.on('room:start', (payloadOrCb: unknown, maybeCb?: Function) => {
@@ -1401,6 +1406,10 @@ export class RoomManager {
       this.rooms.delete(code);
     } else {
       this.clearRoomTimers(room);
+      if (room.hostPlayerId === playerId) {
+        const nextHost = room.players.find((p) => !p.isBot) ?? room.players[0];
+        if (nextHost) room.hostPlayerId = nextHost.id;
+      }
       if (room.status === 'playing') {
         room.status = 'finished';
       }

@@ -146,6 +146,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  contain: layout style paint;
   background-color: rgba(255, 253, 249, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.42);
   border-radius: 16px;
@@ -633,7 +634,7 @@
 
 /* Living Background Motion Classes */
 .living-notebook-bg {
-  contain: layout style paint;
+  contain: strict;
 }
 
 .living-drift-slow {
@@ -908,39 +909,40 @@ body.game-fullscreen-lock {
 }
 
 /* Android / touch mobile GPU optimization: avoid nested per-card backdrop-filter
-   blur layers while keeping the crisp translucent frosted-paper glass look */
+   blur layers while keeping the crisp translucent frosted-paper glass look so the
+   living fantasy sky, floating islands, dragons, waterfalls and particles shine through */
 @media (hover: none) and (pointer: coarse) {
   .paper-card {
-    background: linear-gradient(145deg, rgba(255, 253, 249, 0.56) 0%, rgba(255, 253, 249, 0.42) 100%);
+    background: linear-gradient(145deg, rgba(255, 253, 249, 0.42) 0%, rgba(255, 253, 249, 0.28) 100%);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-color: rgba(255, 255, 255, 0.68);
+    border-color: rgba(255, 255, 255, 0.65);
   }
 
   .paper-card.bg-notebook-sheet {
     background-image:
       linear-gradient(90deg, transparent 34px, rgba(225, 29, 72, 0.12) 34px, rgba(225, 29, 72, 0.12) 35.5px, transparent 35.5px),
       linear-gradient(to bottom, rgba(59, 130, 246, 0.085) 1px, transparent 1px),
-      linear-gradient(145deg, rgba(255, 253, 249, 0.54) 0%, rgba(255, 253, 249, 0.40) 100%);
+      linear-gradient(145deg, rgba(255, 253, 249, 0.40) 0%, rgba(255, 253, 249, 0.26) 100%);
   }
 
   .paper-card.bg-graph-sheet {
     background-image:
       linear-gradient(to right, rgba(30, 127, 107, 0.085) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(30, 127, 107, 0.085) 1px, transparent 1px),
-      linear-gradient(145deg, rgba(255, 253, 249, 0.54) 0%, rgba(255, 253, 249, 0.40) 100%);
+      linear-gradient(145deg, rgba(255, 253, 249, 0.40) 0%, rgba(255, 253, 249, 0.26) 100%);
   }
 
   .paper-card-soft {
-    background: rgba(255, 253, 249, 0.50);
+    background: rgba(255, 253, 249, 0.36);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-color: rgba(255, 255, 255, 0.62);
+    border-color: rgba(255, 255, 255, 0.60);
   }
 
   .glass-game-card {
-    background-color: rgba(255, 253, 249, 0.48);
-    border-color: rgba(255, 255, 255, 0.65);
+    background-color: rgba(255, 253, 249, 0.36);
+    border-color: rgba(255, 255, 255, 0.62);
   }
 
   .glass-game-card::before {
@@ -1478,6 +1480,8 @@ body.game-fullscreen-lock {
 
 /* Android / touch WebView optimization: soften heavy backdrop-blur on modals/bars */
 @media (hover: none) and (pointer: coarse) {
+  .backdrop-blur-\[4px\],
+  .backdrop-blur-\[5px\],
   .backdrop-blur-\[6px\],
   .backdrop-blur-md {
     backdrop-filter: blur(2px) !important;

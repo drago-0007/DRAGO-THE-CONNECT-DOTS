@@ -94,6 +94,8 @@ export function clearActiveRoomCode(): void {
 export function extractRoomCodeFromScan(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  // Never falsely match random 6-digit chunks inside Direct P2P WebRTC offer/answer codes
+  if (/^(DCO1|DCA1):/i.test(trimmed)) return null;
   if (/^\d{6}$/.test(trimmed)) return trimmed;
   const prefixed = /^DRAGO-ROOM:(\d{6})$/i.exec(trimmed);
   if (prefixed) return prefixed[1];
@@ -123,6 +125,10 @@ export class DragoSocketClient {
   private connState: SocketConnectionState = 'idle';
   private connDetail: string | null = null;
   private connectFailures = 0;
+  private pendingRegister: {
+    key: string;
+    promise: Promise<SocketAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>>;
+  } | null = null;
 
   public setCallbacks(callbacks: SocketClientCallbacks) {
     this.callbacks = callbacks;
@@ -281,16 +287,32 @@ export class DragoSocketClient {
 
     return new Promise<SocketAck<T>>((resolve) => {
       let settled = false;
+
+      const onDisconnect = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: false, error: 'Connection lost before server responded. Reconnecting...' });
+      };
+
+      const cleanup = () => {
+        clearTimeout(timer);
+        socket.off('disconnect', onDisconnect);
+      };
+
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        cleanup();
         resolve({ ok: false, error: 'Server did not respond in time. Please check your connection and try again.' });
       }, timeoutMs);
+
+      socket.once('disconnect', onDisconnect);
 
       const handleAck = (res: SocketAck<T>) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        cleanup();
         if (!res || typeof res !== 'object') {
           resolve({ ok: false, error: 'Invalid response from server.' });
           return;
@@ -305,7 +327,7 @@ export class DragoSocketClient {
           socket.emit(event, handleAck);
         }
       } catch {
-        clearTimeout(timer);
+        cleanup();
         if (!settled) {
           settled = true;
           resolve({ ok: false, error: 'Could not send request to multiplayer server.' });
@@ -318,42 +340,58 @@ export class DragoSocketClient {
     identity: SocketRegisterIdentity
   ): Promise<SocketAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>> {
     this.lastIdentity = { ...identity };
-    const res = await this.emitWithAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>(
-      'auth:register',
-      identity
-    );
-    if (res.ok) {
-      if (res.activeRoom) {
-        saveActiveRoomCode(res.activeRoom.code);
-        this.callbacks.onRoomState?.(res.activeRoom);
-      } else {
-        // Attempt graceful resume from temporary session pointer after app reopen/network switch
-        const savedCode = loadActiveRoomCode();
-        if (savedCode) {
-          const rejoin = await this.joinRoom(savedCode);
-          if (!rejoin.ok) {
-            clearActiveRoomCode();
-          } else if (rejoin.room) {
-            this.callbacks.onRoomState?.(rejoin.room);
+    const key = `${identity.playerId}|${identity.name}|${identity.avatarColor}|${identity.authToken ?? ''}`;
+    if (this.pendingRegister && this.pendingRegister.key === key) {
+      return this.pendingRegister.promise;
+    }
+
+    const promise = (async () => {
+      const res = await this.emitWithAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>(
+        'auth:register',
+        identity
+      );
+      if (res.ok) {
+        if (res.activeRoom) {
+          saveActiveRoomCode(res.activeRoom.code);
+          this.callbacks.onRoomState?.(res.activeRoom);
+        } else {
+          // Attempt graceful resume from temporary session pointer after app reopen/network switch
+          const savedCode = loadActiveRoomCode();
+          if (savedCode) {
+            const rejoin = await this.joinRoom(savedCode);
+            if (!rejoin.ok) {
+              clearActiveRoomCode();
+            } else if (rejoin.room) {
+              this.callbacks.onRoomState?.(rejoin.room);
+            }
           }
         }
       }
+      return res;
+    })();
+
+    this.pendingRegister = { key, promise };
+    try {
+      return await promise;
+    } finally {
+      if (this.pendingRegister?.promise === promise) {
+        this.pendingRegister = null;
+      }
     }
-    return res;
   }
 
   public async createRoom(
     gameId: GameId,
     options: RoomOptions = {}
   ): Promise<SocketAck<{ code: string; room?: RoomViewState }>> {
-    const res = await this.emitWithAck<{ code: string; room?: RoomViewState }>('room:create', {
+    const res = await this.emitWithAck<{ code?: string; room?: RoomViewState }>('room:create', {
       gameId,
       options,
     });
-    if (res.ok && res.room?.code) {
-      saveActiveRoomCode(res.room.code);
-    }
-    return res;
+    if (!res.ok) return res;
+    const code = res.room?.code ?? res.code ?? '';
+    if (code) saveActiveRoomCode(code);
+    return { ...res, code };
   }
 
   public async joinRoom(rawCode: string): Promise<SocketAck<{ code: string; room?: RoomViewState }>> {
@@ -361,13 +399,13 @@ export class DragoSocketClient {
     if (!/^\d{6}$/.test(code)) {
       return { ok: false, error: 'Enter a valid 6-digit numeric room code.' };
     }
-    const res = await this.emitWithAck<{ code: string; room?: RoomViewState }>('room:join', {
+    const res = await this.emitWithAck<{ code?: string; room?: RoomViewState }>('room:join', {
       code,
     });
-    if (res.ok && res.room?.code) {
-      saveActiveRoomCode(res.room.code);
-    }
-    return res;
+    if (!res.ok) return res;
+    const resolvedCode = res.room?.code ?? res.code ?? code;
+    if (resolvedCode) saveActiveRoomCode(resolvedCode);
+    return { ...res, code: resolvedCode };
   }
 
   public async setReady(
@@ -430,6 +468,7 @@ export class DragoSocketClient {
   }
 
   public dispose() {
+    this.pendingRegister = null;
     if (this.socket) {
       this.socket.removeAllListeners();
       this.socket.disconnect();

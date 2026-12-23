@@ -5,7 +5,7 @@ interface IllustrationProps {
   className?: string;
 }
 
-export function LogoConnectDotsMark({ className = 'w-8 h-8' }: IllustrationProps) {
+export const LogoConnectDotsMark = memo(function LogoConnectDotsMark({ className = 'w-8 h-8' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 40 40" className={className} fill="none" aria-hidden="true">
       <rect
@@ -30,9 +30,9 @@ export function LogoConnectDotsMark({ className = 'w-8 h-8' }: IllustrationProps
       <circle cx="29.5" cy="29.5" r="3" fill="#1E242B" />
     </svg>
   );
-}
+});
 
-export function NotebookHeroIllustration({ className = 'w-full h-auto' }: IllustrationProps) {
+export const NotebookHeroIllustration = memo(function NotebookHeroIllustration({ className = 'w-full h-auto' }: IllustrationProps) {
   return (
     <svg viewBox="0 0 420 270" className={className} fill="none" aria-hidden="true">
       {/* Main Open Sketchbook Page */}
@@ -147,7 +147,7 @@ export function NotebookHeroIllustration({ className = 'w-full h-auto' }: Illust
       </g>
     </svg>
   );
-}
+});
 
 /* 1. Tic-Tac-Toe: X and O symbols appear and move gently */
 export function IllustrationTicTacToe({ className = 'w-full h-full' }: IllustrationProps) {

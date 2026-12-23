@@ -308,6 +308,8 @@ describe('QR Room Code Extraction', () => {
     expect(extractRoomCodeFromScan('https://example.com/?room=112233')).toBe('112233');
     expect(extractRoomCodeFromScan('not-a-room-code')).toBeNull();
     expect(extractRoomCodeFromScan('1234')).toBeNull();
+    expect(extractRoomCodeFromScan('DCO1:abc 123456 def')).toBeNull();
+    expect(extractRoomCodeFromScan('DCA1:xyz 654321 uvw')).toBeNull();
   });
 });
 

@@ -111,6 +111,8 @@ export function CreatorIntro({
             alt="Pencil-drawn dragon tattoo outline"
             data-drago-tattoo="static"
             draggable={false}
+            decoding="async"
+            fetchPriority="high"
             className="pointer-events-none absolute left-full top-1/2 -translate-y-[62%] sm:-translate-y-1/2 ml-2 min-[360px]:ml-2.5 sm:ml-6 md:ml-8 w-[54px] min-[360px]:w-[62px] min-[412px]:w-[70px] sm:w-[132px] md:w-[178px] lg:w-[205px] h-auto max-h-[38dvh] object-contain mix-blend-multiply opacity-90"
           />
         </div>
