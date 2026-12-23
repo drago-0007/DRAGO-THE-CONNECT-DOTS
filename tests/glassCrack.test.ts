@@ -5,6 +5,7 @@ import {
   createGlassCrack,
   GLASS_CRACK_DURATION_MS,
   GLASS_CRACK_PATTERNS,
+  GLASS_CRACK_TIMING_MS,
   GlassCrackLayer,
   GlobalGlassCrackOverlay,
   MAX_SIMULTANEOUS_GLASS_CRACKS,
@@ -34,8 +35,8 @@ describe('Scroll-Locked Procedural 10-Style Glass Fracture System', () => {
       });
 
       expect(plan.style).toBe(style);
-      expect(plan.segments.length).toBeGreaterThanOrEqual(4);
-      expect(plan.caustics.length).toBeGreaterThanOrEqual(1);
+      expect(plan.segments.length).toBeGreaterThanOrEqual(5);
+      expect(plan.caustics.length).toBeGreaterThanOrEqual(2);
       signatures.add(plan.signature);
 
       if (style === 'multi-origin') {
@@ -46,8 +47,11 @@ describe('Scroll-Locked Procedural 10-Style Glass Fracture System', () => {
         expect(plan.segments.some((s) => s.kind === 'inner-layer')).toBe(true);
       }
 
-      // Strictly clipped inside surface bounds
+      // Strictly clipped inside surface bounds and completes full spread by 650ms
+      const spreadLimit = GLASS_CRACK_TIMING_MS.spreadEnd / GLASS_CRACK_TIMING_MS.total + 0.005;
       for (const seg of plan.segments) {
+        expect(seg.endAt).toBeLessThanOrEqual(spreadLimit);
+        expect(seg.width).toBeGreaterThanOrEqual(0.55);
         for (const p of seg.points) {
           expect(p.x).toBeGreaterThanOrEqual(0);
           expect(p.x).toBeLessThanOrEqual(280);
@@ -56,10 +60,10 @@ describe('Scroll-Locked Procedural 10-Style Glass Fracture System', () => {
         }
       }
 
-      // Strictly ultra-transparent facets (zero black/gray opaque patches)
+      // Strictly translucent facets (real background stays >= 86% clear, zero black/gray opaque patches)
       for (const facet of plan.facets) {
         expect(facet.alpha).toBeGreaterThan(0);
-        expect(facet.alpha).toBeLessThanOrEqual(0.10);
+        expect(facet.alpha).toBeLessThanOrEqual(0.14);
       }
     });
 
@@ -121,10 +125,39 @@ describe('Scroll-Locked Procedural 10-Style Glass Fracture System', () => {
     }
   });
 
-  it('auto-restores within 500-800ms, caps pooled slots, and mounts zero idle DOM overhead', () => {
-    expect(GLASS_CRACK_DURATION_MS).toBeGreaterThanOrEqual(500);
-    expect(GLASS_CRACK_DURATION_MS).toBeLessThanOrEqual(800);
-    expect(MAX_SIMULTANEOUS_GLASS_CRACKS).toBeGreaterThanOrEqual(2);
+  it('scales cleanly across compact cells, mobile cards, and wide game boards', () => {
+    const sizes = [
+      { w: 44, h: 44, x: 22, y: 22 },
+      { w: 320, h: 160, x: 160, y: 80 },
+      { w: 720, h: 540, x: 360, y: 270 },
+    ];
+    for (const s of sizes) {
+      const plan = generateGlassFracturePlan({
+        localX: s.x,
+        localY: s.y,
+        width: s.w,
+        height: s.h,
+        seed: s.w + s.h,
+      });
+      expect(plan.segments.length).toBeGreaterThanOrEqual(5);
+      for (const seg of plan.segments) {
+        for (const p of seg.points) {
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x).toBeLessThanOrEqual(s.w);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y).toBeLessThanOrEqual(s.h);
+        }
+      }
+    }
+  });
+
+  it('follows the 1.5-2s natural timing phases, caps pooled slots, and mounts zero idle DOM overhead', () => {
+    expect(GLASS_CRACK_TIMING_MS.impactEnd).toBe(150);
+    expect(GLASS_CRACK_TIMING_MS.spreadEnd).toBe(650);
+    expect(GLASS_CRACK_TIMING_MS.holdEnd).toBe(1200);
+    expect(GLASS_CRACK_DURATION_MS).toBeGreaterThanOrEqual(1500);
+    expect(GLASS_CRACK_DURATION_MS).toBeLessThanOrEqual(2000);
+    expect(MAX_SIMULTANEOUS_GLASS_CRACKS).toBeGreaterThanOrEqual(4);
     expect(MAX_SIMULTANEOUS_GLASS_CRACKS).toBeLessThanOrEqual(6);
     // Element-attached pool mounts zero persistent full-screen DOM elements when idle
     expect(renderToStaticMarkup(createElement(GlobalGlassCrackOverlay, { enabled: false }))).toBe('');

@@ -1942,19 +1942,20 @@ body.game-fullscreen-lock {
 
 @keyframes glass-crack-spread {
   0% {
-    stroke-dashoffset: 100;
-    opacity: 0;
+    stroke-dashoffset: 72;
+    opacity: 0.95;
   }
-  10% {
-    opacity: 0.96;
+  8% {
+    stroke-dashoffset: 48;
+    opacity: 1;
   }
-  22% {
+  33% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  62% {
     stroke-dashoffset: 0;
     opacity: 0.96;
-  }
-  56% {
-    stroke-dashoffset: 0;
-    opacity: 0.78;
   }
   100% {
     stroke-dashoffset: 0;
@@ -1964,35 +1965,35 @@ body.game-fullscreen-lock {
 
 @keyframes glass-crack-glint {
   0% {
-    opacity: 0;
-    transform: scale(0.32);
+    opacity: 0.92;
+    transform: scale(0.45);
   }
-  16% {
-    opacity: 0.88;
-    transform: scale(1);
+  8% {
+    opacity: 1;
+    transform: scale(1.05);
   }
-  58% {
-    opacity: 0.34;
+  62% {
+    opacity: 0.65;
     transform: scale(1.12);
   }
   100% {
     opacity: 0;
-    transform: scale(1.18);
+    transform: scale(1.22);
   }
 }
 
 @keyframes glass-crack-ripple {
   0% {
-    opacity: 0.72;
+    opacity: 0.86;
     transform: scale(0.35);
   }
-  65% {
-    opacity: 0.24;
-    transform: scale(2.85);
+  35% {
+    opacity: 0.42;
+    transform: scale(2.8);
   }
   100% {
     opacity: 0;
-    transform: scale(3.4);
+    transform: scale(3.8);
   }
 }
 
@@ -2000,11 +2001,11 @@ body.game-fullscreen-lock {
   0% {
     opacity: 0;
   }
-  20% {
+  12% {
     opacity: 1;
   }
-  55% {
-    opacity: 0.68;
+  62% {
+    opacity: 0.94;
   }
   100% {
     opacity: 0;
@@ -2053,24 +2054,24 @@ body.game-fullscreen-lock {
 
 .glass-crack-line {
   stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: glass-crack-spread 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  stroke-dashoffset: 72;
+  animation: glass-crack-spread 1.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .glass-crack-glint {
   transform-box: fill-box;
   transform-origin: center;
-  animation: glass-crack-glint 0.62s ease-out forwards;
+  animation: glass-crack-glint 1.85s ease-out forwards;
 }
 
 .glass-crack-ripple {
   transform-box: fill-box;
   transform-origin: center;
-  animation: glass-crack-ripple 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: glass-crack-ripple 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .glass-crack-facet {
-  animation: glass-crack-facet 0.7s ease-out forwards;
+  animation: glass-crack-facet 1.95s ease-out forwards;
 }
 
 .reduced-motion .glass-crack-layer,

@@ -8,8 +8,15 @@ import {
   type GlassFractureStyle,
 } from '../utils/glassFractureEngine.ts';
 
-export const GLASS_CRACK_DURATION_MS = 740;
-export const MAX_SIMULTANEOUS_GLASS_CRACKS = 4;
+export const GLASS_CRACK_TIMING_MS = {
+  impactEnd: 150,
+  spreadEnd: 650,
+  holdEnd: 1200,
+  total: 1950,
+} as const;
+
+export const GLASS_CRACK_DURATION_MS = GLASS_CRACK_TIMING_MS.total;
+export const MAX_SIMULTANEOUS_GLASS_CRACKS = 6;
 
 export interface ActiveGlassCrack {
   key: number;
@@ -190,9 +197,25 @@ function renderLocalFracture(
 
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
   const progress = Math.max(0, elapsedMs / GLASS_CRACK_DURATION_MS);
+  const { impactEnd, spreadEnd, holdEnd, total } = GLASS_CRACK_TIMING_MS;
+
+  // Explicit natural timing phases:
+  //   0–150 ms:    Immediate impact + initial fracture stubs (fadeAlpha = 1.0)
+  //   150–650 ms:  Progressive crack spread across glass surface (fadeAlpha = 1.0)
+  //   650–1200 ms: Full fracture pattern clearly visible with subtle light shimmer (fadeAlpha = 1.0)
+  //   1200–1950 ms: Smooth gradual fade and complete restoration
   const fadeAlpha =
-    progress < 0.50 ? 1 : 1 - easeInOutQuad((progress - 0.50) / 0.50);
-  if (fadeAlpha <= 0.005) return true;
+    elapsedMs <= holdEnd
+      ? 1
+      : 1 - easeInOutQuad((elapsedMs - holdEnd) / Math.max(1, total - holdEnd));
+  if (fadeAlpha <= 0.004) return true;
+
+  // Soft travelling specular light wave across the fractured pane during the hold window
+  const shimmerBand =
+    elapsedMs >= impactEnd && elapsedMs <= holdEnd + 350
+      ? Math.min(1, Math.max(0, (elapsedMs - impactEnd) / (holdEnd - impactEnd + 200)))
+      : -1;
+  const shimmerX = shimmerBand >= 0 ? -0.25 + shimmerBand * 1.5 : -10;
 
   ctx.save();
   traceRoundedRectPath(
@@ -206,12 +229,12 @@ function renderLocalFracture(
   ctx.clip();
   ctx.translate(subOffsetX, subOffsetY);
 
-  // 1. Strictly ultra-transparent crystalline shard facets (real background stays >91% crisp)
+  // 1. Strictly translucent crystalline shard facets + crisp shard rim glint (real background stays >=86% clear)
   for (let i = 0; i < plan.facets.length; i++) {
     const facet = plan.facets[i];
     if (progress < facet.startAt) continue;
-    const appear = Math.min(1, (progress - facet.startAt) / 0.14);
-    const alpha = facet.alpha * appear * fadeAlpha;
+    const appear = Math.min(1, (progress - facet.startAt) / 0.09);
+    const alpha = Math.min(0.14, facet.alpha) * appear * fadeAlpha;
     if (alpha <= 0.003) continue;
     ctx.beginPath();
     ctx.moveTo(facet.points[0].x, facet.points[0].y);
@@ -223,16 +246,27 @@ function renderLocalFracture(
     else if (facet.tint === 'warm') ctx.fillStyle = `rgba(255, 247, 224, ${alpha.toFixed(4)})`;
     else ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(4)})`;
     ctx.fill();
+
+    // Subtle reflective sheen along one outer shard edge for physical depth
+    if (facet.points.length >= 3) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 2.1).toFixed(4)})`;
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(facet.points[1].x, facet.points[1].y);
+      ctx.lineTo(facet.points[2].x, facet.points[2].y);
+      ctx.stroke();
+    }
   }
 
-  // 2. Impact flash + expanding thin elastic refraction ripple at exact origin(s)
-  const flashT = Math.min(1, progress / 0.38);
-  const flashAlpha = (1 - easeOutCubic(flashT)) * 0.54 * fadeAlpha;
+  // 2. Immediate Frame-0 impact flash + dual elastic refraction ripples at exact origin(s)
+  const flashT = Math.min(1, elapsedMs / 480);
+  const flashAlpha = (1 - easeOutCubic(flashT)) * 0.72 * fadeAlpha;
   if (flashAlpha > 0.01) {
-    const r = 9 + easeOutCubic(flashT) * Math.min(34, plan.maxRadius * 0.34);
+    const r = 12 + easeOutCubic(flashT) * Math.min(48, plan.maxRadius * 0.42);
     const grad = ctx.createRadialGradient(plan.originX, plan.originY, 0.5, plan.originX, plan.originY, r);
-    grad.addColorStop(0, `rgba(255, 255, 255, ${(flashAlpha * 1.15).toFixed(4)})`);
-    grad.addColorStop(0.36, `rgba(224, 242, 254, ${(flashAlpha * 0.54).toFixed(4)})`);
+    grad.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.95, flashAlpha * 1.25)).toFixed(4)})`);
+    grad.addColorStop(0.32, `rgba(224, 242, 254, ${(flashAlpha * 0.66).toFixed(4)})`);
+    grad.addColorStop(0.68, `rgba(255, 255, 255, ${(flashAlpha * 0.2).toFixed(4)})`);
     grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -240,26 +274,40 @@ function renderLocalFracture(
     ctx.fill();
   }
 
-  const rippleT = Math.min(1, progress / 0.56);
-  const rippleAlpha = (1 - easeOutCubic(rippleT)) * 0.48 * fadeAlpha;
+  const rippleT = Math.min(1, elapsedMs / 680);
+  const rippleAlpha = (1 - easeOutCubic(rippleT)) * 0.66 * fadeAlpha;
   if (rippleAlpha > 0.01) {
-    const rippleR = 5 + easeOutCubic(rippleT) * Math.min(54, plan.maxRadius * 0.56);
+    const rippleR = 6 + easeOutCubic(rippleT) * Math.min(72, plan.maxRadius * 0.64);
     ctx.strokeStyle = `rgba(255, 255, 255, ${rippleAlpha.toFixed(4)})`;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.35;
     ctx.beginPath();
     ctx.arc(plan.originX, plan.originY, rippleR, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // 3. Subtle localized curved lens caustics catching overhead light
+  if (elapsedMs < 560) {
+    const innerRippleT = Math.min(1, elapsedMs / 460);
+    const innerRippleAlpha = (1 - easeOutCubic(innerRippleT)) * 0.42 * fadeAlpha;
+    if (innerRippleAlpha > 0.01) {
+      const innerR = 4 + easeOutCubic(innerRippleT) * Math.min(36, plan.maxRadius * 0.34);
+      ctx.strokeStyle = `rgba(186, 230, 253, ${innerRippleAlpha.toFixed(4)})`;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.arc(plan.originX, plan.originY, innerR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // 3. Localized curved lens caustics catching overhead light (held clearly, fading smoothly)
   for (let i = 0; i < plan.caustics.length; i++) {
     const c = plan.caustics[i];
-    const cAlpha = c.alpha * fadeAlpha * (1 - progress * 0.55);
+    const spreadGrow = Math.min(1, elapsedMs / spreadEnd);
+    const cAlpha = c.alpha * fadeAlpha * (elapsedMs <= holdEnd ? 0.92 : 0.72);
     if (cAlpha <= 0.01) continue;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${cAlpha.toFixed(4)})`;
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.88, cAlpha).toFixed(4)})`;
+    ctx.lineWidth = i === 0 ? 1.35 : 0.95;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, c.radius * (0.85 + progress * 0.35), c.startAngle, c.endAngle);
+    ctx.arc(c.x, c.y, c.radius * (0.86 + spreadGrow * 0.28), c.startAngle, c.endAngle);
     ctx.stroke();
   }
 
@@ -267,65 +315,114 @@ function renderLocalFracture(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  const microFadeFactor =
+    elapsedMs <= holdEnd
+      ? 1
+      : 1 - easeInOutQuad(Math.min(1, (elapsedMs - holdEnd) / Math.max(1, (total - holdEnd) * 0.88)));
+
   for (let i = 0; i < plan.segments.length; i++) {
     const seg = plan.segments[i];
-    if (progress < seg.startAt) continue;
-    const localT = easeOutCubic((progress - seg.startAt) / Math.max(0.08, seg.endAt - seg.startAt));
+    const isPrimary = seg.kind === 'primary';
+    const isBridge = seg.kind === 'bridge';
     const isArc = seg.kind === 'arc';
     const isInner = seg.kind === 'inner-layer';
-    const baseOpacity =
-      seg.kind === 'primary'
-        ? 0.95
-        : seg.kind === 'bridge'
-          ? 0.84
-          : seg.kind === 'fork'
-            ? 0.78
-            : seg.kind === 'arc'
-              ? 0.7
-              : isInner
-                ? 0.44
-                : 0.58;
-    const a = baseOpacity * fadeAlpha;
+    const isTertiary = seg.kind === 'tertiary';
+
+    // Guarantee immediate Frame-0 fracture stubs radiating from the touch point!
+    const instantStub = (isPrimary || isBridge) && seg.startAt <= 0.05;
+    if (!instantStub && progress < seg.startAt) continue;
+
+    const rawSpan = Math.max(0.05, seg.endAt - seg.startAt);
+    const easedSpread = easeOutCubic(Math.max(0, (progress - seg.startAt) / rawSpan));
+    const localT = instantStub ? Math.max(0.30, easedSpread) : easedSpread;
+    if (localT <= 0.01) continue;
+
+    const baseOpacity = isPrimary
+      ? 1.0
+      : isBridge
+        ? 0.94
+        : seg.kind === 'fork'
+          ? 0.9
+          : isArc
+            ? 0.86
+            : isInner
+              ? 0.62
+              : 0.74;
+    const segFade = isTertiary ? microFadeFactor : fadeAlpha;
+    const a = baseOpacity * segFade;
+    if (a <= 0.008) continue;
+
+    // Gentle travelling crystal shimmer across the held fracture lines
+    let shimmerBoost = 0;
+    if (shimmerBand >= 0 && seg.points.length >= 2) {
+      const midPt = seg.points[Math.floor(seg.points.length / 2)];
+      const normPos = midPt.x / Math.max(1, plan.surfaceWidth) * 0.65 + midPt.y / Math.max(1, plan.surfaceHeight) * 0.35;
+      const dist = Math.abs(normPos - shimmerX);
+      if (dist < 0.24) {
+        shimmerBoost = (1 - dist / 0.24) * 0.22;
+      }
+    }
 
     if (isInner) {
-      // Soft laminated inner-pane depth reflection
-      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.56 * a).toFixed(4)})`;
+      // Soft laminated inner-pane depth reflection (double-pane glass thickness)
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(Math.min(0.8, 0.7 * a)).toFixed(4)})`;
       ctx.lineWidth = seg.width;
       strokePartialPath(ctx, seg.points, false, localT, 0, 0);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.36 * a).toFixed(4)})`;
+      ctx.lineWidth = Math.max(0.45, seg.width * 0.55);
+      strokePartialPath(ctx, seg.points, false, localT, 0.45, 0.4);
       continue;
     }
 
-    // 4a. Whisper-thin optical bevel shadow (<= 0.14 alpha — NEVER black/gray patches!)
-    ctx.strokeStyle = `rgba(15, 23, 42, ${(0.14 * a).toFixed(4)})`;
-    ctx.lineWidth = seg.width;
-    strokePartialPath(ctx, seg.points, isArc, localT, -0.45, -0.4);
+    // 4a. Whisper-thin optical bevel shadow (stroke-only, <= 0.22 alpha — NEVER black/gray patches!)
+    ctx.strokeStyle = `rgba(15, 23, 42, ${(0.22 * a).toFixed(4)})`;
+    ctx.lineWidth = seg.width * 1.08;
+    strokePartialPath(ctx, seg.points, isArc, localT, -0.65, -0.55);
 
     // 4b. Prismatic refraction tint offset (cool ice / warm diamond edge dispersion)
-    const prismAlpha = (0.34 + 0.38 * seg.lightFactor) * a;
+    const prismAlpha = Math.min(0.92, (0.48 + 0.42 * seg.lightFactor + shimmerBoost * 0.6) * a);
     ctx.strokeStyle =
       seg.prismTint < 0
         ? `rgba(186, 230, 253, ${prismAlpha.toFixed(4)})`
-        : `rgba(254, 243, 199, ${(prismAlpha * 0.84).toFixed(4)})`;
-    ctx.lineWidth = Math.max(0.4, seg.width * 0.72);
-    strokePartialPath(ctx, seg.points, isArc, localT, -0.7, -0.55);
+        : `rgba(254, 243, 199, ${(prismAlpha * 0.88).toFixed(4)})`;
+    ctx.lineWidth = Math.max(0.55, seg.width * 0.86);
+    strokePartialPath(ctx, seg.points, isArc, localT, -1.05, -0.85);
 
     // 4c. Crisp overhead-light-weighted white specular ridge
-    const specAlpha = Math.min(0.96, (0.56 + 0.44 * seg.lightFactor) * a);
+    const specAlpha = Math.min(0.98, (0.68 + 0.34 * seg.lightFactor + shimmerBoost) * a);
     ctx.strokeStyle = `rgba(255, 255, 255, ${specAlpha.toFixed(4)})`;
-    ctx.lineWidth = Math.max(0.44, seg.width * 0.82);
-    strokePartialPath(ctx, seg.points, isArc, localT, 0.65, 0.55);
+    ctx.lineWidth = Math.max(0.58, seg.width * 0.88);
+    strokePartialPath(ctx, seg.points, isArc, localT, 0.78, 0.65);
+
+    // 4d. Razor-fine diamond center highlight on main impact cracks for crystalline depth
+    if (isPrimary || isBridge) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(Math.min(1, (0.78 + shimmerBoost) * a)).toFixed(4)})`;
+      ctx.lineWidth = Math.max(0.5, seg.width * 0.42);
+      strokePartialPath(ctx, seg.points, isArc, localT, 0, 0);
+    }
   }
 
-  // 5. Crisp pinpoint glints at primary & secondary micro-impact nuclei
-  if (fadeAlpha > 0.08) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${(0.94 * fadeAlpha).toFixed(4)})`;
+  // 5. Crisp diamond glint star + pinpoint nuclei at primary & secondary impact origins
+  if (fadeAlpha > 0.05) {
+    const starAlpha = Math.min(0.96, (0.86 * (elapsedMs <= holdEnd ? 1 : fadeAlpha)));
+    const starSize = elapsedMs < impactEnd ? 6.5 : 4.5;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(starAlpha * 0.88).toFixed(4)})`;
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
-    ctx.arc(plan.originX, plan.originY, 1.55, 0, Math.PI * 2);
+    ctx.moveTo(plan.originX - starSize, plan.originY);
+    ctx.lineTo(plan.originX + starSize, plan.originY);
+    ctx.moveTo(plan.originX, plan.originY - starSize);
+    ctx.lineTo(plan.originX, plan.originY + starSize);
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha.toFixed(4)})`;
+    ctx.beginPath();
+    ctx.arc(plan.originX, plan.originY, 2.15, 0, Math.PI * 2);
     ctx.fill();
     for (let i = 0; i < plan.extraOrigins.length; i++) {
       const eo = plan.extraOrigins[i];
       ctx.beginPath();
-      ctx.arc(eo.x, eo.y, 1.15, 0, Math.PI * 2);
+      ctx.arc(eo.x, eo.y, 1.55, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -460,16 +557,16 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
             key={`edge-${idx}`}
             d={pointsToSvgPath(seg.points, seg.kind)}
             pathLength="100"
-            stroke={seg.kind === 'inner-layer' ? 'rgba(186, 230, 253, 0.36)' : 'rgba(15, 23, 42, 0.14)'}
+            stroke={seg.kind === 'inner-layer' ? 'rgba(186, 230, 253, 0.52)' : 'rgba(15, 23, 42, 0.2)'}
             strokeWidth={seg.width}
             strokeLinecap="round"
             strokeLinejoin="round"
             className="glass-crack-line"
-            style={{ animationDelay: `${Math.round(seg.startAt * 180)}ms` }}
+            style={{ animationDelay: `${Math.round(seg.startAt * GLASS_CRACK_DURATION_MS)}ms` }}
           />
         ))}
 
-        <g transform="translate(0.65, 0.55)">
+        <g transform="translate(0.75, 0.62)">
           {plan.segments
             .filter((seg) => seg.kind !== 'inner-layer')
             .map((seg, idx) => (
@@ -477,17 +574,17 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
                 key={`gleam-${idx}`}
                 d={pointsToSvgPath(seg.points, seg.kind)}
                 pathLength="100"
-                stroke="rgba(255, 255, 255, 0.92)"
-                strokeWidth={Math.max(0.45, seg.width * 0.8)}
+                stroke="rgba(255, 255, 255, 0.96)"
+                strokeWidth={Math.max(0.55, seg.width * 0.85)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 className="glass-crack-line"
-                style={{ animationDelay: `${Math.round(seg.startAt * 180) + 10}ms` }}
+                style={{ animationDelay: `${Math.round(seg.startAt * GLASS_CRACK_DURATION_MS) + 12}ms` }}
               />
             ))}
         </g>
 
-        <circle cx={plan.originX} cy={plan.originY} r="1.5" fill="#FFFFFF" className="glass-crack-glint" />
+        <circle cx={plan.originX} cy={plan.originY} r="2.1" fill="#FFFFFF" className="glass-crack-glint" />
       </svg>
     </span>
   );
