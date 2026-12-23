@@ -114,7 +114,7 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
               onClick={() => handleFlip(card.index)}
               className={`${
                 isLargeDeck ? 'aspect-square sm:aspect-[4/5]' : 'aspect-[4/5] sm:aspect-[3/4]'
-              } rounded-xl border-2 flex flex-col items-center justify-center p-1.5 sm:p-2 transition-all duration-150 ${
+              } rounded-xl border-2 flex flex-col items-center justify-center p-1.5 sm:p-2 transition-[transform,background-color,border-color,box-shadow] duration-150 ${
                 isOpen
                   ? `animate-paper-flip ${
                       card.matchedBySeat !== null

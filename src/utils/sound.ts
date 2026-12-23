@@ -239,7 +239,19 @@ export class SoundEngine {
         if (document.hidden) {
           this.stopMusicLoop();
           this.stopAmbienceLoop();
+          if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+            void Promise.resolve(this.ctx.suspend()).catch(() => {});
+          }
         } else {
+          if (
+            this.unlocked &&
+            this.settings.soundEnabled &&
+            this.ctx &&
+            this.ctx.state === 'suspended' &&
+            typeof this.ctx.resume === 'function'
+          ) {
+            void Promise.resolve(this.ctx.resume()).catch(() => {});
+          }
           this.syncAmbientLoops();
         }
       });

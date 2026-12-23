@@ -88,12 +88,18 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
         streamRef.current = stream;
         const video = videoRef.current;
-        if (!video) return;
+        if (!video) {
+          stopCamera();
+          return;
+        }
 
         video.srcObject = stream;
         video.setAttribute('playsinline', 'true');
         await video.play();
-        if (cancelled) return;
+        if (cancelled) {
+          stopCamera();
+          return;
+        }
 
         setCameraActive(true);
 
@@ -131,6 +137,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
         rafRef.current = requestAnimationFrame(scanFrame);
       } catch (err) {
+        stopCamera();
         if (cancelled) return;
         const name = err instanceof Error ? err.name : '';
         if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {

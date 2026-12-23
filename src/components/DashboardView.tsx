@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ExternalLink, Gamepad2, Pencil, QrCode, Trophy } from 'lucide-react';
 import {
   GAME_CATALOG,
@@ -23,7 +24,7 @@ interface DashboardViewProps {
   onOpenAbout: () => void;
 }
 
-export function DashboardView({
+export const DashboardView = memo(function DashboardView({
   profile,
   recentMatches,
   animationsEnabled = true,
@@ -265,4 +266,4 @@ export function DashboardView({
       </footer>
     </div>
   );
-}
+});

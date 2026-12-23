@@ -305,20 +305,22 @@ export function DotsAndBoxesGame({
     (seat: DotsPlayerSeat) => palette.seats[seat % palette.seats.length] ?? palette.seats[0],
     [palette.seats]
   );
+  const playersBySeat = useMemo(() => {
+    const map = new Map<DotsPlayerSeat, (typeof players)[number]>();
+    for (const pl of players) {
+      map.set(pl.seat, pl);
+    }
+    return map;
+  }, [players]);
+
   const getSeatBoxLabel = useCallback(
     (seat: DotsPlayerSeat) => {
-      const p = players.find((pl) => pl.seat === seat);
+      const p = playersBySeat.get(seat);
       if (p?.isBot) return botCount > 1 ? `B${seat}` : 'AI';
       return `P${seat + 1}`;
     },
-    [botCount, players]
+    [botCount, playersBySeat]
   );
-
-  useEffect(() => {
-    if (zoom === 1 && panMode) {
-      setPanMode(false);
-    }
-  }, [zoom, panMode]);
 
   useEffect(() => {
     document.documentElement.classList.add('game-fullscreen-lock');
@@ -439,12 +441,14 @@ export function DotsAndBoxesGame({
     const w = Math.max(1, Math.floor(stageSize.width * dpr));
     const h = Math.max(1, Math.floor(stageSize.height * dpr));
 
-    const off = document.createElement('canvas');
-    off.width = w;
-    off.height = h;
+    const off = paperCanvasRef.current || document.createElement('canvas');
+    if (off.width !== w || off.height !== h) {
+      off.width = w;
+      off.height = h;
+    }
     const ctx = off.getContext('2d');
     if (ctx) {
-      ctx.scale(dpr, dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = palette.paperBg;
       ctx.fillRect(0, 0, stageSize.width, stageSize.height);
 
@@ -487,7 +491,7 @@ export function DotsAndBoxesGame({
     ctx.clearRect(0, 0, stageSize.width, stageSize.height);
 
     const isLocalFounderSeat = (seat: DotsPlayerSeat) => {
-      const pl = players.find((p) => p.seat === seat);
+      const pl = playersBySeat.get(seat);
       return Boolean(
         pl?.isFounder &&
           pl.founderEffectsEnabled !== false &&
@@ -498,6 +502,12 @@ export function DotsAndBoxesGame({
     const founderInk = palette.darkSurface ? '#E5E7EB' : '#111827';
 
     const boxCols = state.cols - 1;
+    const outlineWidth = Math.max(1.2, metrics.lineWidth * 0.42);
+    const drawBoxLabel = metrics.step >= 18;
+    const boxFontPx = Math.max(9, Math.round(metrics.step * 0.34));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
     state.boxes.forEach((seat, idx) => {
       if (seat === null) return;
       const cr = Math.floor(idx / boxCols);
@@ -512,17 +522,15 @@ export function DotsAndBoxesGame({
       const fill = founderBox ? hexToRgba(founderInk, palette.darkSurface ? 0.16 : 0.12) : seatPal.box;
       const strokeColor = founderBox ? founderInk : seatPal.stroke;
 
+      ctx.globalAlpha = 1;
       ctx.fillStyle = fill;
       ctx.fillRect(bx + 2, by + 2, metrics.step - 4, metrics.step - 4);
 
-      ctx.save();
       ctx.strokeStyle = palette.completedBoxOutlineColor;
       ctx.globalAlpha = 0.72;
-      ctx.lineWidth = Math.max(1.2, metrics.lineWidth * 0.42);
+      ctx.lineWidth = outlineWidth;
       ctx.strokeRect(bx + 2.5, by + 2.5, metrics.step - 5, metrics.step - 5);
-      ctx.restore();
 
-      ctx.save();
       ctx.strokeStyle = strokeColor;
       ctx.globalAlpha = founderBox ? 0.34 : 0.2;
       ctx.lineWidth = 1.2;
@@ -536,19 +544,15 @@ export function DotsAndBoxesGame({
         ctx.lineTo(bx + metrics.step - 5, by + metrics.step * 0.45);
       }
       ctx.stroke();
-      ctx.restore();
 
-      if (metrics.step >= 18) {
-        ctx.save();
+      if (drawBoxLabel) {
         ctx.fillStyle = strokeColor;
         ctx.globalAlpha = 0.92;
-        ctx.font = `${founderBox ? 'italic ' : ''}700 ${Math.max(9, Math.round(metrics.step * 0.34))}px "Patrick Hand", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        ctx.font = `${founderBox ? 'italic ' : ''}700 ${boxFontPx}px "Patrick Hand", sans-serif`;
         ctx.fillText(getSeatBoxLabel(seat), bx + metrics.step / 2, by + metrics.step / 2);
-        ctx.restore();
       }
     });
+    ctx.globalAlpha = 1;
 
     const drawSettledList = (type: 'h' | 'v', edges: Array<DotsPlayerSeat | null>) => {
       edges.forEach((seat, idx) => {
@@ -586,7 +590,7 @@ export function DotsAndBoxesGame({
         ctx.fill();
       }
     }
-  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, isLocalPassAndPlay, metrics, ownSeat, palette, players, settings.founderEffectsEnabled, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
+  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, isLocalPassAndPlay, metrics, ownSeat, palette, playersBySeat, settings.founderEffectsEnabled, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
 
   useEffect(() => {
     rebuildStaticLayer();
@@ -624,10 +628,11 @@ export function DotsAndBoxesGame({
       if (!ctx) return;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, stageSize.width, stageSize.height);
 
       if (paperCanvasRef.current) {
         ctx.drawImage(paperCanvasRef.current, 0, 0, stageSize.width, stageSize.height);
+      } else {
+        ctx.clearRect(0, 0, stageSize.width, stageSize.height);
       }
       if (staticCanvasRef.current) {
         ctx.drawImage(staticCanvasRef.current, 0, 0, stageSize.width, stageSize.height);
@@ -643,7 +648,7 @@ export function DotsAndBoxesGame({
         const [d1, d2] = canonicalEdgeToDisplayDots(anim.type, anim.index, state.cols, metrics.rotated);
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
-        const animPlayer = players.find((pl) => pl.seat === anim.seat);
+        const animPlayer = playersBySeat.get(anim.seat);
         const isFounderStroke = Boolean(
           animPlayer?.isFounder &&
             animPlayer.founderEffectsEnabled !== false &&
@@ -740,14 +745,16 @@ export function DotsAndBoxesGame({
         }
       }
 
-      // Render subtle ink/sparkle finish bursts (stronger golden/violet embers for Founder)
+      // Render subtle ink/sparkle finish bursts (compact in place to avoid GC churn per frame)
       if (sparkleBurstsRef.current.length > 0) {
-        sparkleBurstsRef.current = sparkleBurstsRef.current.filter((burst) => {
+        const bursts = sparkleBurstsRef.current;
+        let writeIdx = 0;
+        for (let b = 0; b < bursts.length; b++) {
+          const burst = bursts[b];
           const t = (now - burst.startedAt) / (burst.isFounder ? 560 : 320);
-          if (t >= 1) return false;
+          if (t >= 1) continue;
           const count = burst.isFounder ? 12 : 7;
           const maxR = burst.isFounder ? 30 : 18;
-          ctx.save();
           for (let i = 0; i < count; i++) {
             const angle = (Math.PI * 2 * i) / count + t * (burst.isFounder ? 0.9 : 0.3);
             const dist = maxR * (1 - Math.pow(1 - t, 2.4));
@@ -759,10 +766,11 @@ export function DotsAndBoxesGame({
             ctx.arc(px, py, (burst.isFounder ? 2.9 : 1.9) * (1 - t * 0.45), 0, Math.PI * 2);
             ctx.fill();
           }
-          ctx.restore();
+          bursts[writeIdx++] = burst;
           hasActiveAnimations = true;
-          return true;
-        });
+        }
+        ctx.globalAlpha = 1;
+        bursts.length = writeIdx;
       }
 
       if (settledAnyStroke) {
@@ -888,22 +896,36 @@ export function DotsAndBoxesGame({
         }
       }
 
-      if (hasActiveAnimations) {
+      if (hasActiveAnimations && (typeof document === 'undefined' || !document.hidden)) {
         rafId = requestAnimationFrame(renderFrame);
       }
     };
 
     const wake = () => {
-      if (!disposed && rafId === 0) {
-        rafId = requestAnimationFrame(renderFrame);
+      if (disposed || rafId !== 0) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    const onVisibilityChange = () => {
+      if (typeof document === 'undefined') return;
+      if (document.hidden) {
+        if (rafId !== 0) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        wake();
       }
     };
 
+    document.addEventListener('visibilitychange', onVisibilityChange);
     wakeLoopRef.current = wake;
     wake();
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       wakeLoopRef.current = () => {};
       if (rafId !== 0) {
         cancelAnimationFrame(rafId);
@@ -918,7 +940,7 @@ export function DotsAndBoxesGame({
     metrics,
     ownSeat,
     palette,
-    players,
+    playersBySeat,
     rebuildStaticLayer,
     settings.animationsEnabled,
     settings.founderEffectsEnabled,
@@ -1039,8 +1061,12 @@ export function DotsAndBoxesGame({
           ? 'Your Turn'
           : `${activePlayer?.name || 'Opponent'} Turn`;
 
-  const leaderboard = [...players].sort(
-    (a, b) => (state.scores[b.seat] ?? 0) - (state.scores[a.seat] ?? 0)
+  const leaderboard = useMemo(
+    () =>
+      [...players].sort(
+        (a, b) => (state.scores[b.seat] ?? 0) - (state.scores[a.seat] ?? 0)
+      ),
+    [players, state.scores]
   );
   const showZoomControls = state.dotCount >= 100;
 
@@ -1095,6 +1121,7 @@ export function DotsAndBoxesGame({
                     onClick={() => {
                       soundEngine.playOptionSelect();
                       setZoom(level);
+                      if (level === 1) setPanMode(false);
                     }}
                     className={`px-2 py-1 cursor-pointer transition-colors ${
                       zoom === level

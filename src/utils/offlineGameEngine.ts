@@ -389,8 +389,18 @@ export class OfflineGameSession {
           return;
         }
         if (this.game.data.players[1].gameOver || this.game.data.finished) return;
-        // Try moves favoring down/left corners like a smart casual bot
-        const order = [...dirs].sort(() => Math.random() - 0.35);
+        // Properly shuffle directions while keeping a natural corner preference (down/left)
+        const order: Direction2048[] = [...dirs];
+        if (Math.random() < 0.65) {
+          if (Math.random() < 0.5) {
+            [order[0], order[1]] = [order[1], order[0]];
+          }
+        } else {
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+          }
+        }
         for (const dir of order) {
           const res = apply2048Move(this.game.data, 1, dir);
           if (res.ok && res.moved) {

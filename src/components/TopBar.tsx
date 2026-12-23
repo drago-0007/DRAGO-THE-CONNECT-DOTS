@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Crown, History, Home, Info, Play, Settings, User, Users } from 'lucide-react';
 import { FounderBadge } from './FounderBadge.tsx';
 import { LogoConnectDotsMark } from './PaperIllustrations.tsx';
@@ -26,7 +27,7 @@ const NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon: typeof 
   { id: 'settings', label: 'Settings', mobileLabel: 'Prefs', icon: Settings },
 ];
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   activeTab,
   inActiveMatch,
   isFounder = false,
@@ -149,4 +150,4 @@ export function TopBar({
       )}
     </>
   );
-}
+});

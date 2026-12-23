@@ -36,6 +36,7 @@ import { CreatorIntro } from './components/CreatorIntro.tsx';
 import { ExitConfirmModal } from './components/ExitConfirmModal.tsx';
 import { FounderProfileCard } from './components/FounderProfileCard.tsx';
 import { soundEngine } from './utils/sound.ts';
+import { setAppLifecycleActive } from './utils/animationController.ts';
 import {
   clearActiveRoomCode,
   socketClient,
@@ -306,8 +307,10 @@ export default function App() {
   const [toastError, setToastError] = useState<string | null>(null);
   const [toastIsError, setToastIsError] = useState(true);
   const toastTimerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
   const authGuardRef = useRef(createInFlightGuard());
   const authAbortRef = useRef<AbortController | null>(null);
+  const [appActive, setAppActive] = useState(true);
 
   // Global Exit / Leave-Game Confirmation Dialog State
   const [exitDialog, setExitDialog] = useState<ExitDialogRequest | null>(null);
@@ -495,6 +498,10 @@ export default function App() {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
       }
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
       authAbortRef.current?.abort();
       authAbortRef.current = null;
       authGuardRef.current.release();
@@ -524,7 +531,11 @@ export default function App() {
 
   useEffect(() => {
     soundEngine.updateSettings(settings);
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota / disabled storage errors on restricted WebViews
+    }
     document.documentElement.classList.toggle('reduced-motion', !settings.animationsEnabled);
   }, [settings]);
 
@@ -827,8 +838,12 @@ export default function App() {
     webBackGuardRef.current?.allowExit();
     webBackGuardRef.current = null;
     showToast('You can safely close this tab now.', false);
-    window.setTimeout(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+    }
+    exitTimerRef.current = window.setTimeout(() => {
       backStateRef.current.isExiting = false;
+      exitTimerRef.current = null;
     }, 600);
   }, [exitDialog, handleLeaveRoom, serverRoom, showToast]);
 
@@ -931,6 +946,8 @@ export default function App() {
     webBackGuardRef.current = webGuard;
 
     void subscribeAppLifecycle((isActive) => {
+      setAppLifecycleActive(isActive);
+      setAppActive(isActive);
       if (!isActive) return;
       const transport = p2pTransportRef.current;
       if (!transport) return;
@@ -1617,10 +1634,30 @@ export default function App() {
     }
   };
 
-  const handleQuickMatch = () => {
+  const handleQuickMatch = useCallback(() => {
     soundEngine.playCardSelect();
     setSetupGameId(displayedRoom?.gameId ?? 'dotsandboxes');
-  };
+  }, [displayedRoom?.gameId]);
+
+  const handleOpenPublicFounder = useCallback(() => {
+    soundEngine.playMenuOpen();
+    setPublicFounderOpen(true);
+  }, []);
+
+  const handleTopBarSelectTab = useCallback(
+    (tab: NavTab) => {
+      if (displayedRoom) {
+        openLeaveOrExecute(tab);
+        return;
+      }
+      if (tab !== activeTab) {
+        soundEngine.playTabSwitch();
+      }
+      setAppearanceOpen(false);
+      setActiveTab(tab);
+    },
+    [activeTab, displayedRoom, openLeaveOrExecute]
+  );
 
   const isDotsFullscreenActive =
     displayedRoom?.gameId === 'dotsandboxes' &&
@@ -1645,7 +1682,7 @@ export default function App() {
     >
       <LivingNotebookBackground
         animationsEnabled={settings.animationsEnabled}
-        paused={(showIntro && !displayedRoom) || isDotsFullscreenActive || isAnyModalOpen}
+        paused={!appActive || (showIntro && !displayedRoom) || isDotsFullscreenActive || isAnyModalOpen}
         quality={settings.graphicsQuality}
         skyTheme={settings.skyTheme}
       />
@@ -1706,7 +1743,10 @@ export default function App() {
           )}
 
           {!showIntro && !displayedRoom && (
-            <FloatingInstagramBadge animationsEnabled={settings.animationsEnabled} />
+            <FloatingInstagramBadge
+              animationsEnabled={settings.animationsEnabled}
+              paused={!appActive || isAnyModalOpen}
+            />
           )}
 
           <div className="relative z-10">
@@ -1716,21 +1756,8 @@ export default function App() {
               isFounder={Boolean(effectiveProfile.isFounder)}
               founderBadge={effectiveProfile.founderBadge}
               isVip={Boolean(effectiveProfile.isVip)}
-              onOpenPublicFounder={() => {
-                soundEngine.playMenuOpen();
-                setPublicFounderOpen(true);
-              }}
-              onSelectTab={(tab) => {
-                if (displayedRoom) {
-                  openLeaveOrExecute(tab);
-                  return;
-                }
-                if (tab !== activeTab) {
-                  soundEngine.playTabSwitch();
-                }
-                setAppearanceOpen(false);
-                setActiveTab(tab);
-              }}
+              onOpenPublicFounder={handleOpenPublicFounder}
+              onSelectTab={handleTopBarSelectTab}
               onQuickMatch={handleQuickMatch}
             />
 

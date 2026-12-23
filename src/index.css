@@ -753,8 +753,12 @@
   animation: card-bingo-ball-bounce 2.2s ease-in-out infinite;
 }
 
-.living-bg-paused * {
+.living-bg-paused,
+.living-bg-paused *,
+.living-bg-paused *::before,
+.living-bg-paused *::after {
   animation-play-state: paused !important;
+  will-change: auto !important;
 }
 
 /* Fullscreen Mobile Game & Cinematic Intro Lock (removes scrollbar white/cream strip) */
@@ -1065,10 +1069,10 @@ body.game-fullscreen-lock {
 
 @keyframes fantasy-title-shimmer {
   0%, 100% {
-    filter: drop-shadow(0 0 8px rgba(29, 99, 184, 0.34)) drop-shadow(0 0 18px rgba(245, 158, 11, 0.24));
+    opacity: 0.92;
   }
   50% {
-    filter: drop-shadow(0 0 14px rgba(29, 99, 184, 0.34)) drop-shadow(0 0 28px rgba(109, 40, 217, 0.34));
+    opacity: 1;
   }
 }
 
@@ -1103,6 +1107,7 @@ body.game-fullscreen-lock {
 }
 
 .fantasy-title-glow {
+  filter: drop-shadow(0 0 10px rgba(29, 99, 184, 0.34)) drop-shadow(0 0 20px rgba(245, 158, 11, 0.24));
   animation: fantasy-title-shimmer 4.4s ease-in-out infinite;
 }
 
@@ -1275,11 +1280,9 @@ body.game-fullscreen-lock {
 @keyframes fantasy-crystal-float {
   0%, 100% {
     transform: translate3d(0, 0, 0) rotate(-2deg);
-    filter: drop-shadow(0 0 6px rgba(124, 58, 237, 0.35));
   }
   50% {
     transform: translate3d(0, -10px, 0) rotate(2deg);
-    filter: drop-shadow(0 0 12px rgba(29, 99, 184, 0.5));
   }
 }
 
@@ -1355,7 +1358,6 @@ body.game-fullscreen-lock {
 
 .drago-smoke-drift {
   animation: drago-smoke-drift 7.2s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .drago-eye-blink {
@@ -1366,22 +1368,18 @@ body.game-fullscreen-lock {
 
 .dragon-wing-unfold {
   animation: dragon-wing-unfold-left 5.4s ease-in-out infinite;
-  will-change: transform;
 }
 
 .dragon-wing-unfold-right {
   animation: dragon-wing-unfold-right 5.4s ease-in-out infinite;
-  will-change: transform;
 }
 
 .dragon-wing-flap {
   animation: dragon-wing-flap 1.25s ease-in-out infinite;
-  will-change: transform;
 }
 
 .dragon-wing-flap-delayed {
   animation: dragon-wing-flap 1.25s ease-in-out -0.14s infinite;
-  will-change: transform;
 }
 
 .dragon-tail-sway {
@@ -1412,18 +1410,16 @@ body.game-fullscreen-lock {
 }
 
 .fantasy-crystal-float {
+  filter: drop-shadow(0 0 8px rgba(124, 58, 237, 0.38));
   animation: fantasy-crystal-float 5.2s ease-in-out infinite;
-  will-change: transform;
 }
 
 .fantasy-magic-circle {
   animation: fantasy-magic-circle-spin 22s linear infinite;
-  will-change: transform;
 }
 
 .fantasy-portal-spin {
   animation: fantasy-magic-circle-spin 8s linear infinite;
-  will-change: transform;
 }
 
 .fantasy-lightning-streak {
@@ -1432,7 +1428,6 @@ body.game-fullscreen-lock {
 
 .fantasy-victory-burst {
   animation: fantasy-victory-fall 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
 }
 
 .fantasy-char-hop {
@@ -1474,8 +1469,20 @@ body.game-fullscreen-lock {
 
 /* Pause every descendant animation inside paused living background or reduced motion */
 .living-bg-paused,
-.living-bg-paused * {
+.living-bg-paused *,
+.living-bg-paused *::before,
+.living-bg-paused *::after {
   animation-play-state: paused !important;
+  will-change: auto !important;
+}
+
+/* Android / touch WebView optimization: soften heavy backdrop-blur on modals/bars */
+@media (hover: none) and (pointer: coarse) {
+  .backdrop-blur-\[6px\],
+  .backdrop-blur-md {
+    backdrop-filter: blur(2px) !important;
+    -webkit-backdrop-filter: blur(2px) !important;
+  }
 }
 
 .reduced-motion .drago-title-entrance,
@@ -1602,12 +1609,10 @@ body.game-fullscreen-lock {
 
 @keyframes tier-crimson-pulse {
   0%, 100% {
-    opacity: 0.96;
-    filter: drop-shadow(0 0 6px rgba(220, 38, 38, 0.55));
+    opacity: 0.88;
   }
   50% {
     opacity: 1;
-    filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.72));
   }
 }
 
@@ -1616,16 +1621,17 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 0 8px rgba(220, 38, 38, 0.6));
   animation: tier-crimson-pulse 2.6s ease-in-out infinite;
 }
 
 /* Name Styles — VIP (Purple & Gold) */
 @keyframes tier-vip-shimmer {
   0%, 100% {
-    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.48));
+    opacity: 0.9;
   }
   50% {
-    filter: drop-shadow(0 0 12px rgba(253, 224, 71, 0.78));
+    opacity: 1;
   }
 }
 
@@ -1634,6 +1640,7 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.58));
   animation: tier-vip-shimmer 3s ease-in-out infinite;
 }
 

@@ -1,6 +1,7 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { GraphicsQuality, SkyMoodTheme } from '../../shared/types.ts';
 import { getQualityBudget } from '../utils/animationLibrary.ts';
+import { isAnimationSystemPaused, subscribeAnimationPaused } from '../utils/animationController.ts';
 import { DragonSprite } from './DragonSystem.tsx';
 import { FantasyCharacter } from './FantasyCharacters.tsx';
 
@@ -123,7 +124,11 @@ export const FloatingInstagramBadge = memo(function FloatingInstagramBadge({
   animationsEnabled = true,
   paused = false,
 }: LivingNotebookBackgroundProps) {
-  const isPaused = paused || !animationsEnabled;
+  const [sysPaused, setSysPaused] = useState(() => isAnimationSystemPaused());
+
+  useEffect(() => subscribeAnimationPaused(setSysPaused), []);
+
+  const isPaused = paused || sysPaused || !animationsEnabled;
   return (
     <a
       href={FLOATING_INSTAGRAM_URL}
@@ -153,19 +158,13 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
   quality = 'medium',
   skyTheme = 'auto',
 }: LivingNotebookBackgroundProps) {
-  const [pageHidden, setPageHidden] = useState(() =>
-    typeof document !== 'undefined' ? document.hidden : false
-  );
+  const [sysPaused, setSysPaused] = useState(() => isAnimationSystemPaused());
 
-  useEffect(() => {
-    const onVisibility = () => setPageHidden(document.hidden);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+  useEffect(() => subscribeAnimationPaused(setSysPaused), []);
 
-  const budget = getQualityBudget(quality);
-  const sky = getSkyGradient(skyTheme);
-  const isPaused = paused || pageHidden || !animationsEnabled;
+  const budget = useMemo(() => getQualityBudget(quality), [quality]);
+  const sky = useMemo(() => getSkyGradient(skyTheme), [skyTheme]);
+  const isPaused = paused || sysPaused || !animationsEnabled;
 
   return (
     <div

@@ -126,7 +126,7 @@ export function GameArena({
     } else if (hasTierShowcasePlayer) {
       setVersusOpen(true);
     }
-  }, [room.status, room.code, room.gameId, p1?.id, p2, isLocalOfflineEarly, isRobotEarly, hasTierShowcasePlayer]);
+  }, [room.status, room.code, room.gameId, p1?.id, p2?.id, isLocalOfflineEarly, isRobotEarly, hasTierShowcasePlayer]);
 
   // Play tier-specific victory cue when transitioning into finished state
   useEffect(() => {

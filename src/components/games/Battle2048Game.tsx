@@ -151,6 +151,9 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
               sendMove(dy > 0 ? 'down' : 'up');
             }
           }}
+          onPointerCancel={() => {
+            touchStartRef.current = null;
+          }}
           className="w-full max-w-sm mx-auto p-3 rounded-2xl bg-[#EFE4CC] border-2 border-[#1E242B] shadow-[3px_4px_0px_rgba(30,36,43,0.16)] touch-none select-none"
         >
           <div className="grid grid-cols-4 gap-2.5">
