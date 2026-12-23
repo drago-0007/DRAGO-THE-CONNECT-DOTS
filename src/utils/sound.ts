@@ -58,7 +58,8 @@ export type SoundCue =
   | 'intro_dragon_arrive'
   | 'intro_awaken'
   | 'intro_dot_pulse'
-  | 'intro_logo_reveal';
+  | 'intro_logo_reveal'
+  | 'crystal_tinkle';
 
 const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   ui_click: 35,
@@ -119,6 +120,7 @@ const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   intro_awaken: 900,
   intro_dot_pulse: 160,
   intro_logo_reveal: 1200,
+  crystal_tinkle: 280,
 };
 
 const MAX_ACTIVE_VOICES = 12;
@@ -1269,6 +1271,29 @@ export class SoundEngine {
       freqEnd: 1396.91,
       duration: 0.2,
       peak: 0.1,
+    });
+  }
+
+  public playCrystalTinkle(): void {
+    const audio = this.getOutputContext('crystal_tinkle');
+    if (!audio) return;
+    // Delicate, airy two-partial glass tinkle (never harsh or shattering)
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 2349.32,
+      freqEnd: 2489.02,
+      duration: 0.17,
+      peak: 0.042,
+      attack: 0.004,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 3520,
+      freqEnd: 3322.44,
+      delay: 0.024,
+      duration: 0.14,
+      peak: 0.024,
+      attack: 0.005,
     });
   }
 

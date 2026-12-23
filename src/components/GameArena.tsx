@@ -486,8 +486,8 @@ export const GameArena = memo(function GameArena({
               </div>
             )}
           </div>
-          <div className="inline-flex items-center gap-3 px-6 py-3.5 rounded-xl bg-[#FFFDF9]/28 backdrop-blur-[4px] border border-white/50 shadow-[0_4px_14px_rgba(30,36,43,0.06)]">
-            <span className="font-mono text-2xl sm:text-3xl font-bold tracking-[0.25em] text-[#1D63B8]">
+          <div className="inline-flex flex-wrap items-center justify-center gap-3 px-4 sm:px-6 py-3.5 rounded-xl bg-[#FFFDF9]/28 backdrop-blur-[4px] border border-white/50 shadow-[0_4px_14px_rgba(30,36,43,0.06)] max-w-full">
+            <span className="font-mono text-2xl sm:text-3xl font-bold tracking-[0.2em] sm:tracking-[0.25em] text-[#1D63B8]">
               {room.code}
             </span>
             <button

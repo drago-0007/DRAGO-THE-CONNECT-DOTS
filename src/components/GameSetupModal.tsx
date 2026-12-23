@@ -119,7 +119,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-slate-950/82 backdrop-blur-[6px] overflow-y-auto"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-slate-950/82 backdrop-blur-[6px] overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="game-setup-title"
@@ -160,7 +160,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
         </div>
 
         {/* Scrollable body */}
-        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto inner-scroll-contain">
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
             {game.subtitle}
           </p>

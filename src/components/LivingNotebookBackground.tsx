@@ -135,7 +135,7 @@ export const FloatingInstagramBadge = memo(function FloatingInstagramBadge({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Open Instagram profile @${FLOATING_INSTAGRAM_USERNAME}`}
-      className={`living-float-gentle inline-flex fixed z-30 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-3 md:bottom-4 md:right-5 pointer-events-auto items-center gap-1.5 p-2.5 md:px-3 md:py-1.5 rounded-full md:rounded-xl bg-[#FFFDF9]/82 md:bg-[#FFFDF9]/32 backdrop-blur-[5px] border border-[#BE123C]/40 md:border-white/55 text-[#1E242B] hover:text-[#BE123C] shadow-[0_4px_16px_rgba(190,18,60,0.22)] transition-colors ${
+      className={`ig-float-glass living-float-gentle inline-flex fixed z-30 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] right-3 md:bottom-4 md:right-5 pointer-events-auto items-center gap-1.5 p-2.5 md:px-3 md:py-1.5 rounded-full md:rounded-xl bg-[#FFFDF9]/82 md:bg-[#FFFDF9]/32 backdrop-blur-[5px] border border-[#BE123C]/40 md:border-white/55 text-[#1E242B] hover:text-[#BE123C] shadow-[0_4px_16px_rgba(190,18,60,0.22)] transition-colors ${
         isPaused ? 'living-bg-paused' : ''
       }`}
       style={{ animationDelay: '-1.4s' }}

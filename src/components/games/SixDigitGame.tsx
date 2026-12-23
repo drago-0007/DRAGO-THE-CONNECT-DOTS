@@ -278,7 +278,7 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
                 No guesses written yet. Each guess reveals matching digits and exact positions!
               </p>
             ) : (
-              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto inner-scroll-contain pr-1">
                 {[...state.guesses].reverse().map((g, idx) => {
                   const isMine = g.seat === mySeat;
                   const author = room.players.find((p) => p.seat === g.seat)?.name || `Seat ${g.seat + 1}`;

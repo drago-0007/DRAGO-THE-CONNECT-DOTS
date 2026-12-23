@@ -39,15 +39,15 @@ export const TopBar = memo(function TopBar({
 }: TopBarProps) {
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#FFFDF9]/26 backdrop-blur-[5px] border-b border-white/45 shadow-[0_2px_14px_rgba(30,36,43,0.06)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4">
+      <header className="topbar-glass sticky top-0 z-40 bg-[#FFFDF9]/26 backdrop-blur-[5px] border-b border-white/45 shadow-[0_2px_14px_rgba(30,36,43,0.06)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => onSelectTab('dashboard')}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 group cursor-pointer"
+            className="flex items-center gap-2 sm:gap-2.5 text-left whitespace-nowrap shrink min-w-0 group cursor-pointer"
           >
-            <LogoConnectDotsMark className="w-9 h-9 transition-transform group-hover:-rotate-3" />
-            <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#1E242B] leading-none">
+            <LogoConnectDotsMark className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 transition-transform group-hover:-rotate-3" />
+            <span className="font-display text-base min-[400px]:text-lg sm:text-2xl font-bold tracking-tight text-[#1E242B] leading-none truncate">
               THE CONNECT DOTS
             </span>
           </button>
@@ -113,9 +113,9 @@ export const TopBar = memo(function TopBar({
             <button
               type="button"
               onClick={onQuickMatch}
-              className="paper-btn inline-flex items-center gap-2 px-4 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[42px]"
+              className="paper-btn inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] sm:min-h-[42px]"
             >
-              <Play className="w-3.5 h-3.5 fill-current" />
+              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
               <span>Quick Match</span>
             </button>
           </div>
@@ -124,7 +124,7 @@ export const TopBar = memo(function TopBar({
 
       {!inActiveMatch && (
         <nav
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/92 backdrop-blur-md border-t border-[#1E242B]/15 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
+          className="mobile-nav-glass md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/92 backdrop-blur-md border-t border-[#1E242B]/15 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-4px_16px_rgba(30,36,43,0.08)]"
           aria-label="Mobile Navigation"
         >
           {NAV_ITEMS.map((item) => {

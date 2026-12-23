@@ -181,7 +181,7 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 max-w-sm mx-auto">
+        <div className="flex flex-wrap items-center justify-center sm:justify-between gap-4 max-w-sm mx-auto">
           <div className="grid grid-cols-3 gap-1.5 w-[144px]">
             <div />
             <button

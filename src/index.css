@@ -60,11 +60,22 @@
 /* Warm notebook and graph paper backgrounds */
 .bg-paper-canvas {
   background-color: #FBF6EC;
+}
+
+.paper-canvas-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-color: #FBF6EC;
   background-image:
     radial-gradient(circle at 20% 15%, rgba(29, 99, 184, 0.035), transparent 45%),
     radial-gradient(circle at 85% 80%, rgba(190, 18, 60, 0.03), transparent 45%),
     linear-gradient(to bottom, rgba(59, 130, 246, 0.065) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 100% 28px;
+  contain: strict;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
 }
 
 .bg-notebook-sheet {
@@ -83,7 +94,7 @@
   background-size: 22px 22px;
 }
 
-/* Subtle paper grain overlay */
+/* Subtle paper grain overlay — isolated on its own compositor layer so scroll never stalls */
 .paper-grain::before {
   content: "";
   position: fixed;
@@ -93,6 +104,9 @@
   opacity: 0.03;
   background-image: radial-gradient(#1E242B 0.7px, transparent 0.7px);
   background-size: 6px 6px;
+  contain: strict;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
 }
 
 /* Ultra-Clear Transparent Glass Surfaces over Living Paper */
@@ -632,9 +646,28 @@
   animation: underline-sketch 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Living Background Motion Classes */
+/* Living Background Motion Classes — dedicated GPU compositor layer prevents scroll stalls */
 .living-notebook-bg {
   contain: strict;
+  isolation: isolate;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+/* Compositor-isolated sticky/fixed glass navigation bars & badges */
+.topbar-glass,
+.mobile-nav-glass,
+.ig-float-glass {
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  contain: layout style;
+}
+
+/* Smooth inner momentum scrolling without chaining into document scroll */
+.inner-scroll-contain {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .living-drift-slow {
@@ -1497,8 +1530,28 @@ body.game-fullscreen-lock {
   will-change: auto !important;
 }
 
-/* Android / touch WebView optimization: soften heavy backdrop-blur on modals/bars */
+/* Android / touch WebView optimization: avoid live framebuffer backdrop-blur readback
+   on sticky/fixed chrome over the animated living sky while preserving frosted glass aesthetics */
 @media (hover: none) and (pointer: coarse) {
+  .topbar-glass {
+    background-color: rgba(255, 253, 249, 0.72) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom-color: rgba(255, 255, 255, 0.72) !important;
+  }
+
+  .mobile-nav-glass {
+    background-color: rgba(255, 253, 249, 0.94) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .ig-float-glass {
+    background-color: rgba(255, 253, 249, 0.88) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
   .backdrop-blur-\[4px\],
   .backdrop-blur-\[5px\],
   .backdrop-blur-\[6px\],
@@ -1885,3 +1938,159 @@ body.game-fullscreen-lock {
   animation: none !important;
 }
 
+/* ==================== Transparent Full-Game Crystal Glass Crack ==================== */
+
+@keyframes glass-crack-spread {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.96;
+  }
+  22% {
+    stroke-dashoffset: 0;
+    opacity: 0.96;
+  }
+  56% {
+    stroke-dashoffset: 0;
+    opacity: 0.78;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes glass-crack-glint {
+  0% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+  16% {
+    opacity: 0.88;
+    transform: scale(1);
+  }
+  58% {
+    opacity: 0.34;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes glass-crack-ripple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.35);
+  }
+  65% {
+    opacity: 0.24;
+    transform: scale(2.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+
+@keyframes glass-crack-facet {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.glass-crack-layer {
+  position: absolute !important;
+  inset: 0;
+  z-index: 20 !important;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  contain: layout style paint;
+}
+
+/* Element-attached pooled local fracture canvas — compositor-locked to scrolled element */
+[data-gc-anchor="true"] {
+  position: relative;
+}
+
+.glass-crack-attached-canvas {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 30 !important;
+  border-radius: inherit;
+  pointer-events: none !important;
+  user-select: none;
+  contain: strict;
+}
+
+.glass-crack-clip {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout style paint;
+}
+
+.glass-crack-svg {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.glass-crack-line {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: glass-crack-spread 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.glass-crack-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: glass-crack-glint 0.62s ease-out forwards;
+}
+
+.glass-crack-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: glass-crack-ripple 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.glass-crack-facet {
+  animation: glass-crack-facet 0.7s ease-out forwards;
+}
+
+.reduced-motion .glass-crack-layer,
+.reduced-motion .glass-crack-clip,
+.reduced-motion .glass-crack-line,
+.reduced-motion .glass-crack-glint,
+.reduced-motion .glass-crack-ripple,
+.reduced-motion .glass-crack-facet {
+  display: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-crack-layer,
+  .glass-crack-clip,
+  .glass-crack-line,
+  .glass-crack-glint,
+  .glass-crack-ripple,
+  .glass-crack-facet {
+    display: none !important;
+    animation: none !important;
+  }
+}

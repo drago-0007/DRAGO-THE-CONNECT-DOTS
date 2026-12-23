@@ -197,7 +197,7 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
 
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472] mb-2">Drawn History</div>
-            <div className="flex flex-wrap gap-1.5 max-h-28 lg:max-h-56 overflow-y-auto">
+            <div className="flex flex-wrap gap-1.5 max-h-28 lg:max-h-56 overflow-y-auto inner-scroll-contain">
               {[...state.calledNumbers].reverse().map((n) => (
                 <span
                   key={n}

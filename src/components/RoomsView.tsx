@@ -84,14 +84,14 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
                 soundEngine.playOptionSelect();
                 setMode('server');
               }}
-              className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+              className={`relative overflow-hidden min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
                 activeMode === 'server'
                   ? 'bg-gradient-to-r from-[#7C3AED] to-[#1D63B8] text-white border border-white/50 shadow-sm'
                   : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/45 border border-transparent'
               }`}
             >
-              <Radio className="w-4 h-4 shrink-0" />
-              <span>Online Rooms (2–4P)</span>
+              <Radio className="relative z-10 w-4 h-4 shrink-0" />
+              <span className="relative z-10">Online Rooms (2–4P)</span>
             </button>
             <button
               type="button"
@@ -101,14 +101,14 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
                 soundEngine.playOptionSelect();
                 setMode('p2p');
               }}
-              className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+              className={`relative overflow-hidden min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
                 activeMode === 'p2p'
                   ? 'bg-[#1D63B8] text-white border border-white/50 shadow-sm'
                   : 'text-[#3B4452] hover:text-[#1E242B] hover:bg-[#FFFDF9]/45 border border-transparent'
               }`}
             >
-              <Wifi className="w-4 h-4 shrink-0" />
-              <span>Direct P2P (LAN Fallback)</span>
+              <Wifi className="relative z-10 w-4 h-4 shrink-0" />
+              <span className="relative z-10">Direct P2P (LAN Fallback)</span>
             </button>
           </div>
           <p className="text-[11px] sm:text-xs text-center text-[#3B4452] px-2 font-medium">

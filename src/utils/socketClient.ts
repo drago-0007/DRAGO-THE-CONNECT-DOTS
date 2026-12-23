@@ -158,6 +158,7 @@ export class DragoSocketClient {
 
     // If the user changed the configured server URL, recreate the socket cleanly
     if (this.socket && this.socketBaseUrl !== baseUrl) {
+      this.socket.io.removeAllListeners();
       this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;
@@ -270,6 +271,7 @@ export class DragoSocketClient {
 
   public reconnectWithCurrentUrl(): Socket | null {
     if (this.socket) {
+      this.socket.io.removeAllListeners();
       this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;
@@ -359,6 +361,10 @@ export class DragoSocketClient {
           const savedCode = loadActiveRoomCode();
           if (savedCode) {
             const rejoin = await this.joinRoom(savedCode);
+            if (loadActiveRoomCode() !== savedCode) {
+              // User left or switched room while auto-rejoin was in flight
+              return res;
+            }
             if (!rejoin.ok) {
               clearActiveRoomCode();
             } else if (rejoin.room) {
@@ -470,6 +476,7 @@ export class DragoSocketClient {
   public dispose() {
     this.pendingRegister = null;
     if (this.socket) {
+      this.socket.io.removeAllListeners();
       this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;

@@ -572,18 +572,23 @@ export class P2PPeerTransport {
     if (!this.pc || this.closedManually) return 'idle';
     const dcOpen = this.dc?.readyState === 'open';
     const pcState = this.pc.connectionState;
-    if (dcOpen && pcState === 'connected') {
+    const iceState = this.pc.iceConnectionState;
+    if (
+      dcOpen &&
+      (pcState === 'connected' ||
+        (!pcState && (iceState === 'connected' || iceState === 'completed')))
+    ) {
       this.sendPing();
       return 'connected';
     }
-    if (pcState === 'connecting' || pcState === 'disconnected') {
+    if (pcState === 'connecting' || pcState === 'disconnected' || iceState === 'disconnected') {
       this.setState(
         'reconnecting',
         'App resumed — checking direct connection with your friend...'
       );
       return 'recovering';
     }
-    if (pcState === 'failed' || pcState === 'closed' || !dcOpen) {
+    if (pcState === 'failed' || pcState === 'closed' || iceState === 'failed' || !dcOpen) {
       this.setState(
         'disconnected',
         'Connection dropped while in the background. Tap Reconnect to resume your live match.'

@@ -159,7 +159,7 @@ export function RpsGame({ room, state, onAction }: RpsGameProps) {
                     }`}
                   >
                     <RpsHandDrawing move={m.id} className="w-12 h-12 sm:w-20 sm:h-20" />
-                    <div className="font-display text-lg sm:text-2xl font-bold text-[#1E242B] leading-tight">
+                    <div className="font-display text-base sm:text-2xl font-bold text-[#1E242B] leading-tight">
                       {m.label}
                     </div>
                     <div className="hidden sm:block text-xs text-[#5B6472]">{m.hint}</div>

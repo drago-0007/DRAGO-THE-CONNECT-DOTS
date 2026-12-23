@@ -33,6 +33,7 @@ import {
   LivingNotebookBackground,
 } from './components/LivingNotebookBackground.tsx';
 import { CreatorIntro } from './components/CreatorIntro.tsx';
+import { GlobalGlassCrackOverlay } from './components/GlassCrackOverlay.tsx';
 import { ExitConfirmModal } from './components/ExitConfirmModal.tsx';
 import { FounderProfileCard } from './components/FounderProfileCard.tsx';
 import { soundEngine } from './utils/sound.ts';
@@ -1841,6 +1842,8 @@ export default function App() {
           : 'pb-[calc(5.2rem+env(safe-area-inset-bottom))] md:pb-10'
       }`}
     >
+      <div aria-hidden="true" className="paper-canvas-backdrop" />
+      <GlobalGlassCrackOverlay enabled={settings.animationsEnabled} />
       <LivingNotebookBackground
         animationsEnabled={settings.animationsEnabled}
         paused={!appActive || (showIntro && !displayedRoom) || isDotsFullscreenActive || isAnyModalOpen}
@@ -1934,7 +1937,7 @@ export default function App() {
 
             <main
               key={displayedRoom ? `room-${displayedRoom.code}-${displayedRoom.gameId}` : activeTab}
-              className={`max-w-7xl mx-auto px-3 sm:px-6 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
+              className={`max-w-7xl mx-auto px-3 sm:px-6 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] [contain:style] ${
                 displayedRoom ? 'pt-3 sm:pt-5' : 'pt-5 sm:pt-8'
               }`}
             >

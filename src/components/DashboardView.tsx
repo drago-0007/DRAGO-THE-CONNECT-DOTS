@@ -3,6 +3,7 @@ import { ExternalLink, Gamepad2, Pencil, QrCode, Trophy } from 'lucide-react';
 import {
   GAME_CATALOG,
   type GameId,
+  type GameMetadata,
   type GraphicsQuality,
   type MatchRecord,
   type PlayerProfile,
@@ -13,6 +14,67 @@ import { PlayerAvatar } from './PlayerAvatar.tsx';
 import { DragoTitleEmblem } from './DragoTitleEmblem.tsx';
 import { FantasyFxOverlay } from './FantasyFxOverlay.tsx';
 import { soundEngine } from '../utils/sound.ts';
+
+interface GlassGameCardProps {
+  game: GameMetadata;
+  animationsEnabled: boolean;
+  onSelectGame: (gameId: GameId) => void;
+}
+
+const GlassGameCard = memo(function GlassGameCard({
+  game,
+  onSelectGame,
+}: Omit<GlassGameCardProps, 'animationsEnabled'>) {
+  return (
+    <article
+      onClick={() => {
+        soundEngine.playCardSelect();
+        onSelectGame(game.id);
+      }}
+      className="group glass-game-card p-2.5 sm:p-4 flex flex-col justify-between cursor-pointer transition hover:-translate-y-0.5"
+    >
+      <div>
+        <div className="w-full aspect-[16/10] rounded-xl overflow-hidden [contain:strict] bg-[#FFFDF9]/[0.03] border border-white/35 mb-2 sm:mb-3">
+          <GameIllustration type={game.id} className="w-full h-full" />
+        </div>
+
+        <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+          <span className="uppercase tracking-wider text-[#1D63B8] truncate">{game.category}</span>
+          <span className="hidden sm:inline text-[#4F5965] shrink-0">
+            {game.id === 'dotsandboxes' ? '2–4P · 50–300' : 'Offline · Bot · P2P'}
+          </span>
+        </div>
+
+        <h3 className="font-display text-base sm:text-2xl font-bold text-[#1E242B] mt-0.5 leading-tight">
+          {game.title}
+        </h3>
+        <p className="hidden sm:block text-xs text-[#3B4452] mt-1 leading-relaxed line-clamp-2">
+          {game.subtitle}
+        </p>
+      </div>
+
+      <div className="pt-2 sm:pt-3 mt-2 sm:mt-3 border-t border-[#1E242B]/12">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            soundEngine.playCardSelect();
+            onSelectGame(game.id);
+          }}
+          className="paper-btn w-full min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 py-1.5 sm:py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
+        >
+          <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="truncate">
+            <span className="sm:hidden">Play</span>
+            <span className="hidden sm:inline">
+              Play {game.id === 'dotsandboxes' ? 'Dots & Boxes' : 'Now'}
+            </span>
+          </span>
+        </button>
+      </div>
+    </article>
+  );
+});
 
 interface DashboardViewProps {
   profile: PlayerProfile | null;
@@ -137,54 +199,11 @@ export const DashboardView = memo(function DashboardView({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           {GAME_CATALOG.map((game) => (
-            <article
+            <GlassGameCard
               key={game.id}
-              onClick={() => {
-                soundEngine.playCardSelect();
-                onSelectGame(game.id);
-              }}
-              className="group glass-game-card p-2.5 sm:p-4 flex flex-col justify-between cursor-pointer transition hover:-translate-y-0.5"
-            >
-              <div>
-                <div className="w-full aspect-[16/10] rounded-xl overflow-hidden [contain:strict] bg-[#FFFDF9]/[0.03] border border-white/35 mb-2 sm:mb-3">
-                  <GameIllustration type={game.id} className="w-full h-full" />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
-                  <span className="uppercase tracking-wider text-[#1D63B8] truncate">{game.category}</span>
-                  <span className="hidden sm:inline text-[#4F5965] shrink-0">
-                    {game.id === 'dotsandboxes' ? '2–4P · 50–300' : 'Offline · Bot · P2P'}
-                  </span>
-                </div>
-
-                <h3 className="font-display text-base sm:text-2xl font-bold text-[#1E242B] mt-0.5 leading-tight">
-                  {game.title}
-                </h3>
-                <p className="hidden sm:block text-xs text-[#3B4452] mt-1 leading-relaxed line-clamp-2">
-                  {game.subtitle}
-                </p>
-              </div>
-
-              <div className="pt-2 sm:pt-3 mt-2 sm:mt-3 border-t border-[#1E242B]/12">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    soundEngine.playCardSelect();
-                    onSelectGame(game.id);
-                  }}
-                  className="paper-btn w-full min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 py-1.5 sm:py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
-                >
-                  <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  <span className="truncate">
-                    <span className="sm:hidden">Play</span>
-                    <span className="hidden sm:inline">
-                      Play {game.id === 'dotsandboxes' ? 'Dots & Boxes' : 'Now'}
-                    </span>
-                  </span>
-                </button>
-              </div>
-            </article>
+              game={game}
+              onSelectGame={onSelectGame}
+            />
           ))}
         </div>
       </section>
