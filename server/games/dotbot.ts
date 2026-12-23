@@ -45,29 +45,54 @@ function boxesOpenedForOpponent(state: DotsAndBoxesState, edge: EdgeCandidate): 
 
 // Simulate how many boxes an opponent can greedily claim in a chain after playing a sacrifice edge
 function simulateChainPenalty(state: DotsAndBoxesState, edge: EdgeCandidate): number {
-  const h = [...state.hEdges];
-  const v = [...state.vEdges];
+  const h = state.hEdges.slice();
+  const v = state.vEdges.slice();
   if (edge.type === 'h') h[edge.index] = 1;
   else v[edge.index] = 1;
 
-  const boxCols = state.cols - 1;
-  const boxRows = state.rows - 1;
+  const { cols, rows } = state;
+  const queue: Array<{ br: number; bc: number }> = getAdjacentBoxes(
+    cols,
+    rows,
+    edge.type,
+    edge.index
+  );
+  let head = 0;
   let captured = 0;
-  let progress = true;
 
-  while (progress) {
-    progress = false;
-    for (let br = 0; br < boxRows; br++) {
-      for (let bc = 0; bc < boxCols; bc++) {
-        if (countBoxSides(h, v, state.cols, br, bc) === 3) {
-          const be = getBoxEdges(state.cols, br, bc);
-          if (h[be.top] === null) h[be.top] = 0;
-          else if (h[be.bottom] === null) h[be.bottom] = 0;
-          else if (v[be.left] === null) v[be.left] = 0;
-          else if (v[be.right] === null) v[be.right] = 0;
-          captured++;
-          progress = true;
-        }
+  while (head < queue.length) {
+    const { br, bc } = queue[head++];
+    if (countBoxSides(h, v, cols, br, bc) !== 3) continue;
+
+    const be = getBoxEdges(cols, br, bc);
+    let closedType: 'h' | 'v';
+    let closedIndex: number;
+    if (h[be.top] === null) {
+      closedType = 'h';
+      closedIndex = be.top;
+      h[closedIndex] = 0;
+    } else if (h[be.bottom] === null) {
+      closedType = 'h';
+      closedIndex = be.bottom;
+      h[closedIndex] = 0;
+    } else if (v[be.left] === null) {
+      closedType = 'v';
+      closedIndex = be.left;
+      v[closedIndex] = 0;
+    } else if (v[be.right] === null) {
+      closedType = 'v';
+      closedIndex = be.right;
+      v[closedIndex] = 0;
+    } else {
+      continue;
+    }
+
+    captured += 1;
+    const neighbors = getAdjacentBoxes(cols, rows, closedType, closedIndex);
+    for (let i = 0; i < neighbors.length; i += 1) {
+      const nb = neighbors[i];
+      if (nb.br !== br || nb.bc !== bc) {
+        queue.push(nb);
       }
     }
   }
@@ -189,10 +214,15 @@ export function pickDotBotMove(
   // NORMAL: Always completes boxes, prefers safe edges, random sacrifice
   if (difficulty === 'normal') {
     if (completing.length > 0) {
-      const best = completing.sort(
-        (a, b) => boxesCompletedByEdge(state, b) - boxesCompletedByEdge(state, a)
-      )[0];
-      const count = boxesCompletedByEdge(state, best);
+      let best = completing[0];
+      let count = boxesCompletedByEdge(state, best);
+      for (let i = 1; i < completing.length; i += 1) {
+        const c = boxesCompletedByEdge(state, completing[i]);
+        if (c > count) {
+          count = c;
+          best = completing[i];
+        }
+      }
       return {
         edge: best,
         mood: count >= 2 ? 'smug' : 'happy',
@@ -217,10 +247,15 @@ export function pickDotBotMove(
 
   // HARD & EXPERT: Chain evaluation + Expert double-cross
   if (completing.length > 0) {
-    const sorted = [...completing].sort(
-      (a, b) => boxesCompletedByEdge(state, b) - boxesCompletedByEdge(state, a)
-    );
-    const best = sorted[0];
+    let best = completing[0];
+    let count = boxesCompletedByEdge(state, best);
+    for (let i = 1; i < completing.length; i += 1) {
+      const c = boxesCompletedByEdge(state, completing[i]);
+      if (c > count) {
+        count = c;
+        best = completing[i];
+      }
+    }
 
     if (difficulty === 'expert') {
       const doubleCross = findDoubleCrossSacrifice(state, best);
@@ -233,7 +268,6 @@ export function pickDotBotMove(
       }
     }
 
-    const count = boxesCompletedByEdge(state, best);
     return {
       edge: best,
       mood: count >= 2 ? 'smug' : 'happy',

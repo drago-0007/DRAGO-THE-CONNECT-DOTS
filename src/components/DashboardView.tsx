@@ -36,8 +36,8 @@ export const DashboardView = memo(function DashboardView({
   return (
     <div className="space-y-6 animate-paper-settle">
       {/* Compact Fantasy Notebook Hero Spread */}
-      <section className="paper-card bg-notebook-sheet fantasy-glow-border relative overflow-hidden">
-        <div className="p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+      <section className="paper-card bg-notebook-sheet fantasy-glow-border relative">
+        <div className="p-5 sm:p-7 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center rounded-[inherit] overflow-hidden">
           <div className="lg:col-span-7 space-y-3.5 pl-1 sm:pl-4 relative z-10">
             <DragoTitleEmblem
               subtitle="DEMON CASTLE"
@@ -146,7 +146,7 @@ export const DashboardView = memo(function DashboardView({
               className="group glass-game-card p-2.5 sm:p-4 flex flex-col justify-between cursor-pointer transition hover:-translate-y-0.5"
             >
               <div>
-                <div className="w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#FFFDF9]/[0.03] border border-white/35 mb-2 sm:mb-3">
+                <div className="w-full aspect-[16/10] rounded-xl overflow-hidden [contain:strict] bg-[#FFFDF9]/[0.03] border border-white/35 mb-2 sm:mb-3">
                   <GameIllustration type={game.id} className="w-full h-full" />
                 </div>
 

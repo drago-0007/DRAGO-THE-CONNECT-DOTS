@@ -1078,24 +1078,37 @@ body.game-fullscreen-lock {
   }
 }
 
-@keyframes fantasy-border-glow {
+@keyframes fantasy-glow-opacity {
   0%, 100% {
-    box-shadow:
-      0 6px 24px rgba(30, 36, 43, 0.08),
-      0 0 16px rgba(29, 99, 184, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    opacity: 0;
   }
   50% {
-    box-shadow:
-      0 8px 28px rgba(30, 36, 43, 0.1),
-      0 0 24px rgba(29, 99, 184, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.62);
+    opacity: 1;
   }
 }
 
 .fantasy-glow-border {
+  position: relative;
   border-color: rgba(29, 99, 184, 0.48);
-  animation: fantasy-border-glow 6s ease-in-out infinite;
+  box-shadow:
+    0 6px 24px rgba(30, 36, 43, 0.08),
+    0 0 16px rgba(29, 99, 184, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.fantasy-glow-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 8px 28px rgba(30, 36, 43, 0.1),
+    0 0 24px rgba(29, 99, 184, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  opacity: 0;
+  will-change: opacity;
+  animation: fantasy-glow-opacity 6s ease-in-out infinite;
 }
 
 .fantasy-ember {
@@ -1114,27 +1127,14 @@ body.game-fullscreen-lock {
 }
 
 .reduced-motion .fantasy-glow-border,
+.reduced-motion .fantasy-glow-border::after,
 .reduced-motion .fantasy-ember,
 .reduced-motion .fantasy-orb,
 .reduced-motion .fantasy-title-glow,
 .reduced-motion .founder-aura-frame,
+.reduced-motion .founder-aura-frame::after,
 .reduced-motion .founder-symbol-glow {
   animation: none !important;
-}
-
-@keyframes founder-aura-pulse {
-  0%, 100% {
-    box-shadow:
-      0 0 0 1.5px rgba(217, 119, 6, 0.55),
-      0 0 18px rgba(109, 40, 217, 0.24),
-      0 0 32px rgba(245, 158, 11, 0.16);
-  }
-  50% {
-    box-shadow:
-      0 0 0 2px rgba(245, 158, 11, 0.8),
-      0 0 26px rgba(109, 40, 217, 0.36),
-      0 0 42px rgba(245, 158, 11, 0.26);
-  }
 }
 
 @keyframes founder-symbol-spark {
@@ -1153,8 +1153,27 @@ body.game-fullscreen-lock {
 }
 
 .founder-aura-frame {
+  position: relative;
   border-color: rgba(217, 119, 6, 0.72) !important;
-  animation: founder-aura-pulse 3.6s ease-in-out infinite;
+  box-shadow:
+    0 0 0 1.5px rgba(217, 119, 6, 0.55),
+    0 0 18px rgba(109, 40, 217, 0.24),
+    0 0 32px rgba(245, 158, 11, 0.16);
+}
+
+.founder-aura-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px rgba(245, 158, 11, 0.8),
+    0 0 26px rgba(109, 40, 217, 0.36),
+    0 0 42px rgba(245, 158, 11, 0.26);
+  opacity: 0;
+  will-change: opacity;
+  animation: fantasy-glow-opacity 3.6s ease-in-out infinite;
 }
 
 .founder-symbol-glow {
@@ -1518,10 +1537,12 @@ body.game-fullscreen-lock {
 
 @media (prefers-reduced-motion: reduce) {
   .fantasy-glow-border,
+  .fantasy-glow-border::after,
   .fantasy-ember,
   .fantasy-orb,
   .fantasy-title-glow,
   .founder-aura-frame,
+  .founder-aura-frame::after,
   .founder-symbol-glow,
   .drago-title-entrance,
   .drago-smoke-drift,

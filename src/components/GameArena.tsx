@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, DoorOpen, Globe, QrCode, RefreshCw, RotateCcw, Swords, Users, Wifi, WifiOff } from 'lucide-react';
 import { GAME_CATALOG, type RoomViewState, type UserSettings } from '../../shared/types.ts';
 import type { IceCandidateType, P2PIceDiagnostics, P2PNetworkMode } from '../utils/p2pIce.ts';
@@ -89,7 +89,7 @@ function resolveWinnerInfo(room: RoomViewState): { title: string; outcome: 'win'
   };
 }
 
-export function GameArena({
+export const GameArena = memo(function GameArena({
   room,
   playerId,
   settings,
@@ -628,4 +628,4 @@ export function GameArena({
       )}
     </div>
   );
-}
+});

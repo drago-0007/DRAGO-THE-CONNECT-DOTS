@@ -145,6 +145,72 @@ function loadSettings(): UserSettings {
   }
 }
 
+function isSameRoomSummaries(a: RoomSummary[], b: RoomSummary[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.code !== y.code ||
+      x.gameId !== y.gameId ||
+      x.status !== y.status ||
+      x.playerCount !== y.playerCount ||
+      x.maxPlayers !== y.maxPlayers ||
+      x.hostName !== y.hostName ||
+      x.hostIsFounder !== y.hostIsFounder ||
+      x.hostFounderBadge !== y.hostFounderBadge
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isSameOnlinePlayers(a: OnlinePlayerSummary[], b: OnlinePlayerSummary[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.name !== y.name ||
+      x.avatarColor !== y.avatarColor ||
+      x.avatarUrl !== y.avatarUrl ||
+      x.inRoomCode !== y.inRoomCode ||
+      x.isFounder !== y.isFounder ||
+      x.founderBadge !== y.founderBadge
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isSameRoomSnapshot(a: RoomViewState | null, b: RoomViewState): boolean {
+  if (!a) return false;
+  if (a === b) return true;
+  if (
+    a.code !== b.code ||
+    a.gameId !== b.gameId ||
+    a.status !== b.status ||
+    a.mySeat !== b.mySeat ||
+    a.players.length !== b.players.length ||
+    a.rematchVotes.length !== b.rematchVotes.length ||
+    a.game !== b.game
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.rematchVotes.length; i += 1) {
+    if (a.rematchVotes[i] !== b.rematchVotes[i]) return false;
+  }
+  for (let i = 0; i < a.players.length; i += 1) {
+    if (a.players[i] !== b.players[i]) return false;
+  }
+  return true;
+}
+
 function playRoomFinishCue(room: RoomViewState): void {
   const g = room.game;
   if (!g) {
@@ -319,7 +385,29 @@ export default function App() {
   const playerId = authAccount ? authAccount.id : guestPlayerId;
   const activeServerMatch = serverRoom && serverRoom.status !== 'waiting' ? serverRoom : null;
   const displayedRoom = activeServerMatch ?? p2pRoom ?? offlineRoom;
+  const inMatchRef = useRef(Boolean(displayedRoom));
+  const pendingLobbyRef = useRef<{
+    rooms: RoomSummary[] | null;
+    players: OnlinePlayerSummary[] | null;
+  }>({ rooms: null, players: null });
   const isLocalOnlyAccount = isLocalAccountId(authAccount?.id);
+
+  useEffect(() => {
+    const inMatch = Boolean(displayedRoom);
+    inMatchRef.current = inMatch;
+    if (!inMatch) {
+      const pendingRooms = pendingLobbyRef.current.rooms;
+      const pendingPlayers = pendingLobbyRef.current.players;
+      pendingLobbyRef.current.rooms = null;
+      pendingLobbyRef.current.players = null;
+      if (pendingRooms) {
+        setOpenRooms((prev) => (isSameRoomSummaries(prev, pendingRooms) ? prev : pendingRooms));
+      }
+      if (pendingPlayers) {
+        setOnlinePlayers((prev) => (isSameOnlinePlayers(prev, pendingPlayers) ? prev : pendingPlayers));
+      }
+    }
+  }, [displayedRoom]);
 
   const [profileMedia, setProfileMedia] = useState<StoredProfileMedia>(() => loadProfileMedia());
   const [vipSession, setVipSession] = useState<StoredVipSession | null>(() => loadActiveVipSession());
@@ -616,6 +704,7 @@ export default function App() {
       onRoomState: (nextRoom) => {
         setMatchmakingActive(false);
         setServerRoom((prev) => {
+          if (isSameRoomSnapshot(prev, nextRoom)) return prev;
           if (prev && prev.status !== 'finished' && nextRoom.status === 'finished') {
             playRoomFinishCue(nextRoom);
             void refreshHistory();
@@ -630,8 +719,20 @@ export default function App() {
         setServerRoom((cur) => (cur?.code === payload.code ? null : cur));
         showToast(payload.reason || `Room ${payload.code} expired.`, false);
       },
-      onLobbyRooms: (rooms) => setOpenRooms(rooms),
-      onLobbyOnline: (players) => setOnlinePlayers(players),
+      onLobbyRooms: (rooms) => {
+        if (inMatchRef.current) {
+          pendingLobbyRef.current.rooms = rooms;
+          return;
+        }
+        setOpenRooms((prev) => (isSameRoomSummaries(prev, rooms) ? prev : rooms));
+      },
+      onLobbyOnline: (players) => {
+        if (inMatchRef.current) {
+          pendingLobbyRef.current.players = players;
+          return;
+        }
+        setOnlinePlayers((prev) => (isSameOnlinePlayers(prev, players) ? prev : players));
+      },
       onMatched: () => {
         setMatchmakingActive(false);
         soundEngine.playSuccess();
@@ -1570,55 +1671,79 @@ export default function App() {
     offlineSessionRef.current?.updatePlayerIdentity({ name: clean });
   };
 
-  const handleAction = (type: string, data?: Record<string, unknown>) => {
-    const actionId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    if (activeServerMatch) {
-      void socketClient.sendAction(type, data ?? {}, actionId).then((res) => {
+  const arenaActionStateRef = useRef({
+    activeServerMatch,
+    p2pRoom,
+    p2pRole,
+    offlineRoom,
+    displayedRoom,
+  });
+  useEffect(() => {
+    arenaActionStateRef.current = {
+      activeServerMatch,
+      p2pRoom,
+      p2pRole,
+      offlineRoom,
+      displayedRoom,
+    };
+  }, [activeServerMatch, p2pRoom, p2pRole, offlineRoom, displayedRoom]);
+
+  const handleAction = useCallback(
+    (type: string, data?: Record<string, unknown>) => {
+      const { activeServerMatch: srv, p2pRoom: p2p, p2pRole: role, offlineRoom: off } =
+        arenaActionStateRef.current;
+      const actionId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      if (srv) {
+        void socketClient.sendAction(type, data ?? {}, actionId).then((res) => {
+          if (!res.ok) {
+            showToast(res.error);
+          }
+        });
+        return;
+      }
+      if (p2p && role) {
+        if (role === 'host') {
+          const res = p2pHostEngineRef.current?.applyAction(0, type, data ?? {}, actionId);
+          if (res && !res.ok) {
+            showToast(res.error);
+          }
+        } else {
+          const sent = p2pTransportRef.current?.send({
+            type: 'action',
+            actionType: type,
+            data: data ?? {},
+            actionId,
+          });
+          if (!sent) {
+            showToast('Direct P2P link paused — tap Reconnect to resume.', true);
+          }
+        }
+        return;
+      }
+
+      if (off && offlineSessionRef.current) {
+        const res = offlineSessionRef.current.applyHumanAction(type, data ?? {});
         if (!res.ok) {
           showToast(res.error);
         }
-      });
-      return;
-    }
-    if (p2pRoom && p2pRole) {
-      if (p2pRole === 'host') {
-        const res = p2pHostEngineRef.current?.applyAction(0, type, data ?? {}, actionId);
-        if (res && !res.ok) {
-          showToast(res.error);
-        }
-      } else {
-        const sent = p2pTransportRef.current?.send({
-          type: 'action',
-          actionType: type,
-          data: data ?? {},
-          actionId,
-        });
-        if (!sent) {
-          showToast('Direct P2P link paused — tap Reconnect to resume.', true);
-        }
       }
-      return;
-    }
+    },
+    [showToast]
+  );
 
-    if (offlineRoom && offlineSessionRef.current) {
-      const res = offlineSessionRef.current.applyHumanAction(type, data ?? {});
-      if (!res.ok) {
-        showToast(res.error);
-      }
-    }
-  };
-
-  const handleRematch = () => {
-    if (activeServerMatch) {
+  const handleRematch = useCallback(() => {
+    const { activeServerMatch: srv, p2pRoom: p2p, p2pRole: role, offlineRoom: off } =
+      arenaActionStateRef.current;
+    if (srv) {
       soundEngine.playConfirm();
       void socketClient.requestRematch().then((res) => {
         if (!res.ok) showToast(res.error);
       });
       return;
     }
-    if (p2pRoom && p2pRole) {
+    if (p2p && role) {
       soundEngine.playConfirm();
-      if (p2pRole === 'host') {
+      if (role === 'host') {
         p2pHostEngineRef.current?.voteRematch(0);
       } else {
         const sent = p2pTransportRef.current?.send({ type: 'rematch' });
@@ -1628,11 +1753,47 @@ export default function App() {
       }
       return;
     }
-    if (offlineRoom && offlineSessionRef.current) {
+    if (off && offlineSessionRef.current) {
       offlineSessionRef.current.restart();
       soundEngine.playGameOpen();
     }
-  };
+  }, [showToast]);
+
+  const handleLeaveActiveArena = useCallback(() => {
+    openLeaveOrExecute(null);
+  }, [openLeaveOrExecute]);
+
+  const handleSwitchToOnlineFromArena = useCallback(() => {
+    const room = arenaActionStateRef.current.displayedRoom;
+    if (room) setP2pPreferredGame(room.gameId);
+    openLeaveOrExecute('rooms');
+    handleConnectServer();
+  }, [handleConnectServer, openLeaveOrExecute]);
+
+  const handleSwitchToOfflineFromArena = useCallback(() => {
+    const room = arenaActionStateRef.current.displayedRoom;
+    if (!room) return;
+    handleStartLocalSession(room.gameId, 'offline', room.options);
+  }, [handleStartLocalSession]);
+
+  const handleDashboardSelectGame = useCallback((gId: GameId) => {
+    setSetupGameId(gId);
+  }, []);
+
+  const handleDashboardOpenP2P = useCallback(
+    (gId?: GameId) => {
+      if (gId) setP2pPreferredGame(gId);
+      soundEngine.playTabSwitch();
+      setActiveTab('rooms');
+      handleConnectServer();
+    },
+    [handleConnectServer]
+  );
+
+  const handleDashboardOpenAbout = useCallback(() => {
+    soundEngine.playTabSwitch();
+    setActiveTab('about');
+  }, []);
 
   const handleQuickMatch = useCallback(() => {
     soundEngine.playCardSelect();
@@ -1713,16 +1874,9 @@ export default function App() {
             onUpdateSettings={setSettings}
             onAction={handleAction}
             onRematch={handleRematch}
-            onLeave={() => openLeaveOrExecute(null)}
-            onSwitchToOnline={() => {
-              setP2pPreferredGame(displayedRoom.gameId);
-              openLeaveOrExecute('rooms');
-              handleConnectServer();
-            }}
-            onSwitchToOffline={() => {
-              const g = displayedRoom.gameId;
-              handleStartLocalSession(g, 'offline', displayedRoom.options);
-            }}
+            onLeave={handleLeaveActiveArena}
+            onSwitchToOnline={handleSwitchToOnlineFromArena}
+            onSwitchToOffline={handleSwitchToOfflineFromArena}
           />
         </div>
       ) : (
@@ -1793,16 +1947,9 @@ export default function App() {
                   onUpdateSettings={setSettings}
                   onAction={handleAction}
                   onRematch={handleRematch}
-                  onLeave={() => openLeaveOrExecute(null)}
-                  onSwitchToOnline={() => {
-                    setP2pPreferredGame(displayedRoom.gameId);
-                    openLeaveOrExecute('rooms');
-                    handleConnectServer();
-                  }}
-                  onSwitchToOffline={() => {
-                    const g = displayedRoom.gameId;
-                    handleStartLocalSession(g, 'offline', displayedRoom.options);
-                  }}
+                  onLeave={handleLeaveActiveArena}
+                  onSwitchToOnline={handleSwitchToOnlineFromArena}
+                  onSwitchToOffline={handleSwitchToOfflineFromArena}
                 />
               ) : activeTab === 'dashboard' ? (
                 <DashboardView
@@ -1810,17 +1957,9 @@ export default function App() {
                   recentMatches={effectiveMatches}
                   animationsEnabled={settings.animationsEnabled}
                   graphicsQuality={settings.graphicsQuality}
-                  onSelectGame={(gId) => setSetupGameId(gId)}
-                  onOpenP2P={(gId) => {
-                    if (gId) setP2pPreferredGame(gId);
-                    soundEngine.playTabSwitch();
-                    setActiveTab('rooms');
-                    handleConnectServer();
-                  }}
-                  onOpenAbout={() => {
-                    soundEngine.playTabSwitch();
-                    setActiveTab('about');
-                  }}
+                  onSelectGame={handleDashboardSelectGame}
+                  onOpenP2P={handleDashboardOpenP2P}
+                  onOpenAbout={handleDashboardOpenAbout}
                 />
               ) : activeTab === 'rooms' ? (
                 <RoomsView
