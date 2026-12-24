@@ -1209,34 +1209,46 @@ export function DotsAndBoxesGame({
             const seatPal = getSeatPalette(p.seat);
             const isActive = state.turnSeat === p.seat && room.status === 'playing';
             const score = state.scores[p.seat] ?? 0;
+            const isFounderCard = Boolean(p.isFounder);
             return (
               <div
                 key={p.id}
-                className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border-2 transition-colors min-w-0"
+                data-founder-seat={isFounderCard ? 'true' : undefined}
+                className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border-2 transition-colors min-w-0 ${
+                  isFounderCard ? 'founder-castle-card text-white' : ''
+                }`}
                 style={
-                  isActive
+                  isFounderCard
                     ? {
-                        backgroundColor: hexToRgba(seatPal.stroke, 0.14),
-                        borderColor: seatPal.stroke,
+                        borderColor: isActive ? '#EF4444' : 'rgba(220, 38, 38, 0.58)',
                       }
-                    : {
-                        backgroundColor: '#FBF6EC',
-                        borderColor: 'rgba(30, 36, 43, 0.25)',
-                      }
+                    : isActive
+                      ? {
+                          backgroundColor: hexToRgba(seatPal.stroke, 0.14),
+                          borderColor: seatPal.stroke,
+                        }
+                      : {
+                          backgroundColor: '#FBF6EC',
+                          borderColor: 'rgba(30, 36, 43, 0.25)',
+                        }
                 }
               >
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: seatPal.stroke }}
+                  style={{ backgroundColor: isFounderCard ? '#EF4444' : seatPal.stroke }}
                 />
-                <span className="text-[11px] sm:text-xs font-bold truncate">
+                <span
+                  className={`text-[11px] sm:text-xs font-bold truncate ${
+                    isFounderCard ? 'font-crest text-white' : ''
+                  }`}
+                >
                   {p.name}
                 </span>
-                {p.isFounder && <FounderBadge label={p.founderBadge} size="xs" compact />}
+                {isFounderCard && <FounderBadge label={p.founderBadge} size="xs" compact />}
                 <span
                   key={`p${p.seat}-score-${score}`}
                   className="ml-auto font-display text-lg sm:text-xl font-bold tabular-nums animate-score-bump shrink-0"
-                  style={{ color: seatPal.stroke }}
+                  style={{ color: isFounderCard ? '#FCA5A5' : seatPal.stroke }}
                 >
                   {score}
                 </span>

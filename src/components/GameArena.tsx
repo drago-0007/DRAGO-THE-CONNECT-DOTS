@@ -13,6 +13,7 @@ import { MovieBattleGame } from './games/MovieBattleGame.tsx';
 import { BingoGame } from './games/BingoGame.tsx';
 import { GameIllustration } from './PaperIllustrations.tsx';
 import { FounderBadge } from './FounderBadge.tsx';
+import { FounderMatchCard } from './FounderMatchCard.tsx';
 import { PlayerAvatar } from './PlayerAvatar.tsx';
 import { soundEngine } from '../utils/sound.ts';
 import {
@@ -575,10 +576,23 @@ export const GameArena = memo(function GameArena({
       {room.status !== 'waiting' && room.game && (
         <div className="space-y-5">
           {founderFxActive && (
-            <div className="founder-aura-frame rounded-xl border px-3.5 py-2 bg-gradient-to-r from-[#FEF3C7]/65 via-[#EDE9FE]/55 to-[#FEF3C7]/65 text-xs font-bold text-[#4C1D95] flex items-center justify-center gap-2">
-              <span>✨</span>
-              <span>DEMON CASTLE FOUNDER Special Effects Active</span>
-              <span>✨</span>
+            <div
+              className={`grid gap-2.5 ${
+                room.players.filter((pl) => pl.isFounder && pl.founderEffectsEnabled !== false).length > 1
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : 'grid-cols-1'
+              }`}
+            >
+              {room.players
+                .filter((pl) => pl.isFounder && pl.founderEffectsEnabled !== false)
+                .map((founderPlayer) => (
+                  <FounderMatchCard
+                    key={founderPlayer.id}
+                    player={founderPlayer}
+                    seatLabel={`Player ${founderPlayer.seat + 1}`}
+                    animationsEnabled={settings.animationsEnabled}
+                  />
+                ))}
             </div>
           )}
           <div className={founderFxActive && room.game.gameId !== 'tictactoe' ? 'founder-aura-frame rounded-2xl border p-1.5 transition-shadow' : ''}>

@@ -897,7 +897,7 @@ body.game-fullscreen-lock {
     }
   }
 
-/* Exclusive DEMON CASTLE FOUNDER Gold & Royal Purple Glassmorphism Badge (compositor-only opacity pulse) */
+/* Exclusive DEMON CASTLE FOUNDER Obsidian Black & Deep Crimson Badge (compositor-only opacity pulse) */
 @keyframes founder-aura {
   0%, 100% {
     opacity: 0;
@@ -924,21 +924,19 @@ body.game-fullscreen-lock {
   border-radius: 9999px;
   background: linear-gradient(
     135deg,
-    rgba(245, 158, 11, 0.22) 0%,
-    rgba(109, 40, 217, 0.22) 55%,
-    rgba(217, 119, 6, 0.24) 100%
+    #090507 0%,
+    #1F060A 52%,
+    #35080F 100%
   );
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  border: 1.5px solid rgba(217, 119, 6, 0.68);
-  color: #4C1D95;
+  border: 1.5px solid rgba(220, 38, 38, 0.78);
+  color: #FEF2F2;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 0 rgba(255, 253, 249, 0.72);
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   box-shadow:
-    0 0 10px rgba(245, 158, 11, 0.24),
-    0 0 18px rgba(109, 40, 217, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    0 2px 8px rgba(0, 0, 0, 0.45),
+    0 0 10px rgba(185, 28, 28, 0.32),
+    inset 0 1px 0 rgba(254, 202, 202, 0.22);
   white-space: nowrap;
 }
 
@@ -949,11 +947,9 @@ body.game-fullscreen-lock {
   border-radius: inherit;
   pointer-events: none;
   box-shadow:
-    0 0 16px rgba(245, 158, 11, 0.42),
-    0 0 24px rgba(124, 58, 237, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    0 0 14px rgba(220, 38, 38, 0.55),
+    inset 0 1px 0 rgba(254, 202, 202, 0.4);
   opacity: 0;
-  will-change: opacity;
   animation: founder-aura 4.2s ease-in-out infinite;
 }
 
@@ -965,12 +961,14 @@ body.game-fullscreen-lock {
 }
 
 .reduced-motion .founder-badge,
+.reduced-motion .founder-badge::after,
 .reduced-motion .founder-badge-crown {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .founder-badge,
+  .founder-badge::after,
   .founder-badge-crown {
     animation: none !important;
   }
@@ -1234,11 +1232,11 @@ body.game-fullscreen-lock {
 
 .founder-aura-frame {
   position: relative;
-  border-color: rgba(217, 119, 6, 0.72) !important;
+  border-color: rgba(220, 38, 38, 0.72) !important;
   box-shadow:
-    0 0 0 1.5px rgba(217, 119, 6, 0.55),
-    0 0 18px rgba(109, 40, 217, 0.24),
-    0 0 32px rgba(245, 158, 11, 0.16);
+    0 0 0 1px rgba(185, 28, 28, 0.45),
+    0 6px 24px rgba(0, 0, 0, 0.35),
+    0 0 22px rgba(153, 27, 27, 0.28);
 }
 
 .founder-aura-frame::after {
@@ -1248,18 +1246,134 @@ body.game-fullscreen-lock {
   border-radius: inherit;
   pointer-events: none;
   box-shadow:
-    0 0 0 2px rgba(245, 158, 11, 0.8),
-    0 0 26px rgba(109, 40, 217, 0.36),
-    0 0 42px rgba(245, 158, 11, 0.26);
+    0 0 0 1.5px rgba(239, 68, 68, 0.65),
+    0 0 24px rgba(220, 38, 38, 0.32);
   opacity: 0;
-  will-change: opacity;
-  animation: fantasy-glow-opacity 3.6s ease-in-out infinite;
+  animation: fantasy-glow-opacity 4s ease-in-out infinite;
 }
 
 .founder-symbol-glow {
   transform-box: fill-box;
   transform-origin: center;
   animation: founder-symbol-spark 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Strictly contained DEMON CASTLE FOUNDER Obsidian & Crimson Identity Card */
+@keyframes founder-castle-smoke-drift {
+  0%, 100% {
+    transform: translate3d(-6%, 2%, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(8%, -4%, 0) scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes founder-castle-ember-rise {
+  0% {
+    transform: translate3d(0, 8px, 0) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate3d(4px, -34px, 0) scale(0.35);
+    opacity: 0;
+  }
+}
+
+@keyframes founder-castle-dragon-breath {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.24;
+  }
+  50% {
+    transform: translate3d(-3px, -2px, 0) scale(1.04);
+    opacity: 0.38;
+  }
+}
+
+@keyframes founder-castle-sheen {
+  0%, 62%, 100% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  72% {
+    opacity: 0.22;
+  }
+  88% {
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.founder-castle-card {
+  position: relative;
+  overflow: hidden;
+  contain: layout style paint;
+  background:
+    linear-gradient(135deg, #070405 0%, #160508 48%, #26070D 100%);
+  border: 1.5px solid rgba(220, 38, 38, 0.58);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.55),
+    0 0 22px rgba(153, 27, 27, 0.22),
+    inset 0 1px 0 rgba(254, 202, 202, 0.14);
+}
+
+.founder-castle-smoke {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  animation: founder-castle-smoke-drift 9s ease-in-out infinite;
+}
+
+.founder-castle-dragon {
+  position: absolute;
+  pointer-events: none;
+  transform-origin: center;
+  animation: founder-castle-dragon-breath 6.4s ease-in-out infinite;
+}
+
+.founder-castle-ember {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  animation: founder-castle-ember-rise 4.6s ease-in-out infinite;
+}
+
+.founder-castle-sheen {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(254, 202, 202, 0.18) 50%,
+    transparent 100%
+  );
+  animation: founder-castle-sheen 7.5s ease-in-out infinite;
+}
+
+.reduced-motion .founder-castle-smoke,
+.reduced-motion .founder-castle-dragon,
+.reduced-motion .founder-castle-ember,
+.reduced-motion .founder-castle-sheen {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .founder-castle-smoke,
+  .founder-castle-dragon,
+  .founder-castle-ember,
+  .founder-castle-sheen {
+    animation: none !important;
+  }
 }
 
 /* ============================================================================

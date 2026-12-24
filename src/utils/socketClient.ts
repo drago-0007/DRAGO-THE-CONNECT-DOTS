@@ -142,6 +142,9 @@ export class DragoSocketClient {
   private suppressedRoomCodes = new Set<string>();
   private leavingInFlight = false;
   private connectFailures = 0;
+  private lastError: string | null = null;
+  private lastDisconnectReason: string | null = null;
+  private lastConnectedAt: number | null = null;
   private pendingRegister: {
     key: string;
     promise: Promise<SocketAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>>;
@@ -181,6 +184,31 @@ export class DragoSocketClient {
 
   public getActiveServerUrl(): string {
     return getServerBaseUrl();
+  }
+
+  public getDiagnostics(): {
+    serverUrl: string;
+    state: SocketConnectionState;
+    connected: boolean;
+    socketId: string | null;
+    transport: string | null;
+    failures: number;
+    lastError: string | null;
+    lastDisconnectReason: string | null;
+    lastConnectedAt: number | null;
+  } {
+    const engine = this.socket?.io?.engine as { transport?: { name?: string } } | undefined;
+    return {
+      serverUrl: this.socketBaseUrl || getServerBaseUrl() || 'same-origin',
+      state: this.connState,
+      connected: Boolean(this.socket?.connected),
+      socketId: this.socket?.connected ? this.socket.id ?? null : null,
+      transport: this.socket?.connected ? engine?.transport?.name ?? null : null,
+      failures: this.connectFailures,
+      lastError: this.lastError,
+      lastDisconnectReason: this.lastDisconnectReason,
+      lastConnectedAt: this.lastConnectedAt,
+    };
   }
 
   private setLifecycle(next: MultiplayerLifecycleState, detail: string | null = null) {
@@ -291,17 +319,21 @@ export class DragoSocketClient {
 
     const socket = io(target, {
       path: '/socket.io',
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 6000,
-      timeout: 12_000,
+      timeout: 25_000,
     });
+
+    const maxSilentRetries = 5;
 
     socket.on('connect', () => {
       this.connectFailures = 0;
+      this.lastError = null;
+      this.lastConnectedAt = Date.now();
       this.setState('connected', null);
       if (this.lastIdentity) {
         void this.registerIdentity(this.lastIdentity);
@@ -309,6 +341,7 @@ export class DragoSocketClient {
     });
 
     socket.on('disconnect', (reason) => {
+      this.lastDisconnectReason = reason || null;
       if (reason === 'io client disconnect') {
         this.setState('disconnected', null);
       } else {
@@ -317,7 +350,15 @@ export class DragoSocketClient {
     });
 
     socket.io.on('reconnect_attempt', () => {
-      this.setState('reconnecting', 'Reconnecting to server...');
+      if (this.connectFailures < maxSilentRetries) {
+        const nextAttempt = this.connectFailures + 1;
+        this.setState(
+          'reconnecting',
+          baseUrl
+            ? `Connecting to ${baseUrl}... Retrying (${nextAttempt}/${maxSilentRetries}).`
+            : `Reconnecting to server... (${nextAttempt}/${maxSilentRetries})`
+        );
+      }
     });
 
     socket.io.on('reconnect_failed', () => {
@@ -326,20 +367,21 @@ export class DragoSocketClient {
 
     socket.on('connect_error', (err) => {
       this.connectFailures += 1;
+      this.lastError = err?.message ? String(err.message).slice(0, 120) : 'Connection error';
       const reason = err?.message ? ` (${err.message})` : '';
-      if (this.connectFailures >= 3) {
+      if (this.connectFailures >= maxSilentRetries) {
         this.setState(
           'failed',
           baseUrl
-            ? `Could not reach ${baseUrl}${reason}. Check your internet connection or server address.`
-            : `Live room server unreachable${reason}. You can still play Offline, vs DotBot, or Direct P2P.`
+            ? `Could not reach ${baseUrl}${reason}. Check your internet connection or tap Retry.`
+            : `Live room server unreachable${reason}. Tap Retry, or play Offline, vs DotBot, or Direct P2P.`
         );
       } else {
         this.setState(
-          'offline',
+          'reconnecting',
           baseUrl
-            ? 'Could not reach the multiplayer server. Retrying...'
-            : 'Live room server is offline. You can still play Offline, vs DotBot, or Direct P2P.'
+            ? `Server is waking up or unreachable. Retrying (${this.connectFailures}/${maxSilentRetries})...`
+            : `Reconnecting to live room server (${this.connectFailures}/${maxSilentRetries})...`
         );
       }
     });
@@ -424,6 +466,7 @@ export class DragoSocketClient {
   }
 
   public reconnectWithCurrentUrl(): Socket | null {
+    this.pendingRegister = null;
     if (this.socket) {
       this.socket.io.removeAllListeners();
       this.socket.removeAllListeners();
@@ -443,17 +486,24 @@ export class DragoSocketClient {
 
     return new Promise<SocketAck<T>>((resolve) => {
       let settled = false;
+      let sent = false;
 
       const onDisconnect = () => {
-        if (settled) return;
+        if (settled || !sent) return;
         settled = true;
-        clearTimeout(timer);
+        cleanup();
         resolve({ ok: false, error: 'Connection lost before server responded. Reconnecting...' });
+      };
+
+      const onConnect = () => {
+        if (settled || sent) return;
+        sendNow();
       };
 
       const cleanup = () => {
         clearTimeout(timer);
         socket.off('disconnect', onDisconnect);
+        socket.off('connect', onConnect);
       };
 
       const timer = setTimeout(() => {
@@ -462,8 +512,6 @@ export class DragoSocketClient {
         cleanup();
         resolve({ ok: false, error: 'Server did not respond in time. Please check your connection and try again.' });
       }, timeoutMs);
-
-      socket.once('disconnect', onDisconnect);
 
       const handleAck = (res: SocketAck<T>) => {
         if (settled) return;
@@ -476,18 +524,30 @@ export class DragoSocketClient {
         resolve(res);
       };
 
-      try {
-        if (payload !== undefined) {
-          socket.emit(event, payload, handleAck);
-        } else {
-          socket.emit(event, handleAck);
+      const sendNow = () => {
+        if (settled || sent) return;
+        sent = true;
+        socket.off('connect', onConnect);
+        socket.once('disconnect', onDisconnect);
+        try {
+          if (payload !== undefined) {
+            socket.emit(event, payload, handleAck);
+          } else {
+            socket.emit(event, handleAck);
+          }
+        } catch {
+          cleanup();
+          if (!settled) {
+            settled = true;
+            resolve({ ok: false, error: 'Could not send request to multiplayer server.' });
+          }
         }
-      } catch {
-        cleanup();
-        if (!settled) {
-          settled = true;
-          resolve({ ok: false, error: 'Could not send request to multiplayer server.' });
-        }
+      };
+
+      if (socket.connected) {
+        sendNow();
+      } else {
+        socket.once('connect', onConnect);
       }
     });
   }

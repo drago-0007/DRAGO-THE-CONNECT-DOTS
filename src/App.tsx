@@ -874,6 +874,10 @@ export default function App() {
     }
   }, [registerSocketIdentity]);
 
+  const handleRetryServer = useCallback(() => {
+    socketClient.reconnectWithCurrentUrl();
+  }, []);
+
   const handleCreateServerRoom = useCallback(
     async (gameId: GameId, options: RoomOptions) => {
       setHostLeftNotice(null);
@@ -2135,6 +2139,7 @@ export default function App() {
                     defaultDotsSize: serverPreferredDotsSize,
                     matchmakingActive,
                     onConnect: handleConnectServer,
+                    onRetry: handleRetryServer,
                     onCreateRoom: handleCreateServerRoom,
                     onJoinRoom: handleJoinServerRoom,
                     onToggleReady: handleToggleReady,

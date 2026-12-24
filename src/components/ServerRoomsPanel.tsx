@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Activity,
@@ -59,6 +59,7 @@ interface ServerRoomsPanelProps {
   defaultPlayerCount?: DotsPlayerCount;
   defaultDotsSize?: DotsSize;
   onConnect: () => void;
+  onRetry?: () => void;
   onCreateRoom: (gameId: GameId, options: RoomOptions) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   onJoinRoom: (code: string) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   onToggleReady?: (ready?: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -80,6 +81,7 @@ export function ServerRoomsPanel({
   defaultPlayerCount = 2,
   defaultDotsSize = 100,
   onConnect,
+  onRetry,
   onCreateRoom,
   onJoinRoom,
   onToggleReady,
@@ -108,9 +110,21 @@ export function ServerRoomsPanel({
   const [healthResult, setHealthResult] = useState<string | null>(null);
   const [healthBusy, setHealthBusy] = useState(false);
 
+  const didAutoConnectRef = useRef(false);
   useEffect(() => {
+    if (didAutoConnectRef.current) return;
+    didAutoConnectRef.current = true;
     onConnect();
   }, [onConnect]);
+
+  const handleRetryConnect = () => {
+    setError(null);
+    if (onRetry) {
+      onRetry();
+      return;
+    }
+    socketClient.reconnectWithCurrentUrl();
+  };
 
   useEffect(() => {
     setSelectedGame(defaultGameId);
@@ -282,12 +296,13 @@ export function ServerRoomsPanel({
       }
       const data = (await resp.json()) as {
         status?: string;
+        storage?: string;
         database?: string;
         activeRooms?: number;
         onlinePlayers?: number;
       };
       setHealthResult(
-        `Reachable (${latency}ms) · DB: ${data.database || 'unknown'} · Rooms: ${data.activeRooms ?? 0} · Online: ${data.onlinePlayers ?? 0}`
+        `Reachable (${latency}ms) · DB: ${data.storage || data.database || 'unknown'} · Rooms: ${data.activeRooms ?? 0} · Online: ${data.onlinePlayers ?? 0}`
       );
       soundEngine.playSuccess();
     } catch {
@@ -428,9 +443,13 @@ export function ServerRoomsPanel({
                 return (
                   <div
                     key={p.id}
-                    className="rounded-2xl border border-purple-400/30 bg-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                    className={`rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 ${
+                      p.isFounder
+                        ? 'founder-castle-card text-white'
+                        : 'border border-purple-400/30 bg-white/[0.06]'
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="relative z-10 flex items-center gap-2.5 min-w-0">
                       <PlayerAvatar
                         name={p.name}
                         avatarUrl={p.avatarUrl}
@@ -602,18 +621,42 @@ export function ServerRoomsPanel({
           </div>
         </div>
 
-        {connectionDetail && connectionState !== 'connected' && (
-          <div className="rounded-xl border border-amber-400/35 bg-amber-950/40 px-3.5 py-2.5 text-xs text-amber-100 flex items-center justify-between gap-2">
-            <span>{connectionDetail}</span>
-            <button
-              type="button"
-              onClick={onConnect}
-              className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-100 font-bold cursor-pointer shrink-0"
+        {connectionState !== 'connected' &&
+          connectionState !== 'idle' &&
+          (connectionDetail ||
+            connectionState === 'failed' ||
+            connectionState === 'offline' ||
+            connectionState === 'disconnected') && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 ${
+                connectionState === 'failed' || connectionState === 'offline'
+                  ? 'border-rose-400/45 bg-rose-950/50 text-rose-100'
+                  : 'border-amber-400/35 bg-amber-950/40 text-amber-100'
+              }`}
             >
-              Retry
-            </button>
-          </div>
-        )}
+              <span>
+                {connectionDetail ||
+                  (connectionState === 'failed'
+                    ? 'Could not connect to the multiplayer server. Tap Retry to reconnect.'
+                    : connectionState === 'disconnected'
+                      ? 'Disconnected from the multiplayer server.'
+                      : 'Connecting to Demon Castle server...')}
+              </span>
+              {connectionState !== 'connecting' && (
+                <button
+                  type="button"
+                  onClick={handleRetryConnect}
+                  className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer shrink-0 ${
+                    connectionState === 'failed' || connectionState === 'offline'
+                      ? 'bg-rose-500/30 hover:bg-rose-500/45 text-rose-50'
+                      : 'bg-amber-500/25 hover:bg-amber-500/40 text-amber-100'
+                  }`}
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
 
         {/* Create Room Config */}
         <div className="rounded-2xl border border-white/12 bg-black/35 p-4 space-y-3.5">
@@ -907,6 +950,18 @@ export function ServerRoomsPanel({
                 {healthResult}
               </div>
             )}
+            {(() => {
+              const diag = socketClient.getDiagnostics();
+              return (
+                <div className="text-[11px] text-slate-300 font-mono bg-black/35 border border-white/10 rounded-lg px-2.5 py-2 flex flex-wrap gap-x-3 gap-y-1">
+                  <span>State: {diag.state}</span>
+                  <span>Transport: {diag.transport || '—'}</span>
+                  <span>Retries: {diag.failures}</span>
+                  {diag.socketId && <span>Socket: {diag.socketId.slice(0, 8)}</span>}
+                  {diag.lastError && <span className="text-rose-300">Err: {diag.lastError}</span>}
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

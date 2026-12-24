@@ -819,7 +819,7 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                   <span>Founder Special Effects</span>
                 </span>
                 <span className="text-[11px] font-normal text-[#5B6472]">
-                  Personal black-ink scratch style &amp; aura shown only on the verified Founder&apos;s own device.
+                  Obsidian black &amp; crimson dragon card and ink aura shown only for the verified Founder account.
                 </span>
               </span>
               <input
@@ -830,16 +830,16 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                   soundEngine.playToggle(checked);
                   onChange({ ...settings, founderEffectsEnabled: checked });
                 }}
-                className="w-5 h-5 accent-[#6D28D9] shrink-0"
+                className="w-5 h-5 accent-[#DC2626] shrink-0"
               />
             </label>
 
             <div className="pt-2 border-t border-[#1E242B]/12 space-y-2.5">
               <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] cursor-pointer">
                 <span className="flex flex-col">
-                  <span>Show Cinematic Intro on Launch</span>
+                  <span>Show Opening Reveal on Launch</span>
                   <span className="text-[11px] font-normal text-[#5B6472]">
-                    Plays the 22.5s DRAGO 6-scene fantasy intro once per session.
+                    Plays the brief 2.8s DRAGO reveal with static dragon outline once per session.
                   </span>
                 </span>
                 <input

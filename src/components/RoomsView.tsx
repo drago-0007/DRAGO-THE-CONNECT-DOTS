@@ -48,6 +48,7 @@ export interface RoomsServerBridge {
   defaultDotsSize?: DotsSize;
   matchmakingActive: boolean;
   onConnect: () => void;
+  onRetry?: () => void;
   onCreateRoom: (gameId: GameId, options: RoomOptions) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   onJoinRoom: (code: string) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   onToggleReady?: (ready?: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -134,6 +135,7 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
           defaultDotsSize={server.defaultDotsSize}
           matchmakingActive={server.matchmakingActive}
           onConnect={server.onConnect}
+          onRetry={server.onRetry}
           onCreateRoom={server.onCreateRoom}
           onJoinRoom={server.onJoinRoom}
           onToggleReady={server.onToggleReady}

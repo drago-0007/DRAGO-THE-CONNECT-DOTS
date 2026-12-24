@@ -28,14 +28,14 @@ export function FounderBadge({
 
   return (
     <span
-      className={`founder-badge ${sizeClasses} ${className}`}
+      className={`founder-badge font-crest ${sizeClasses} ${className}`}
       title={label || FOUNDER_BADGE_LABEL}
       aria-label={label || FOUNDER_BADGE_LABEL}
     >
       <span className="founder-badge-crown" aria-hidden="true">
-        <Crown className={`${iconClasses} text-[#D97706] fill-[#FBBF24]`} />
+        <Crown className={`${iconClasses} text-[#FCA5A5] fill-[#DC2626]`} />
       </span>
-      <span className="bg-gradient-to-r from-[#5B21B6] via-[#7C3AED] to-[#B45309] bg-clip-text text-transparent font-extrabold">
+      <span className="bg-gradient-to-r from-[#FEE2E2] via-[#FCA5A5] to-[#F59E0B] bg-clip-text text-transparent font-extrabold tracking-[0.06em]">
         {displayText}
       </span>
     </span>
