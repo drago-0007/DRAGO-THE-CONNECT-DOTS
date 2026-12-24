@@ -286,7 +286,7 @@ export function sanitizePlayerName(raw: string): string {
   const cleaned = String(raw || '')
     .replace(/[\u0000-\u001F\u007F]/g, '')
     .trim()
-    .slice(0, 24);
+    .slice(0, 40);
   return cleaned || 'Player';
 }
 

@@ -11,10 +11,18 @@ import {
   BlackFirePhotoFrame,
   FounderGameplayChip,
   resolveFounderBorderTier,
+  resolvePlayerFireTier,
 } from '../src/components/BlackFireBorder.tsx';
 import { CounterIdCard } from '../src/components/CounterIdCard.tsx';
-import { INTRO_TOTAL_DURATION_MS } from '../src/components/CreatorIntro.tsx';
+import { CreatorIntro, INTRO_TOTAL_DURATION_MS } from '../src/components/CreatorIntro.tsx';
 import { TicTacToeGame } from '../src/components/games/TicTacToeGame.tsx';
+import {
+  buildOrganicGlyphFlames,
+  buildOrganicWispPath,
+  computeRoundedRectMetrics,
+  periodicFlameNoise,
+  sampleRoundedRectPerimeter,
+} from '../src/utils/organicBlackFireEngine.ts';
 import { RoomManager } from '../server/roomManager.ts';
 import { P2PHostEngine } from '../src/utils/p2pHostEngine.ts';
 import type { BlackFireFxEvent, RoomPlayer, RoomViewState } from '../shared/types.ts';
@@ -383,5 +391,206 @@ describe('DEMON CASTLE — Ultimate Black Fire Experience', () => {
       manager.dispose();
       await new Promise<void>((resolve) => io.close(() => server.close(() => resolve())));
     }
+  });
+
+  it('produces seamless periodic noise, continuous rounded-rect corner normals, and varied organic flame silhouettes', () => {
+    const start = periodicFlameNoise(0, 1.35, 4.2, 16);
+    const wrap = periodicFlameNoise(1, 1.35, 4.2, 16);
+    expect(Math.abs(start - wrap)).toBeLessThan(1e-6);
+
+    const rect = computeRoundedRectMetrics(36, 36, 320, 160, 20);
+    let cornerSamples = 0;
+    for (let i = 0; i < 120; i++) {
+      const s = sampleRoundedRectPerimeter(rect, i / 120);
+      const nLen = Math.hypot(s.nx, s.ny);
+      expect(nLen).toBeCloseTo(1, 4);
+      if (s.isCorner) cornerSamples += 1;
+    }
+    expect(cornerSamples).toBeGreaterThan(8);
+
+    const wispA = buildOrganicWispPath(50, 90, 24, 42, 0.2, 2.3, 0.2);
+    const wispB = buildOrganicWispPath(50, 90, 24, 42, 1.7, 2.3, 0.2);
+    expect(wispA).not.toBe(wispB);
+    expect(wispA.startsWith('M50.0 90.0')).toBe(true);
+
+    const glyphA = buildOrganicGlyphFlames(50, 50, 28, 1);
+    const glyphB = buildOrganicGlyphFlames(50, 50, 28, 4);
+    expect(glyphA.length).toBe(7);
+    expect(glyphA.join('|')).not.toBe(glyphB.join('|'));
+  });
+
+  it('renders organic black-fire canvas on Founder borders, organic SVG tongues on photos, subtle wisps in intro, and zero dashed circles in Tic-Tac-Toe', () => {
+    const borderHtml = renderToStaticMarkup(
+      createElement(BlackFireBorder, {
+        tier: 'premium',
+        children: createElement('span', null, 'DRAGO'),
+      })
+    );
+    expect(borderHtml).toContain('data-organic-black-fire="true"');
+    expect(borderHtml).toContain('data-organic-fire-canvas="premium"');
+    expect(borderHtml).toContain('bf-organic-canvas');
+
+    const photoHtml = renderToStaticMarkup(
+      createElement(BlackFirePhotoFrame, {
+        name: 'DRAGO',
+        avatarUrl: 'https://example.com/drago.webp',
+        isFounder: true,
+        tier: 'premium',
+      })
+    );
+    expect(photoHtml).toContain('bf-photo-fire-svg');
+    expect(photoHtml.indexOf('bf-photo-fire-svg')).toBeLessThan(photoHtml.indexOf('bf-photo-core'));
+
+    const introHtml = renderToStaticMarkup(
+      createElement(CreatorIntro, {
+        animationsEnabled: true,
+        onFinish: () => {},
+      })
+    );
+    expect(introHtml).toContain('data-intro-organic-fire="true"');
+    expect(introHtml).not.toContain('<canvas');
+    expect(introHtml).toContain('DRAGO');
+    expect(introHtml).toContain('Founder of the Demon Castle');
+
+    const room: RoomViewState = {
+      code: '991122',
+      gameId: 'tictactoe',
+      status: 'playing',
+      options: { playerCount: 2 },
+      players: [
+        makeRoomPlayer({
+          id: 'usr-founder',
+          name: 'DRAGO',
+          seat: 0,
+          isFounder: true,
+          founderBadge: '👑 DEMON CASTLE FOUNDER',
+          founderEffectsEnabled: true,
+        }),
+        makeRoomPlayer({ id: 'usr-guest', name: 'Guest', seat: 1 }),
+      ],
+      maxPlayers: 2,
+      hostPlayerId: 'usr-founder',
+      mySeat: 0,
+      rematchVotes: [false, false],
+      expiresAt: Date.now() + 60_000,
+      game: {
+        gameId: 'tictactoe',
+        data: {
+          board: ['X', null, null, null, null, null, null, null, null],
+          turnSeat: 1,
+          winnerSeat: null,
+          winningLine: null,
+          isDraw: false,
+        },
+      },
+    };
+    const tttHtml = renderToStaticMarkup(
+      createElement(TicTacToeGame, {
+        room,
+        state: room.game!.data as Extract<NonNullable<RoomViewState['game']>, { gameId: 'tictactoe' }>['data'],
+        founderEffectsEnabled: true,
+        onAction: () => {},
+      })
+    );
+    expect(tttHtml).not.toContain('stroke-dasharray="10 6"');
+    expect(tttHtml).not.toContain('stroke-dasharray="4 12"');
+  });
+
+  it('uses a true RGBA-transparent dragon PNG (no white paper sheet) and multi-tongue corner fire clusters in CreatorIntro', () => {
+    const dragonPath = path.resolve(process.cwd(), 'src/assets/images/drago_dragon_transparent.png');
+    expect(fs.existsSync(dragonPath)).toBe(true);
+    const pngHeader = fs.readFileSync(dragonPath).subarray(0, 26);
+    // PNG magic signature + colorType === 6 (RGBA truecolor with alpha channel)
+    expect(pngHeader.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(pngHeader[25]).toBe(6);
+
+    const introHtml = renderToStaticMarkup(
+      createElement(CreatorIntro, {
+        animationsEnabled: true,
+        onFinish: () => {},
+      })
+    );
+    expect(introHtml).toContain('data-drago-tattoo="static"');
+    expect(introHtml).toContain('data-dragon-alpha="transparent"');
+    expect(introHtml).toContain('data-intro-flame-layer="smoke"');
+    expect(introHtml).toContain('data-intro-flame-layer="body"');
+    expect(introHtml).toContain('data-intro-flame-layer="secondary"');
+    expect(introHtml).not.toContain('<canvas');
+  });
+
+  it('enforces 3-tier fire hierarchy (subtle/normal/premium) and displays full long player names + permanent Founder labels without truncation', () => {
+    expect(resolvePlayerFireTier({ isFounder: false, accountRole: 'player' })).toBe('subtle');
+    expect(resolvePlayerFireTier({ isFounder: true, founderBadge: 'FOUNDER', accountRole: 'founder' })).toBe('normal');
+    expect(resolvePlayerFireTier({ isFounder: true, founderBadge: '👑 DEMON CASTLE FOUNDER', accountRole: 'founder' })).toBe('premium');
+
+    const longNormalName = 'Shadow Challenger Alexander VII';
+    const longFounderName = 'DRAGO Shadow Sovereign of Castle';
+
+    // Account 1: Normal player receives subtle accent fire & full name, zero Founder markup
+    const normalCardHtml = renderToStaticMarkup(
+      createElement(CounterIdCard, {
+        profile: {
+          id: 'plr-norm-77',
+          userId: 'usr-norm-77',
+          name: longNormalName,
+          avatarUrl: null,
+          avatarColor: '#1D63B8',
+          profileAccentColor: null,
+          wins: 2,
+          losses: 1,
+          draws: 0,
+          matchesPlayed: 3,
+          isFounder: false,
+          accountRole: 'player',
+        },
+      })
+    );
+    expect(normalCardHtml).toContain(longNormalName);
+    expect(normalCardHtml).toContain('data-player-fire-tier="subtle"');
+    expect(normalCardHtml).toContain('data-player-photo-frame="subtle"');
+    expect(normalCardHtml).not.toContain('data-black-fire-tier=');
+    expect(normalCardHtml).not.toContain('truncate');
+
+    // Account 2: Founder receives premium fire, full name, and permanent full Founder badge
+    const founderChipHtml = renderToStaticMarkup(
+      createElement(FounderGameplayChip, {
+        player: makeRoomPlayer({
+          id: 'usr-f-99',
+          name: longFounderName,
+          isFounder: true,
+          founderBadge: '👑 DEMON CASTLE FOUNDER',
+        }),
+        seatTag: 'P1',
+        score: 12,
+      })
+    );
+    expect(founderChipHtml).toContain(longFounderName);
+    expect(founderChipHtml).toContain('DEMON CASTLE FOUNDER');
+    expect(founderChipHtml).not.toContain('>FND<');
+    expect(founderChipHtml).not.toContain('max-w-[110px]');
+    expect(founderChipHtml).not.toContain('hidden min-[380px]:flex');
+
+    const founderCardHtml = renderToStaticMarkup(
+      createElement(CounterIdCard, {
+        profile: {
+          id: 'usr-f-99',
+          userId: 'usr-f-99',
+          name: longFounderName,
+          avatarUrl: 'preset:dragon-crimson',
+          avatarColor: '#7F1D1D',
+          profileAccentColor: null,
+          wins: 18,
+          losses: 2,
+          draws: 0,
+          matchesPlayed: 20,
+          isFounder: true,
+          founderBadge: '👑 DEMON CASTLE FOUNDER',
+          accountRole: 'founder',
+        },
+      })
+    );
+    expect(founderCardHtml).toContain(longFounderName);
+    expect(founderCardHtml).toContain('DEMON CASTLE FOUNDER');
+    expect(founderCardHtml).toContain('data-black-fire-tier="premium"');
   });
 });

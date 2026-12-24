@@ -425,7 +425,7 @@ export function ProfileView({
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1
-                    className="font-display text-3xl font-bold truncate"
+                    className="font-display text-3xl font-bold break-words"
                     style={{ color: normalizeHex(accentColorInput, '#1E242B') }}
                   >
                     {profile.name}
@@ -440,7 +440,7 @@ export function ProfileView({
                   )}
                 </div>
                 <p className="text-xs font-mono text-[#5B6472] flex flex-wrap items-center gap-2">
-                  <span>User ID · {(profile.userId || profile.id).slice(0, 14)}</span>
+                  <span className="break-all">User ID · {profile.userId || profile.id}</span>
                   <span>·</span>
                   <span className={profile.isFounder ? 'text-[#6D28D9] font-bold' : isLocalOnlyAccount ? 'text-[#B4690E] font-bold' : ''}>
                     {profile.isFounder
@@ -459,7 +459,7 @@ export function ProfileView({
               <form onSubmit={handleSaveName} className="flex items-center gap-2">
                 <input
                   type="text"
-                  maxLength={24}
+                  maxLength={40}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   aria-label="Display Name"
@@ -625,7 +625,7 @@ export function ProfileView({
           <div className="flex-1 min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className="font-display text-xl font-bold truncate"
+                className="font-display text-xl font-bold break-words"
                 style={{ color: normalizeHex(accentColorInput, '#1E242B') }}
               >
                 {nameInput || profile.name}
@@ -983,7 +983,7 @@ export function ProfileView({
                 </label>
                 <input
                   type="text"
-                  maxLength={24}
+                  maxLength={40}
                   disabled={authBusy}
                   value={authDisplayName}
                   onChange={(e) => setAuthDisplayName(e.target.value)}

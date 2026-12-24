@@ -143,9 +143,9 @@ export function TierChatChip({
       ) : (
         <Sparkles className="w-3.5 h-3.5 text-[#6366F1] shrink-0" />
       )}
-      <span className="truncate max-w-[140px]">{name}</span>
+      <span className="break-words">{name}</span>
       {accountId && (
-        <span className="font-mono text-[10px] opacity-70 truncate max-w-[90px]">#{accountId.slice(-6)}</span>
+        <span className="font-mono text-[10px] opacity-70 break-all">#{accountId.slice(-6)}</span>
       )}
       {tier === 'founder' && <ShieldCheck className="w-3 h-3 text-[#EF4444] shrink-0" />}
     </span>

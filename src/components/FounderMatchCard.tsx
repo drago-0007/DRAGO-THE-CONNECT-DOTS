@@ -127,19 +127,19 @@ export const FounderMatchCard = memo(function FounderMatchCard({
                 <Crown className="w-3 h-3 text-amber-300 shrink-0" />
                 <span>{seatLabel || `Player ${player.seat + 1}`}</span>
               </div>
-              <div className="font-crest text-sm sm:text-base font-black tracking-wide text-white truncate [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+              <div className="font-crest text-sm sm:text-base font-black tracking-wide text-white break-words [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
                 {player.name}
               </div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-red-200 flex items-center gap-1">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-red-200 flex flex-wrap items-center gap-1">
                 <ShieldCheck className="w-3 h-3 text-red-400 shrink-0" />
-                <span className="truncate">
+                <span>
                   {tier === 'premium' ? 'DEMON CASTLE FOUNDER' : 'FOUNDER'}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="shrink-0 hidden sm:flex items-center">
+          <div className="shrink-0 flex items-center">
             <FounderBadge label={badgeLabel} size="xs" compact />
           </div>
         </div>

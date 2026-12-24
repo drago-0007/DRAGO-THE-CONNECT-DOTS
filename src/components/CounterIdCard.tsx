@@ -111,6 +111,7 @@ export const CounterIdCard = memo(function CounterIdCard({
   return (
     <BlackFireBorder
       tier={borderTier}
+      visualTier={borderTier ? undefined : 'subtle'}
       roundedClass="rounded-[1.25rem]"
       rx={20}
       animationsEnabled={animationsEnabled}
@@ -169,7 +170,7 @@ export const CounterIdCard = memo(function CounterIdCard({
             profileAccentColor={profile.profileAccentColor}
             isFounder={isVerifiedFounder}
             isVip={Boolean(profile.isVip)}
-            tier={borderTier}
+            tier={borderTier ?? 'subtle'}
             size={compact ? 'md' : 'lg'}
             animationsEnabled={animationsEnabled}
             eager
@@ -178,11 +179,11 @@ export const CounterIdCard = memo(function CounterIdCard({
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-crest text-xl sm:text-2xl font-extrabold tracking-wide text-[#FAF5E8] leading-tight truncate">
+              <h2 className="font-crest text-xl sm:text-2xl font-extrabold tracking-wide text-[#FAF5E8] leading-tight break-words">
                 {profile.name}
               </h2>
               {isVerifiedFounder && (
-                <FounderBadge label={profile.founderBadge} size="xs" compact />
+                <FounderBadge label={profile.founderBadge} size="xs" />
               )}
               {!isVerifiedFounder && profile.isVip && (
                 <span className="inline-flex items-center rounded border border-[#D4A857]/65 bg-[#291C0B] px-1.5 py-0.5 text-[10px] font-bold text-[#FDE68A]">
@@ -199,7 +200,7 @@ export const CounterIdCard = memo(function CounterIdCard({
                 title="Copy Counter ID"
               >
                 <span className="text-[#EF4444] font-bold">ID</span>
-                <span className="truncate max-w-[170px] sm:max-w-[210px]">{counterId}</span>
+                <span className="break-all">{counterId}</span>
                 {copied ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 ) : (

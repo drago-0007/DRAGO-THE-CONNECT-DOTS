@@ -7,6 +7,7 @@ import {
   BlackFirePhotoFrame,
   resolveFounderBorderTier,
 } from '../BlackFireBorder.tsx';
+import { buildOrganicGlyphFlames } from '../../utils/organicBlackFireEngine.ts';
 
 interface TicTacToeGameProps {
   room: RoomViewState;
@@ -301,24 +302,14 @@ export function TicTacToeGame({
                         className="animate-stroke-draw"
                         style={{ animationDelay: '150ms' }}
                       />
-                      <circle
-                        cx={center.x}
-                        cy={center.y}
-                        r="31"
-                        stroke="#090507"
-                        strokeOpacity="0.48"
-                        strokeWidth="1.6"
-                        strokeDasharray="10 6"
-                      />
-                      <circle
-                        cx={center.x}
-                        cy={center.y}
-                        r="31"
-                        stroke="#DC2626"
-                        strokeOpacity={isWinningCell ? '0.92' : '0.62'}
-                        strokeWidth={isWinningCell ? '2' : '1.4'}
-                        strokeDasharray="4 12"
-                      />
+                      {buildOrganicGlyphFlames(center.x, center.y, 28, idx * 3 + 1).map((d, fi) => (
+                        <path
+                          key={`xf-${fi}`}
+                          d={d}
+                          fill={fi % 3 === 0 ? '#DC2626' : '#090507'}
+                          fillOpacity={isWinningCell ? (fi % 3 === 0 ? 0.56 : 0.42) : fi % 3 === 0 ? 0.38 : 0.28}
+                        />
+                      ))}
                     </>
                   )}
                 </g>
@@ -361,24 +352,14 @@ export function TicTacToeGame({
                         className="animate-stroke-draw"
                         style={{ animationDelay: '85ms' }}
                       />
-                      <circle
-                        cx={center.x}
-                        cy={center.y}
-                        r="31"
-                        stroke="#090507"
-                        strokeOpacity="0.48"
-                        strokeWidth="1.6"
-                        strokeDasharray="10 6"
-                      />
-                      <circle
-                        cx={center.x}
-                        cy={center.y}
-                        r="31"
-                        stroke="#DC2626"
-                        strokeOpacity={isWinningCell ? '0.92' : '0.62'}
-                        strokeWidth={isWinningCell ? '2' : '1.4'}
-                        strokeDasharray="4 12"
-                      />
+                      {buildOrganicGlyphFlames(center.x, center.y, 28, idx * 3 + 2).map((d, fi) => (
+                        <path
+                          key={`of-${fi}`}
+                          d={d}
+                          fill={fi % 3 === 0 ? '#DC2626' : '#090507'}
+                          fillOpacity={isWinningCell ? (fi % 3 === 0 ? 0.56 : 0.42) : fi % 3 === 0 ? 0.38 : 0.28}
+                        />
+                      ))}
                     </>
                   )}
                 </g>

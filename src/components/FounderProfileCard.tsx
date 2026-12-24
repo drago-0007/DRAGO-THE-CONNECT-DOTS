@@ -138,16 +138,16 @@ export function FounderProfileCard({
                 <span>DEMON CASTLE · Original Creator</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-crest text-2xl sm:text-3xl font-black tracking-wide text-white truncate [text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
+                <h2 className="font-crest text-2xl sm:text-3xl font-black tracking-wide text-white break-words [text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
                   {displayName}
                 </h2>
                 <FounderBadge label={badgeLabel} size="md" />
               </div>
-              <div className="text-xs text-red-100 font-medium flex items-center gap-1.5">
+              <div className="text-xs text-red-100 font-medium flex flex-wrap items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>
+                <span className="break-all">
                   {founder
-                    ? `Verified Founder Account · ID ${founder.userId.slice(0, 14)}`
+                    ? `Verified Founder Account · ID ${founder.userId}`
                     : 'Exclusive DEMON CASTLE Founder Identity'}
                 </span>
               </div>

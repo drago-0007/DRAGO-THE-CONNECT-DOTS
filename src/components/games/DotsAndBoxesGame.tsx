@@ -711,19 +711,28 @@ export function DotsAndBoxesGame({
           const tipX = pA.x + (pB.x - pA.x) * progress;
           const tipY = pA.y + (pB.y - pA.y) * progress;
           ctx.save();
-          // Trailing obsidian/crimson ember orbs flowing from Dot A -> pencil tip
+          // Trailing irregular obsidian/crimson flame wisps flowing from Dot A -> pencil tip
           for (let orb = 1; orb <= 3; orb++) {
             const tp = Math.max(0, progress - orb * 0.11);
             const ox = pA.x + (pB.x - pA.x) * tp;
             const oy = pA.y + (pB.y - pA.y) * tp;
+            const sway = Math.sin(now * 0.018 + orb * 2.1) * (isFounderStroke ? 2.4 : 1.2);
+            const sz = Math.max(1.5, (isFounderStroke ? 5.2 : 3.6) - orb * 0.9);
             ctx.fillStyle = isFounderStroke
               ? orb === 1
-                ? '#EF4444'
-                : '#19060A'
+                ? '#DC2626'
+                : '#090507'
               : palette.selectedLineColor;
-            ctx.globalAlpha = (1 - orb * 0.24) * (isFounderStroke ? 0.72 : 0.55);
+            ctx.globalAlpha = (1 - orb * 0.24) * (isFounderStroke ? 0.80 : 0.55);
             ctx.beginPath();
-            ctx.arc(ox, oy, Math.max(1.4, (isFounderStroke ? 4.0 : 3.6) - orb * 0.7), 0, Math.PI * 2);
+            if (isFounderStroke) {
+              ctx.moveTo(ox, oy + sz * 0.5);
+              ctx.quadraticCurveTo(ox + sz * 0.8 + sway, oy - sz * 0.3, ox + sway * 1.4, oy - sz * 1.9);
+              ctx.quadraticCurveTo(ox - sz * 0.7 + sway * 0.4, oy - sz * 0.35, ox, oy + sz * 0.5);
+              ctx.closePath();
+            } else {
+              ctx.arc(ox, oy, sz, 0, Math.PI * 2);
+            }
             ctx.fill();
           }
           ctx.translate(tipX, tipY);
@@ -732,7 +741,7 @@ export function DotsAndBoxesGame({
           ctx.fillStyle = isFounderStroke ? '#DC2626' : color;
           ctx.globalAlpha = isFounderStroke ? 0.72 : 0.48;
           ctx.beginPath();
-          ctx.arc(0, 0, isFounderStroke ? 7.4 : 5.4, 0, Math.PI * 2);
+          ctx.arc(0, 0, isFounderStroke ? 7.0 : 5.4, 0, Math.PI * 2);
           ctx.fill();
           // Tiny angled coloured-pencil nib graphic
           ctx.globalAlpha = 0.96;
@@ -768,25 +777,34 @@ export function DotsAndBoxesGame({
         }
       }
 
-      // Render subtle ink/sparkle finish bursts (compact in place to avoid GC churn per frame)
+      // Render subtle organic flame-curl/sparkle finish bursts (compact in place to avoid GC churn)
       if (sparkleBurstsRef.current.length > 0) {
         const bursts = sparkleBurstsRef.current;
         let writeIdx = 0;
         for (let b = 0; b < bursts.length; b++) {
           const burst = bursts[b];
-          const t = (now - burst.startedAt) / (burst.isFounder ? 560 : 320);
+          const t = (now - burst.startedAt) / (burst.isFounder ? 580 : 320);
           if (t >= 1) continue;
-          const count = burst.isFounder ? 12 : 7;
+          const count = burst.isFounder ? 9 : 7;
           const maxR = burst.isFounder ? 30 : 18;
           for (let i = 0; i < count; i++) {
-            const angle = (Math.PI * 2 * i) / count + t * (burst.isFounder ? 0.9 : 0.3);
-            const dist = maxR * (1 - Math.pow(1 - t, 2.4));
+            const jitter = Math.sin(i * 12.7 + burst.startedAt * 0.01) * (burst.isFounder ? 0.34 : 0.08);
+            const angle = (Math.PI * 2 * i) / count + jitter + t * (burst.isFounder ? 0.65 : 0.3);
+            const dist = maxR * (1 - Math.pow(1 - t, 2.3)) * (burst.isFounder ? 0.72 + (i % 3) * 0.2 : 1);
             const px = burst.x + Math.cos(angle) * dist;
-            const py = burst.y + Math.sin(angle) * dist - (burst.isFounder ? t * 10 : 0);
-            ctx.globalAlpha = (1 - t) * (burst.isFounder ? 0.92 : 0.65);
-            ctx.fillStyle = i % 2 === 0 ? burst.color : burst.secondary;
+            const py = burst.y + Math.sin(angle) * dist - (burst.isFounder ? t * 14 : 0);
+            ctx.globalAlpha = (1 - t) * (burst.isFounder ? 0.90 : 0.65);
+            ctx.fillStyle = i % 3 === 0 ? burst.color : burst.secondary;
             ctx.beginPath();
-            ctx.arc(px, py, (burst.isFounder ? 2.9 : 1.9) * (1 - t * 0.45), 0, Math.PI * 2);
+            if (burst.isFounder) {
+              const s = (4.6 - (i % 3) * 0.9) * (1 - t * 0.55);
+              ctx.moveTo(px, py + s * 0.6);
+              ctx.quadraticCurveTo(px + s * 0.75, py - s * 0.4, px + Math.sin(i * 3.1) * s * 0.5, py - s * 1.9);
+              ctx.quadraticCurveTo(px - s * 0.7, py - s * 0.45, px, py + s * 0.6);
+              ctx.closePath();
+            } else {
+              ctx.arc(px, py, 1.9 * (1 - t * 0.45), 0, Math.PI * 2);
+            }
             ctx.fill();
           }
           bursts[writeIdx++] = burst;
@@ -1279,7 +1297,7 @@ export function DotsAndBoxesGame({
                   />
                 )}
                 <span
-                  className={`relative z-10 text-[11px] sm:text-xs font-bold truncate ${
+                  className={`relative z-10 text-[11px] sm:text-xs font-bold break-words ${
                     isFounderCard ? 'font-crest text-white' : ''
                   }`}
                 >
@@ -1558,7 +1576,7 @@ export function DotsAndBoxesGame({
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: seatPal.stroke }}
                       />
-                      <span className="font-semibold truncate">{p.name}</span>
+                      <span className="font-semibold break-words">{p.name}</span>
                       {p.isFounder && <FounderBadge label={p.founderBadge} size="xs" compact />}
                     </div>
                     <span className="font-display text-xl font-bold tabular-nums shrink-0" style={{ color: seatPal.stroke }}>
