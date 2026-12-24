@@ -315,7 +315,7 @@ describe('QR Room Code Extraction', () => {
 
 describe('Minimal Static App-Opening DRAGO Intro', () => {
   it('renders centered DRAGO title, static dragon tattoo outline beside it, Founder details, and zero extra controls', () => {
-    expect(INTRO_TOTAL_DURATION_MS).toBeLessThanOrEqual(3_000);
+    expect(INTRO_TOTAL_DURATION_MS).toBe(4_800);
 
     const html = renderToStaticMarkup(
       createElement(CreatorIntro, {
@@ -406,7 +406,7 @@ describe('Founder-Only Personal Device Visuals', () => {
     },
   };
 
-  it('shows black-ink scratch style and aura on the Founder device (mySeat: 0)', () => {
+  it('shows sharp black-fire obsidian and crimson Founder ink on the Founder device (mySeat: 0)', () => {
     const html = renderToStaticMarkup(
       createElement(TicTacToeGame, {
         room: { ...baseRoom, mySeat: 0 },
@@ -415,13 +415,13 @@ describe('Founder-Only Personal Device Visuals', () => {
         onAction: () => {},
       })
     );
-    expect(html).toContain('founder-aura-frame');
     expect(html).toContain('founder-symbol-glow');
     expect(html).toContain('data-founder-ink="true"');
-    expect(html).toContain('#111827');
+    expect(html).toContain('#0B0608');
+    expect(html).toContain('#DC2626');
   });
 
-  it('does NOT force Founder black-ink/aura visuals onto the opponent device (mySeat: 1)', () => {
+  it('shows the verified Founder black-fire ink to the opponent device (mySeat: 1) and never to non-Founder seats', () => {
     const html = renderToStaticMarkup(
       createElement(TicTacToeGame, {
         room: { ...baseRoom, mySeat: 1 },
@@ -430,9 +430,26 @@ describe('Founder-Only Personal Device Visuals', () => {
         onAction: () => {},
       })
     );
-    expect(html).not.toContain('founder-aura-frame');
-    expect(html).not.toContain('founder-symbol-glow');
-    expect(html).not.toContain('data-founder-ink="true"');
+    expect(html).toContain('founder-symbol-glow');
+    expect(html).toContain('data-founder-ink="true"');
+    expect(html).toContain('#0B0608');
+    expect(html).toContain('#DC2626');
+
+    const nonFounderRoom: RoomViewState = {
+      ...baseRoom,
+      players: baseRoom.players.map((p) => ({ ...p, isFounder: false, founderBadge: null })),
+      mySeat: 1,
+    };
+    const plainHtml = renderToStaticMarkup(
+      createElement(TicTacToeGame, {
+        room: nonFounderRoom,
+        state: nonFounderRoom.game!.gameId === 'tictactoe' ? nonFounderRoom.game!.data : ({} as never),
+        founderEffectsEnabled: true,
+        onAction: () => {},
+      })
+    );
+    expect(plainHtml).not.toContain('founder-symbol-glow');
+    expect(plainHtml).not.toContain('data-founder-ink="true"');
   });
 });
 

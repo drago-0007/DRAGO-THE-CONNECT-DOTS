@@ -3,6 +3,7 @@ import type { MemoryViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { MemoryDoodleIcon } from '../PaperIllustrations.tsx';
 import { FounderBadge } from '../FounderBadge.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from '../BlackFireBorder.tsx';
 
 interface MemoryGameProps {
   room: RoomViewState;
@@ -73,22 +74,48 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
           <div
             key={`mem-p1-${state.scores[0]}-${state.turnSeat === 0}`}
             className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 text-xs sm:text-sm font-bold tabular-nums animate-score-bump inline-flex items-center gap-1.5 ${
-              state.turnSeat === 0 && room.status === 'playing'
-                ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
-                : 'bg-[#FFFDF9] border-[#1E242B]/25 text-[#4F5965]'
+              p1?.isFounder
+                ? `bg-[#0B0608] text-white border-red-700/80 ${state.turnSeat === 0 && room.status === 'playing' ? 'bf-active-seat' : ''}`
+                : state.turnSeat === 0 && room.status === 'playing'
+                  ? 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
+                  : 'bg-[#FFFDF9] border-[#1E242B]/25 text-[#4F5965]'
             }`}
           >
+            {p1?.isFounder && (
+              <BlackFirePhotoFrame
+                name={p1.name}
+                avatarUrl={p1.avatarUrl ?? 'preset:dragon-crimson'}
+                avatarColor={p1.avatarColor || '#7F1D1D'}
+                isFounder
+                tier={resolveFounderBorderTier(p1)}
+                size="xs"
+                eager
+              />
+            )}
             <span>{p1?.name}: {state.scores[0]}</span>
             {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
           </div>
           <div
             key={`mem-p2-${state.scores[1]}-${state.turnSeat === 1}`}
             className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 text-xs sm:text-sm font-bold tabular-nums animate-score-bump inline-flex items-center gap-1.5 ${
-              state.turnSeat === 1 && room.status === 'playing'
-                ? 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
-                : 'bg-[#FFFDF9] border-[#1E242B]/25 text-[#4F5965]'
+              p2?.isFounder
+                ? `bg-[#0B0608] text-white border-red-700/80 ${state.turnSeat === 1 && room.status === 'playing' ? 'bf-active-seat' : ''}`
+                : state.turnSeat === 1 && room.status === 'playing'
+                  ? 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
+                  : 'bg-[#FFFDF9] border-[#1E242B]/25 text-[#4F5965]'
             }`}
           >
+            {p2?.isFounder && (
+              <BlackFirePhotoFrame
+                name={p2.name}
+                avatarUrl={p2.avatarUrl ?? 'preset:dragon-crimson'}
+                avatarColor={p2.avatarColor || '#7F1D1D'}
+                isFounder
+                tier={resolveFounderBorderTier(p2)}
+                size="xs"
+                eager
+              />
+            )}
             <span>{p2?.name}: {state.scores[1]}</span>
             {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
           </div>

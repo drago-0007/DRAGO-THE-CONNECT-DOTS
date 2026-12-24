@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Flag } from 'lucide-react';
 import type { Battle2048ViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { FounderBadge } from '../FounderBadge.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from '../BlackFireBorder.tsx';
 
 interface Battle2048GameProps {
   room: RoomViewState;
@@ -253,6 +254,17 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
           <div className="flex items-center justify-between border-b border-[#1E242B]/15 pb-3">
             <div>
               <h3 className="font-display text-2xl font-bold text-[#1E242B] flex flex-wrap items-center gap-2">
+                {opponent?.isFounder && (
+                  <BlackFirePhotoFrame
+                    name={opponent.name}
+                    avatarUrl={opponent.avatarUrl ?? 'preset:dragon-crimson'}
+                    avatarColor={opponent.avatarColor || '#7F1D1D'}
+                    isFounder
+                    tier={resolveFounderBorderTier(opponent)}
+                    size="xs"
+                    eager
+                  />
+                )}
                 <span>{opponent?.name || 'Opponent'}&apos;s Sheet</span>
                 {opponent?.isFounder && <FounderBadge label={opponent.founderBadge} size="xs" compact />}
               </h3>

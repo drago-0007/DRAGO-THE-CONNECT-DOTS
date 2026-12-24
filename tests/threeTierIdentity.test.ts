@@ -282,7 +282,7 @@ describe('Three-Tier Visual Identity & Security System', () => {
     expect(bufferCreateCount).toBe(0);
 
     engine.unlock();
-    expect(bufferCreateCount).toBe(2);
+    expect(bufferCreateCount).toBe(4);
 
     expect(() => engine.playTierEvent('founder', 'entrance')).not.toThrow();
     expect(() => engine.playTierEvent('founder', 'victory')).not.toThrow();

@@ -3,6 +3,7 @@ import { Check, Eye, EyeOff, Lock, Send } from 'lucide-react';
 import type { RoomViewState, SixDigitViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { FounderBadge } from '../FounderBadge.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from '../BlackFireBorder.tsx';
 
 interface SixDigitGameProps {
   room: RoomViewState;
@@ -181,6 +182,17 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
               {isLocalPassAndPlay ? activePlayer?.name || 'You' : 'You'}: {state.mySecretSet ? 'Locked' : 'Writing...'}
             </span>
             <span className="inline-flex items-center gap-1.5">
+              {opponent?.isFounder && (
+                <BlackFirePhotoFrame
+                  name={opponent.name}
+                  avatarUrl={opponent.avatarUrl ?? 'preset:dragon-crimson'}
+                  avatarColor={opponent.avatarColor || '#7F1D1D'}
+                  isFounder
+                  tier={resolveFounderBorderTier(opponent)}
+                  size="xs"
+                  eager
+                />
+              )}
               <span>{opponent?.name || 'Opponent'}</span>
               {opponent?.isFounder && <FounderBadge label={opponent.founderBadge} size="xs" compact />}
               <span>: {state.opponentSecretSet ? 'Locked' : 'Writing...'}</span>

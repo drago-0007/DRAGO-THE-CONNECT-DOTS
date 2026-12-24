@@ -14,6 +14,7 @@ import { BingoGame } from './games/BingoGame.tsx';
 import { GameIllustration } from './PaperIllustrations.tsx';
 import { FounderBadge } from './FounderBadge.tsx';
 import { FounderMatchCard } from './FounderMatchCard.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from './BlackFireBorder.tsx';
 import { PlayerAvatar } from './PlayerAvatar.tsx';
 import { soundEngine } from '../utils/sound.ts';
 import {
@@ -43,6 +44,8 @@ interface GameArenaProps {
   playerId: string;
   settings: UserSettings;
   p2pStatus?: ArenaP2PStatus | null;
+  fxBurstToken?: number;
+  onTriggerFxEvent?: (kind: 'identity_reveal' | 'founder_interact') => void;
   onUpdateSettings: (next: UserSettings) => void;
   onAction: (type: string, data?: Record<string, unknown>) => void;
   onRematch: () => void;
@@ -95,6 +98,8 @@ export const GameArena = memo(function GameArena({
   playerId,
   settings,
   p2pStatus = null,
+  fxBurstToken = 0,
+  onTriggerFxEvent,
   onUpdateSettings,
   onAction,
   onRematch,
@@ -103,10 +108,12 @@ export const GameArena = memo(function GameArena({
   onSwitchToOffline,
 }: GameArenaProps) {
   const [copied, setCopied] = useState(false);
+  const [localBurstToken, setLocalBurstToken] = useState(0);
   const copyTimerRef = useRef<number | null>(null);
   const shownVersusKeyRef = useRef<string | null>(null);
   const prevStatusRef = useRef<RoomViewState['status']>(room.status);
   const [versusOpen, setVersusOpen] = useState(false);
+  const combinedBurstToken = fxBurstToken + localBurstToken;
 
   const p1 = room.players[0];
   const p2 = room.players[1];
@@ -255,16 +262,29 @@ export const GameArena = memo(function GameArena({
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4F5965] mt-0.5">
               <span className="inline-flex items-center gap-1.5 flex-wrap">
                 {p1 && (
-                  <PlayerAvatar
-                    name={p1.name}
-                    avatarUrl={p1.avatarUrl}
-                    avatarColor={p1.avatarColor}
-                    profileAccentColor={p1.profileAccentColor}
-                    isFounder={Boolean(p1.isFounder)}
-                    isVip={Boolean(p1.isVip)}
-                    frameId={p1.appearance?.avatarFrame}
-                    size="xs"
-                  />
+                  p1.isFounder ? (
+                    <BlackFirePhotoFrame
+                      name={p1.name}
+                      avatarUrl={p1.avatarUrl ?? 'preset:dragon-crimson'}
+                      avatarColor={p1.avatarColor || '#7F1D1D'}
+                      isFounder
+                      tier={resolveFounderBorderTier(p1)}
+                      size="xs"
+                      animationsEnabled={settings.animationsEnabled}
+                      eager
+                    />
+                  ) : (
+                    <PlayerAvatar
+                      name={p1.name}
+                      avatarUrl={p1.avatarUrl}
+                      avatarColor={p1.avatarColor}
+                      profileAccentColor={p1.profileAccentColor}
+                      isFounder={false}
+                      isVip={Boolean(p1.isVip)}
+                      frameId={p1.appearance?.avatarFrame}
+                      size="xs"
+                    />
+                  )
                 )}
                 {p1?.isFounder || p1?.isVip ? (
                   <TierPlayerName
@@ -293,16 +313,29 @@ export const GameArena = memo(function GameArena({
                   <span>vs</span>
                   <span className="inline-flex items-center gap-1.5 flex-wrap">
                     {p2 && !p2.isBot && (
-                      <PlayerAvatar
-                        name={p2.name}
-                        avatarUrl={p2.avatarUrl}
-                        avatarColor={p2.avatarColor}
-                        profileAccentColor={p2.profileAccentColor}
-                        isFounder={Boolean(p2.isFounder)}
-                        isVip={Boolean(p2.isVip)}
-                        frameId={p2.appearance?.avatarFrame}
-                        size="xs"
-                      />
+                      p2.isFounder ? (
+                        <BlackFirePhotoFrame
+                          name={p2.name}
+                          avatarUrl={p2.avatarUrl ?? 'preset:dragon-crimson'}
+                          avatarColor={p2.avatarColor || '#7F1D1D'}
+                          isFounder
+                          tier={resolveFounderBorderTier(p2)}
+                          size="xs"
+                          animationsEnabled={settings.animationsEnabled}
+                          eager
+                        />
+                      ) : (
+                        <PlayerAvatar
+                          name={p2.name}
+                          avatarUrl={p2.avatarUrl}
+                          avatarColor={p2.avatarColor}
+                          profileAccentColor={p2.profileAccentColor}
+                          isFounder={false}
+                          isVip={Boolean(p2.isVip)}
+                          frameId={p2.appearance?.avatarFrame}
+                          size="xs"
+                        />
+                      )
                     )}
                     {p2 && (p2.isFounder || p2.isVip) ? (
                       <TierPlayerName
@@ -342,6 +375,10 @@ export const GameArena = memo(function GameArena({
               type="button"
               onClick={() => {
                 soundEngine.unlock();
+                if (p1?.isFounder || p2?.isFounder) {
+                  setLocalBurstToken((n) => n + 1);
+                  onTriggerFxEvent?.('identity_reveal');
+                }
                 setVersusOpen(true);
               }}
               className="paper-btn px-2.5 py-2 bg-[#FFFDF9]/35 hover:bg-[#FFFDF9]/60 text-[#1E242B] text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[40px]"
@@ -480,17 +517,26 @@ export const GameArena = memo(function GameArena({
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {p1 && (
-              <div className="paper-card-soft px-3.5 py-2 inline-flex items-center gap-2">
-                <PlayerAvatar
-                  name={p1.name}
-                  avatarUrl={p1.avatarUrl}
-                  avatarColor={p1.avatarColor}
-                  isFounder={Boolean(p1.isFounder)}
-                  size="xs"
+              p1.isFounder ? (
+                <FounderMatchCard
+                  player={p1}
+                  seatLabel="Host · Player 1"
+                  animationsEnabled={settings.animationsEnabled}
+                  burstToken={combinedBurstToken}
+                  compact
                 />
-                <span className="text-xs font-bold text-[#1E242B]">{p1.name}</span>
-                {p1.isFounder && <FounderBadge label={p1.founderBadge} size="xs" />}
-              </div>
+              ) : (
+                <div className="paper-card-soft px-3.5 py-2 inline-flex items-center gap-2">
+                  <PlayerAvatar
+                    name={p1.name}
+                    avatarUrl={p1.avatarUrl}
+                    avatarColor={p1.avatarColor}
+                    isFounder={false}
+                    size="xs"
+                  />
+                  <span className="text-xs font-bold text-[#1E242B]">{p1.name}</span>
+                </div>
+              )
             )}
           </div>
           <div className="inline-flex flex-wrap items-center justify-center gap-3 px-4 sm:px-6 py-3.5 rounded-xl bg-[#FFFDF9]/28 backdrop-blur-[4px] border border-white/50 shadow-[0_4px_14px_rgba(30,36,43,0.06)] max-w-full">
@@ -591,6 +637,11 @@ export const GameArena = memo(function GameArena({
                     player={founderPlayer}
                     seatLabel={`Player ${founderPlayer.seat + 1}`}
                     animationsEnabled={settings.animationsEnabled}
+                    burstToken={combinedBurstToken}
+                    onSelect={() => {
+                      setLocalBurstToken((n) => n + 1);
+                      onTriggerFxEvent?.('founder_interact');
+                    }}
                   />
                 ))}
             </div>
@@ -602,6 +653,7 @@ export const GameArena = memo(function GameArena({
               state={room.game.data}
               gameColors={settings.gameColors}
               founderEffectsEnabled={settings.founderEffectsEnabled !== false}
+              animationsEnabled={settings.animationsEnabled}
               onAction={onAction}
             />
           )}

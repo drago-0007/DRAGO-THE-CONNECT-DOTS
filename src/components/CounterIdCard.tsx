@@ -2,7 +2,11 @@ import { memo, useState } from 'react';
 import { Check, Copy, ShieldCheck, Swords, Trophy } from 'lucide-react';
 import { VIP_BADGE_LABEL, type PlayerProfile } from '../../shared/types.ts';
 import { FounderBadge } from './FounderBadge.tsx';
-import { PlayerAvatar } from './PlayerAvatar.tsx';
+import {
+  BlackFireBorder,
+  BlackFirePhotoFrame,
+  resolveFounderBorderTier,
+} from './BlackFireBorder.tsx';
 
 export interface CounterRankInfo {
   level: number;
@@ -75,9 +79,11 @@ export const CounterIdCard = memo(function CounterIdCard({
   className = '',
 }: CounterIdCardProps) {
   const [copied, setCopied] = useState(false);
+  const [burstToken, setBurstToken] = useState(0);
 
   const counterId = profile.userId || profile.id;
   const isVerifiedFounder = Boolean(profile.isFounder && profile.accountRole === 'founder');
+  const borderTier = resolveFounderBorderTier(profile);
   const wins = Math.max(0, profile.wins || 0);
   const losses = Math.max(0, profile.losses || 0);
   const draws = Math.max(0, profile.draws || 0);
@@ -85,7 +91,14 @@ export const CounterIdCard = memo(function CounterIdCard({
   const winRate = wins + losses + draws > 0 ? Math.round((wins / (wins + losses + draws)) * 100) : 0;
   const rank = computeCounterRank({ wins, losses, draws });
 
+  const triggerBurst = () => {
+    if (isVerifiedFounder && animationsEnabled) {
+      setBurstToken((n) => n + 1);
+    }
+  };
+
   const handleCopyId = async () => {
+    triggerBurst();
     try {
       await navigator.clipboard.writeText(counterId);
       setCopied(true);
@@ -96,75 +109,83 @@ export const CounterIdCard = memo(function CounterIdCard({
   };
 
   return (
-    <div
-      data-testid="counter-id-card"
-      className={`counter-flame-rect ${animationsEnabled ? '' : 'counter-flame-paused'} ${className}`}
+    <BlackFireBorder
+      tier={borderTier}
+      roundedClass="rounded-[1.25rem]"
+      rx={20}
+      animationsEnabled={animationsEnabled}
+      burstToken={burstToken}
+      testId="counter-id-card"
+      onClick={triggerBurst}
+      className={`${borderTier ? '' : 'counter-flame-rect'} ${className}`}
+      innerClassName={`counter-id-sharp-content ${compact ? 'p-4' : 'p-5 sm:p-6'}`}
     >
-      <div className={`counter-flame-rect-inner ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
-        {/* Subtle parchment-corner rulemarks */}
-        <span aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 h-3 w-3 border-t border-l border-[#D8CBB0]/35" />
-        <span aria-hidden="true" className="pointer-events-none absolute top-2.5 right-2.5 h-3 w-3 border-t border-r border-[#D8CBB0]/35" />
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 left-2.5 h-3 w-3 border-b border-l border-[#D8CBB0]/35" />
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 right-2.5 h-3 w-3 border-b border-r border-[#D8CBB0]/35" />
+      {/* Crisp parchment-corner rulemarks */}
+      <span aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 h-3 w-3 border-t border-l border-[#D8CBB0]/45" />
+      <span aria-hidden="true" className="pointer-events-none absolute top-2.5 right-2.5 h-3 w-3 border-t border-r border-[#D8CBB0]/45" />
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 left-2.5 h-3 w-3 border-b border-l border-[#D8CBB0]/45" />
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 right-2.5 h-3 w-3 border-b border-r border-[#D8CBB0]/45" />
 
-        {/* Header Row: Brand & Live Status */}
-        <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#D8CBB0]/15">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#D8CBB0]">
-              Demon Castle
-            </span>
-            <span className="text-[#D8CBB0]/35">·</span>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#FCA5A5]">
-              Counter ID
-            </span>
+      {/* Header Row: Crisp Brand Titles & Live Status */}
+      <div className="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-[#D8CBB0]/20">
+        <div className="min-w-0 leading-tight">
+          <div className="font-crest text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] text-[#F5EFE0]">
+            DEMON CASTLE
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                isOnline ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]' : 'bg-[#71717A]'
-              }`}
-              aria-hidden="true"
-            />
-            <span
-              className={`text-[10px] font-mono font-bold uppercase tracking-wider ${
-                isOnline ? 'text-emerald-300' : 'text-[#A1A1AA]'
-              }`}
-            >
-              {isOnline ? 'Online' : 'Offline'}
+          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-[#D8CBB0]">
+              THE CONNECT DOTS
+            </span>
+            <span className="text-[#D8CBB0]/40">·</span>
+            <span className="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.1em] text-[#F87171]">
+              COUNTER ID
             </span>
           </div>
         </div>
-
-        {/* Identity Row: Circular Black-Flame Avatar + Sharp Typography */}
-        <div className="flex items-center gap-4">
-          <div
-            data-testid="counter-id-avatar-ring"
-            className={`counter-flame-circle shrink-0 ${animationsEnabled ? '' : 'counter-flame-paused'}`}
+        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              isOnline ? 'bg-emerald-400' : 'bg-[#71717A]'
+            }`}
+            aria-hidden="true"
+          />
+          <span
+            className={`text-[11px] font-mono font-bold uppercase tracking-wider ${
+              isOnline ? 'text-emerald-300' : 'text-[#C4C4CC]'
+            }`}
           >
-            <div className="counter-flame-circle-inner">
-              <PlayerAvatar
-                name={profile.name}
-                avatarUrl={profile.avatarUrl}
-                avatarColor={profile.avatarColor}
-                profileAccentColor={profile.profileAccentColor}
-                isFounder={isVerifiedFounder}
-                isVip={Boolean(profile.isVip)}
-                size={compact ? 'md' : 'lg'}
-                className="rounded-full border-0"
-              />
-            </div>
-          </div>
+            {isOnline ? 'Online' : 'Offline'}
+          </span>
+        </div>
+      </div>
+
+      {/* Identity Row: Face-Safe Black-Flame Avatar Frame + Sharp Typography */}
+      <div className="flex items-center gap-4">
+        <div data-testid="counter-id-avatar-ring" className="shrink-0">
+          <BlackFirePhotoFrame
+            name={profile.name}
+            avatarUrl={profile.avatarUrl}
+            avatarColor={profile.avatarColor}
+            profileAccentColor={profile.profileAccentColor}
+            isFounder={isVerifiedFounder}
+            isVip={Boolean(profile.isVip)}
+            tier={borderTier}
+            size={compact ? 'md' : 'lg'}
+            animationsEnabled={animationsEnabled}
+            eager
+          />
+        </div>
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-crest text-xl sm:text-2xl font-extrabold tracking-wide text-[#F5EFE0] truncate">
+              <h2 className="font-crest text-xl sm:text-2xl font-extrabold tracking-wide text-[#FAF5E8] leading-tight truncate">
                 {profile.name}
               </h2>
               {isVerifiedFounder && (
                 <FounderBadge label={profile.founderBadge} size="xs" compact />
               )}
               {!isVerifiedFounder && profile.isVip && (
-                <span className="inline-flex items-center rounded border border-[#D4A857]/55 bg-[#291C0B] px-1.5 py-0.5 text-[10px] font-bold text-[#FDE68A]">
+                <span className="inline-flex items-center rounded border border-[#D4A857]/65 bg-[#291C0B] px-1.5 py-0.5 text-[10px] font-bold text-[#FDE68A]">
                   {profile.vipBadge || VIP_BADGE_LABEL}
                 </span>
               )}
@@ -174,32 +195,32 @@ export const CounterIdCard = memo(function CounterIdCard({
               <button
                 type="button"
                 onClick={() => void handleCopyId()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#991B1B]/55 bg-[#12070A] hover:bg-[#1E0A0F] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#EFE6D2] cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#B91C1C]/70 bg-[#14070B] hover:bg-[#220B11] px-2.5 py-1 font-mono text-xs font-semibold text-[#F5EFE0] cursor-pointer transition-colors"
                 title="Copy Counter ID"
               >
-                <span className="text-[#DC2626] font-bold">ID</span>
-                <span className="truncate max-w-[160px]">{counterId}</span>
+                <span className="text-[#EF4444] font-bold">ID</span>
+                <span className="truncate max-w-[170px] sm:max-w-[210px]">{counterId}</span>
                 {copied ? (
-                  <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 ) : (
-                  <Copy className="w-3 h-3 text-[#C7B89A]/75 shrink-0" />
+                  <Copy className="w-3.5 h-3.5 text-[#D8CBB0] shrink-0" />
                 )}
               </button>
 
               {isVerifiedAccount && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#D8CBB0]">
-                  <ShieldCheck className="w-3 h-3 text-[#DC2626]" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#E6DAC0]">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#EF4444]" />
                   Verified
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] text-[#C7B89A]">
-              <span className="inline-flex items-center gap-1 font-bold text-[#F5EFE0]">
-                <Trophy className="w-3 h-3 text-[#DC2626]" />
+            <div className="flex items-center gap-2 text-xs text-[#D8CBB0]">
+              <span className="inline-flex items-center gap-1 font-bold text-[#FAF5E8]">
+                <Trophy className="w-3.5 h-3.5 text-[#EF4444]" />
                 LV.{rank.level}
               </span>
-              <span className="text-[#D8CBB0]/35">·</span>
+              <span className="text-[#D8CBB0]/45">·</span>
               <span className="font-semibold tracking-wide">{rank.title}</span>
             </div>
           </div>
@@ -207,13 +228,13 @@ export const CounterIdCard = memo(function CounterIdCard({
 
         {/* Real XP Progress Bar */}
         <div className="mt-4 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#B8AA8E]">
+          <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#D0C3A8]">
             <span>Rank Progress</span>
-            <span className="tabular-nums text-[#EFE6D2]">
+            <span className="tabular-nums font-bold text-[#F5EFE0]">
               {rank.xp} / {rank.nextLevelXp} XP
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1C1C22] border border-[#D8CBB0]/12">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#1C1C22] border border-[#D8CBB0]/20">
             <div
               className="h-full bg-gradient-to-r from-[#7F1D1D] via-[#DC2626] to-[#D8CBB0] transition-[width] duration-300"
               style={{ width: `${rank.progressPct}%` }}
@@ -222,47 +243,46 @@ export const CounterIdCard = memo(function CounterIdCard({
         </div>
 
         {/* Stats Strip */}
-        <div className="mt-4 grid grid-cols-4 gap-2 border-t border-[#D8CBB0]/15 pt-3.5 text-center">
-          <div className="rounded-lg bg-[#111116] border border-[#D8CBB0]/12 px-2 py-2">
-            <div className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#A1A1AA]">
+        <div className="mt-4 grid grid-cols-4 gap-2 border-t border-[#D8CBB0]/20 pt-3.5 text-center">
+          <div className="rounded-lg bg-[#121218] border border-[#D8CBB0]/18 px-2 py-2">
+            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C4C4CC]">
               Wins
             </div>
-            <div className="font-display text-lg font-bold tabular-nums text-[#EFE6D2]">
+            <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[#FAF5E8]">
               {wins}
             </div>
           </div>
-          <div className="rounded-lg bg-[#111116] border border-[#D8CBB0]/12 px-2 py-2">
-            <div className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#A1A1AA]">
+          <div className="rounded-lg bg-[#121218] border border-[#D8CBB0]/18 px-2 py-2">
+            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C4C4CC]">
               Losses
             </div>
-            <div className="font-display text-lg font-bold tabular-nums text-[#FCA5A5]">
+            <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[#FCA5A5]">
               {losses}
             </div>
           </div>
-          <div className="rounded-lg bg-[#111116] border border-[#D8CBB0]/12 px-2 py-2">
-            <div className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#A1A1AA]">
+          <div className="rounded-lg bg-[#121218] border border-[#D8CBB0]/18 px-2 py-2">
+            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#C4C4CC]">
               Draws
             </div>
-            <div className="font-display text-lg font-bold tabular-nums text-[#C7B89A]">
+            <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[#DFD3BA]">
               {draws}
             </div>
           </div>
-          <div className="rounded-lg bg-[#111116] border border-[#991B1B]/35 px-2 py-2">
-            <div className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#A1A1AA] inline-flex items-center justify-center gap-0.5">
-              <Swords className="w-2.5 h-2.5 text-[#DC2626]" />
+          <div className="rounded-lg bg-[#121218] border border-[#B91C1C]/45 px-2 py-2">
+            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#D8CBB0] inline-flex items-center justify-center gap-0.5">
+              <Swords className="w-3 h-3 text-[#EF4444]" />
               <span>Rate</span>
             </div>
-            <div className="font-display text-lg font-bold tabular-nums text-[#F5EFE0]">
+            <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[#FAF5E8]">
               {winRate}%
             </div>
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between text-[10px] font-mono text-[#A1A1AA]">
-          <span>Matches Played: <strong className="text-[#EFE6D2] tabular-nums">{matches}</strong></span>
-          <span className="uppercase tracking-widest text-[#991B1B] font-bold">Black-Flame Seal</span>
+        <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono text-[#C4C4CC]">
+          <span>Matches Played: <strong className="text-[#F5EFE0] tabular-nums">{matches}</strong></span>
+          <span className="uppercase tracking-widest text-[#F87171] font-bold">Black-Flame Seal</span>
         </div>
-      </div>
-    </div>
+    </BlackFireBorder>
   );
 });

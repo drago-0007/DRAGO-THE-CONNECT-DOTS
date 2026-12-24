@@ -2,11 +2,12 @@ import { Crown, ExternalLink, Instagram, ShieldCheck, Trophy } from 'lucide-reac
 import type { PublicFounderProfile } from '../../shared/types.ts';
 import { FOUNDER_BADGE_LABEL } from '../../shared/types.ts';
 import { FounderBadge } from './FounderBadge.tsx';
-import { PlayerAvatar } from './PlayerAvatar.tsx';
+import { BlackFireBorder, BlackFirePhotoFrame } from './BlackFireBorder.tsx';
 
 interface FounderProfileCardProps {
   founder: PublicFounderProfile | null;
   animationsEnabled?: boolean;
+  burstToken?: number;
 }
 
 const DEFAULT_PUBLIC_INSTAGRAM = '@itzzzz_me_drago_game_lover_7';
@@ -50,7 +51,11 @@ export function FounderDragonCrest({ className = '' }: { className?: string }) {
   );
 }
 
-export function FounderProfileCard({ founder, animationsEnabled = true }: FounderProfileCardProps) {
+export function FounderProfileCard({
+  founder,
+  animationsEnabled = true,
+  burstToken = 0,
+}: FounderProfileCardProps) {
   const displayName = founder?.displayName || 'DRAGO';
   const badgeLabel = founder?.founderBadge || FOUNDER_BADGE_LABEL;
   const igVisible = founder ? founder.instagramVisible : true;
@@ -58,121 +63,133 @@ export function FounderProfileCard({ founder, animationsEnabled = true }: Founde
   const igUrl = founder?.instagramUrl || DEFAULT_PUBLIC_INSTAGRAM_URL;
 
   return (
-    <section
-      className="founder-castle-card rounded-3xl p-5 sm:p-6 text-slate-100"
-      aria-label="Public Founder Profile"
-      data-founder-card="true"
+    <BlackFireBorder
+      tier="premium"
+      roundedClass="rounded-3xl"
+      rx={24}
+      animationsEnabled={animationsEnabled}
+      burstToken={burstToken}
+      innerClassName="rounded-[calc(1.5rem-2px)]"
     >
-      {/* Contained atmospheric mist layers (radial-gradient only, zero GPU blur filters) */}
-      <div
-        aria-hidden="true"
-        className={animationsEnabled ? 'founder-castle-smoke -top-12 -right-12 w-56 h-56' : 'pointer-events-none absolute -top-12 -right-12 w-56 h-56 rounded-full opacity-50'}
-        style={{
-          background: 'radial-gradient(circle, rgba(185,28,28,0.42) 0%, rgba(127,29,29,0.12) 48%, transparent 72%)',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className={animationsEnabled ? 'founder-castle-smoke -bottom-16 -left-14 w-52 h-52' : 'pointer-events-none absolute -bottom-16 -left-14 w-52 h-52 rounded-full opacity-40'}
-        style={{
-          background: 'radial-gradient(circle, rgba(153,27,27,0.34) 0%, rgba(24,6,10,0.08) 52%, transparent 74%)',
-          animationDelay: '-4.5s',
-        }}
-      />
+      <section
+        className="founder-castle-card rounded-[calc(1.5rem-2px)] border-0 p-5 sm:p-6 text-slate-100"
+        aria-label="Public Founder Profile"
+        data-founder-card="true"
+      >
+        {/* Contained atmospheric mist layers (radial-gradient only, zero GPU blur filters) */}
+        <div
+          aria-hidden="true"
+          className={animationsEnabled ? 'founder-castle-smoke -top-12 -right-12 w-56 h-56' : 'pointer-events-none absolute -top-12 -right-12 w-56 h-56 rounded-full opacity-50'}
+          style={{
+            background: 'radial-gradient(circle, rgba(185,28,28,0.42) 0%, rgba(127,29,29,0.12) 48%, transparent 72%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className={animationsEnabled ? 'founder-castle-smoke -bottom-16 -left-14 w-52 h-52' : 'pointer-events-none absolute -bottom-16 -left-14 w-52 h-52 rounded-full opacity-40'}
+          style={{
+            background: 'radial-gradient(circle, rgba(153,27,27,0.34) 0%, rgba(24,6,10,0.08) 52%, transparent 74%)',
+            animationDelay: '-4.5s',
+          }}
+        />
 
-      {/* Contained DEMON CASTLE dragon crest silhouette */}
-      <FounderDragonCrest
-        className={`${animationsEnabled ? 'founder-castle-dragon' : 'pointer-events-none absolute opacity-22'} right-2 sm:right-5 top-1/2 -translate-y-1/2 w-40 sm:w-52 h-auto text-[#7F1D1D]`}
-      />
+        {/* Contained DEMON CASTLE dragon crest silhouette */}
+        <FounderDragonCrest
+          className={`${animationsEnabled ? 'founder-castle-dragon' : 'pointer-events-none absolute opacity-22'} right-2 sm:right-5 top-1/2 -translate-y-1/2 w-40 sm:w-52 h-auto text-[#7F1D1D]`}
+        />
 
-      {/* Subtle diagonal sheen sweep */}
-      {animationsEnabled && <span aria-hidden="true" className="founder-castle-sheen" />}
+        {/* Subtle diagonal sheen sweep */}
+        {animationsEnabled && <span aria-hidden="true" className="founder-castle-sheen" />}
 
-      {/* Controlled rising embers strictly inside the card */}
-      {animationsEnabled &&
-        CARD_EMBERS.map((ember, idx) => (
-          <span
-            key={idx}
-            aria-hidden="true"
-            className="founder-castle-ember"
-            style={{
-              left: ember.left,
-              bottom: ember.bottom,
-              width: `${ember.size}px`,
-              height: `${ember.size}px`,
-              background: 'radial-gradient(circle, #FEE2E2 0%, #EF4444 55%, transparent 100%)',
-              animationDelay: ember.delay,
-              animationDuration: ember.duration,
-            }}
-          />
-        ))}
+        {/* Controlled rising embers strictly inside the card */}
+        {animationsEnabled &&
+          CARD_EMBERS.map((ember, idx) => (
+            <span
+              key={idx}
+              aria-hidden="true"
+              className="founder-castle-ember"
+              style={{
+                left: ember.left,
+                bottom: ember.bottom,
+                width: `${ember.size}px`,
+                height: `${ember.size}px`,
+                background: 'radial-gradient(circle, #FEE2E2 0%, #EF4444 55%, transparent 100%)',
+                animationDelay: ember.delay,
+                animationDuration: ember.duration,
+              }}
+            />
+          ))}
 
-      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-red-500/25">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <PlayerAvatar
-            name={displayName}
-            avatarUrl={founder?.avatarUrl ?? 'preset:dragon-crimson'}
-            avatarColor={founder?.avatarColor || '#7F1D1D'}
-            isFounder
-            size="lg"
-          />
-          <div className="min-w-0 space-y-1">
-            <div className="font-crest text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-red-300 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-red-400 shrink-0" />
-              <span>DEMON CASTLE · Original Creator</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-crest text-2xl sm:text-3xl font-black tracking-wide text-white truncate drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
-                {displayName}
-              </h2>
-              <FounderBadge label={badgeLabel} size="md" />
-            </div>
-            <div className="text-xs text-red-100/80 font-medium flex items-center gap-1.5">
-              <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>
-                {founder
-                  ? `Verified Founder Account · ID ${founder.userId.slice(0, 14)}`
-                  : 'Exclusive DEMON CASTLE Founder Identity'}
-              </span>
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-red-500/25">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <BlackFirePhotoFrame
+              name={displayName}
+              avatarUrl={founder?.avatarUrl ?? 'preset:dragon-crimson'}
+              avatarColor={founder?.avatarColor || '#7F1D1D'}
+              isFounder
+              tier="premium"
+              eager
+              animationsEnabled={animationsEnabled}
+              size="lg"
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="font-crest text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-red-300 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                <span>DEMON CASTLE · Original Creator</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-crest text-2xl sm:text-3xl font-black tracking-wide text-white truncate [text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
+                  {displayName}
+                </h2>
+                <FounderBadge label={badgeLabel} size="md" />
+              </div>
+              <div className="text-xs text-red-100 font-medium flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>
+                  {founder
+                    ? `Verified Founder Account · ID ${founder.userId.slice(0, 14)}`
+                    : 'Exclusive DEMON CASTLE Founder Identity'}
+                </span>
+              </div>
             </div>
           </div>
+
+          {founder && (
+            <div className="flex items-center gap-3 shrink-0 rounded-2xl border border-red-500/35 bg-black/60 px-4 py-2.5">
+              <Trophy className="w-4 h-4 text-amber-300" />
+              <div className="text-xs tabular-nums">
+                <div className="font-bold text-white">
+                  {founder.wins}W · {founder.losses}L · {founder.draws}D
+                </div>
+                <div className="text-red-200">{founder.matchesPlayed} Matches Played</div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {founder && (
-          <div className="flex items-center gap-3 shrink-0 rounded-2xl border border-red-500/35 bg-black/60 px-4 py-2.5">
-            <Trophy className="w-4 h-4 text-amber-300" />
-            <div className="text-xs tabular-nums">
-              <div className="font-bold text-white">
-                {founder.wins}W · {founder.losses}L · {founder.draws}D
-              </div>
-              <div className="text-red-200/75">{founder.matchesPlayed} Matches Played</div>
-            </div>
-          </div>
-        )}
-      </div>
+        <div className="relative z-10 pt-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-red-100">
+            Verified creator profile of <strong className="text-white font-crest">DEMON CASTLE</strong>. Private credentials are never shared here.
+          </p>
 
-      <div className="relative z-10 pt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs sm:text-sm text-red-100/80">
-          Verified creator profile of <strong className="text-white font-crest">DEMON CASTLE</strong>. Private credentials are never shared here.
-        </p>
-
-        {igVisible && igHandle && igUrl ? (
-          <a
-            href={igUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-red-400/55 bg-gradient-to-r from-[#450A0A] to-[#7F1D1D] hover:from-[#7F1D1D] hover:to-[#991B1B] text-white text-xs sm:text-sm font-bold min-h-[42px] shadow-md transition"
-          >
-            <Instagram className="w-4 h-4 text-red-200 shrink-0" />
-            <span>{igHandle}</span>
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-          </a>
-        ) : (
-          <span className="text-xs text-red-200/60 italic">
-            Instagram profile link hidden by founder privacy settings
-          </span>
-        )}
-      </div>
-    </section>
+          {igVisible && igHandle && igUrl ? (
+            <a
+              href={igUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-red-400/55 bg-gradient-to-r from-[#450A0A] to-[#7F1D1D] hover:from-[#7F1D1D] hover:to-[#991B1B] text-white text-xs sm:text-sm font-bold min-h-[42px] shadow-md transition"
+            >
+              <Instagram className="w-4 h-4 text-red-200 shrink-0" />
+              <span>{igHandle}</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          ) : (
+            <span className="text-xs text-red-200/60 italic">
+              Instagram profile link hidden by founder privacy settings
+            </span>
+          )}
+        </div>
+      </section>
+    </BlackFireBorder>
   );
 }

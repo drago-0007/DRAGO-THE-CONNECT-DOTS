@@ -8,6 +8,9 @@ function createMockAudioContext() {
   let oscCount = 0;
   let bufferSourceCount = 0;
   let bufferCreateCount = 0;
+  let waveShaperCount = 0;
+  let lastWaveShaperOversample: string | null = null;
+  let lastWaveShaperCurveLen = 0;
   const gainNodes: Array<{ gain: { value: number; setValueAtTime: (v: number) => void } }> = [];
 
   const makeParam = (initial = 0) => ({
@@ -50,6 +53,18 @@ function createMockAudioContext() {
         connect() {},
       };
     },
+    createWaveShaper() {
+      waveShaperCount += 1;
+      return {
+        set curve(val: Float32Array | null) {
+          lastWaveShaperCurveLen = val ? val.length : 0;
+        },
+        set oversample(val: string) {
+          lastWaveShaperOversample = val;
+        },
+        connect() {},
+      };
+    },
     createOscillator() {
       oscCount += 1;
       return {
@@ -82,6 +97,7 @@ function createMockAudioContext() {
       bufferSourceCount += 1;
       return {
         buffer: null,
+        playbackRate: makeParam(1),
         onended: null as (() => void) | null,
         connect() {},
         start() {},
@@ -94,7 +110,16 @@ function createMockAudioContext() {
 
   return {
     ctx: ctx as unknown as AudioContext,
-    stats: () => ({ oscCount, bufferSourceCount, bufferCreateCount, gainNodes, compressorParams }),
+    stats: () => ({
+      oscCount,
+      bufferSourceCount,
+      bufferCreateCount,
+      waveShaperCount,
+      lastWaveShaperOversample,
+      lastWaveShaperCurveLen,
+      gainNodes,
+      compressorParams,
+    }),
   };
 }
 
@@ -119,10 +144,13 @@ describe('Interactive Sound-Effect System', () => {
     // Unlock via gesture
     expect(engine.unlock()).toBe(true);
     expect(engine.isUnlocked()).toBe(true);
-    expect(mock.stats().bufferCreateCount).toBe(2); // Prewarmed pencil + swoosh buffers once
+    expect(mock.stats().bufferCreateCount).toBe(4); // Prewarmed pencil, swoosh, glassCrack, click
+    expect(engine.getPrewarmedBufferCount()).toBe(4);
+    expect(mock.stats().waveShaperCount).toBe(0);
 
     engine.playUiClick();
     expect(mock.stats().oscCount).toBe(1);
+    expect(engine.getTimingStats().count).toBeGreaterThanOrEqual(1);
 
     // Hidden document blocks playback
     hidden = true;
@@ -167,14 +195,21 @@ describe('Interactive Sound-Effect System', () => {
       soundEnabled: true,
       soundVolume: 0.5,
       sfxVolume: 0.8,
+      soundBoost: 1.4,
     });
 
     expect(engine.getEffectiveSfxGain()).toBeCloseTo(0.4, 5);
+    expect(engine.getEffectiveBoost()).toBe(1.0);
     const gains = mock.stats().gainNodes;
-    // gains[0] = sfxGain, gains[1] = masterGain (no hidden 0.85 cap)
+    // gains[0] = sfxGain, gains[1] = masterGain, gains[2] = boostGain (rolled back to clean unity 1.0)
     expect(gains[0].gain.value).toBeCloseTo(0.8, 5);
     expect(gains[1].gain.value).toBeCloseTo(0.5, 5);
-    // Compressor tuned as a safety peak limiter (does not squash normal cues)
+    expect(gains[2].gain.value).toBeCloseTo(1.0, 5);
+    // Boost stays safely locked at 1.0 (no distortion-prone overdrive)
+    engine.updateSettings({ ...DEFAULT_SOUND_SETTINGS, soundBoost: 2.5 });
+    expect(engine.getEffectiveBoost()).toBe(1.0);
+    expect(gains[2].gain.value).toBeCloseTo(1.0, 5);
+    // Transparent safety peak limiter
     expect(mock.stats().compressorParams.threshold).toBe(-3);
     expect(mock.stats().compressorParams.ratio).toBe(14);
 
@@ -235,8 +270,8 @@ describe('Interactive Sound-Effect System', () => {
     engine.playDraw();
     engine.playVictory();
 
-    // Buffers reused without regenerating per stroke/swoosh
-    expect(mock.stats().bufferCreateCount).toBe(2);
+    // Buffers reused without regenerating per stroke/swoosh/crack
+    expect(mock.stats().bufferCreateCount).toBe(4);
     expect(mock.stats().oscCount).toBeGreaterThan(20);
     expect(mock.stats().bufferSourceCount).toBe(6); // game_open, menu_open, card_flip, tile_slide, swoosh, pencil_stroke
 
@@ -262,12 +297,15 @@ describe('Interactive Sound-Effect System', () => {
     );
     expect(html).toContain('Master Volume');
     expect(html).toContain('Sound Effects Volume');
+    expect(html).not.toContain('Loudness Boost (Soft-Limited)');
     expect(html).toContain('Interactive Sound Effects');
     expect(html).toContain('Graphite Pencil Stroke Audio');
     expect(html).toContain('Test Sound');
+    expect(html).toContain('Mute');
+    expect(html).toContain('Glass Crack');
   });
 
-  it('plays mild short glass_crack with cooldown and new multiplayer/outcome cues', () => {
+  it('plays short dry natural glass_crack (single prewarmed buffer, no shatter bells) with cooldown and outcome cues', () => {
     const mock = createMockAudioContext();
     let now = 10_000;
     const engine = new SoundEngine({
@@ -280,7 +318,8 @@ describe('Interactive Sound-Effect System', () => {
     engine.playGlassCrack();
     const afterFirstOsc = mock.stats().oscCount;
     const afterFirstBuf = mock.stats().bufferSourceCount;
-    expect(afterFirstOsc).toBe(2);
+    // Zero ringing oscillators + exactly 1 dry natural micro-crack buffer
+    expect(afterFirstOsc).toBe(0);
     expect(afterFirstBuf).toBe(1);
 
     // Rapid second tap inside 120ms cooldown must be deduplicated
@@ -292,9 +331,10 @@ describe('Interactive Sound-Effect System', () => {
     // After cooldown expires, plays again
     now += 150;
     engine.playGlassCrack();
-    expect(mock.stats().oscCount).toBe(afterFirstOsc + 2);
+    expect(mock.stats().oscCount).toBe(afterFirstOsc);
+    expect(mock.stats().bufferSourceCount).toBe(afterFirstBuf + 1);
 
-    // New cues
+    // Multiplayer & outcome cues
     now += 1000;
     engine.playPlayerConnect();
     now += 1000;
@@ -303,6 +343,7 @@ describe('Interactive Sound-Effect System', () => {
     engine.playTurnChange();
     now += 1000;
     engine.playLose();
-    expect(mock.stats().oscCount).toBe(afterFirstOsc + 2 + 2 + 3 + 1 + 3);
+    expect(mock.stats().oscCount).toBe(afterFirstOsc + 2 + 3 + 1 + 3);
+    expect(engine.getTimingStats().count).toBe(6);
   });
 });

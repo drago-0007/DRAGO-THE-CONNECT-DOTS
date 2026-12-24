@@ -277,6 +277,14 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
   const savedColors = settings.gameColors ?? loadGameColors();
   const [draftColors, setDraftColors] = useState<GameColorSettings>(() => ({ ...savedColors }));
   const [colorNotice, setColorNotice] = useState<string | null>(null);
+  const [lastAudioLatencyMs, setLastAudioLatencyMs] = useState<number | null>(null);
+
+  const auditionCue = (fn: () => void) => {
+    soundEngine.unlock();
+    fn();
+    const last = soundEngine.getTimingStats().last;
+    if (last) setLastAudioLatencyMs(last.scheduleLatencyMs);
+  };
 
   const showNotice = (msg: string) => {
     setColorNotice(msg);
@@ -313,7 +321,7 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
   };
 
   return (
-    <div className="space-y-6 animate-paper-settle">
+    <div className="space-y-6">
       <section className="paper-card p-5 sm:p-8 space-y-6">
         <div className="flex items-center gap-3 pb-4 border-b border-[#1E242B]/15">
           <Settings className="w-6 h-6 text-[#1D63B8]" />
@@ -516,14 +524,33 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                 )}
                 <span>Sound &amp; Pencil Audio</span>
               </div>
-              <button
-                type="button"
-                disabled={!settings.soundEnabled}
-                onClick={() => soundEngine.playMatchPop()}
-                className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/30 hover:bg-[#FFFDF9]/50 disabled:opacity-45 text-xs font-semibold text-[#1D63B8] cursor-pointer"
-              >
-                Test Sound
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const checked = !settings.soundEnabled;
+                    const next = { ...settings, soundEnabled: checked };
+                    soundEngine.updateSettings(next);
+                    if (checked) soundEngine.playToggle(true);
+                    onChange(next);
+                  }}
+                  className={`paper-btn px-2.5 py-1 text-xs font-bold cursor-pointer ${
+                    settings.soundEnabled
+                      ? 'bg-[#FCE7F3] text-[#BE123C]'
+                      : 'bg-[#ECFDF5] text-[#1E7F6B]'
+                  }`}
+                >
+                  {settings.soundEnabled ? 'Mute' : 'Unmute'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playMatchPop())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/30 hover:bg-[#FFFDF9]/50 disabled:opacity-45 text-xs font-semibold text-[#1D63B8] cursor-pointer"
+                >
+                  Test Sound
+                </button>
+              </div>
             </div>
 
             <label className="flex items-center justify-between gap-4 text-sm font-medium text-[#1E242B] cursor-pointer">
@@ -597,7 +624,7 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                   soundEngine.updateSettings(next);
                   onChange(next);
                 }}
-                onPointerUp={() => soundEngine.playUiClick()}
+                onPointerUp={() => auditionCue(() => soundEngine.playUiClick())}
                 className="w-full accent-[#1E7F6B] disabled:opacity-50"
               />
             </div>
@@ -658,14 +685,59 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                 />
               </div>
 
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-1.5 pt-1">
                 <button
                   type="button"
                   disabled={!settings.soundEnabled}
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playMagicSpell();
-                  }}
+                  onClick={() => auditionCue(() => soundEngine.playGlassCrack())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#0F766E] cursor-pointer"
+                >
+                  Glass Crack
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playTurnChange())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#1D63B8] cursor-pointer"
+                >
+                  Turn
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playPlayerConnect())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#1E7F6B] cursor-pointer"
+                >
+                  Connect
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playNotification())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#6D28D9] cursor-pointer"
+                >
+                  Notify
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playVictory())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#B45309] cursor-pointer"
+                >
+                  Victory
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playLose())}
+                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#BE123C] cursor-pointer"
+                >
+                  Defeat
+                </button>
+                <button
+                  type="button"
+                  disabled={!settings.soundEnabled}
+                  onClick={() => auditionCue(() => soundEngine.playMagicSpell())}
                   className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/50 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#7C3AED] cursor-pointer"
                 >
                   Magic Chime
@@ -673,26 +745,17 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                 <button
                   type="button"
                   disabled={!settings.soundEnabled}
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playDragonWing();
-                  }}
+                  onClick={() => auditionCue(() => soundEngine.playDragonWing())}
                   className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/50 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#BE123C] cursor-pointer"
                 >
                   Dragon Wing
                 </button>
-                <button
-                  type="button"
-                  disabled={!settings.soundEnabled}
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playCrystalActivate();
-                  }}
-                  className="paper-btn px-2.5 py-1 bg-[#FFFDF9]/50 hover:bg-[#FFFDF9] disabled:opacity-45 text-[11px] font-bold text-[#1D63B8] cursor-pointer"
-                >
-                  Crystal
-                </button>
               </div>
+              {lastAudioLatencyMs !== null && (
+                <div className="text-[10px] font-mono text-[#5B6472]">
+                  Last audio schedule delay: {lastAudioLatencyMs.toFixed(2)} ms · Buffers preloaded: {soundEngine.getPrewarmedBufferCount()}
+                </div>
+              )}
             </div>
           </div>
 
@@ -839,7 +902,7 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
                 <span className="flex flex-col">
                   <span>Show Opening Reveal on Launch</span>
                   <span className="text-[11px] font-normal text-[#5B6472]">
-                    Plays the brief 2.8s DRAGO reveal with static dragon outline once per session.
+                    Plays the brief 4.8s DRAGO reveal with static dragon outline once per session.
                   </span>
                 </span>
                 <input

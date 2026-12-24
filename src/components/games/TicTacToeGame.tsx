@@ -3,12 +3,17 @@ import type { GameColorSettings, RoomViewState, TicTacToeViewState } from '../..
 import { DEFAULT_GAME_COLORS, hexToRgba, isDarkColor, sanitizeGameColors } from '../../utils/gameColors.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { FounderBadge } from '../FounderBadge.tsx';
+import {
+  BlackFirePhotoFrame,
+  resolveFounderBorderTier,
+} from '../BlackFireBorder.tsx';
 
 interface TicTacToeGameProps {
   room: RoomViewState;
   state: TicTacToeViewState;
   gameColors?: GameColorSettings;
   founderEffectsEnabled?: boolean;
+  animationsEnabled?: boolean;
   onAction: (type: string, data?: Record<string, unknown>) => void;
 }
 
@@ -29,6 +34,7 @@ export function TicTacToeGame({
   state,
   gameColors,
   founderEffectsEnabled = true,
+  animationsEnabled = true,
   onAction,
 }: TicTacToeGameProps) {
   const colors = sanitizeGameColors(gameColors ?? DEFAULT_GAME_COLORS);
@@ -39,22 +45,19 @@ export function TicTacToeGame({
   const isMyTurn = room.status === 'playing' && state.turnSeat === mySeat;
   const p1 = room.players[0];
   const p2 = room.players[1];
-  const localViewerPlayer = isLocalPassAndPlay
-    ? (p1?.isFounder ? p1 : p2?.isFounder ? p2 : null)
-    : room.players.find((p) => p.seat === (room.mySeat ?? 0)) ?? null;
-  const isLocalViewerFounder = Boolean(
-    localViewerPlayer?.isFounder &&
-      localViewerPlayer.founderEffectsEnabled !== false &&
-      founderEffectsEnabled
-  );
+  // Gate strictly on each seat's server-verified isFounder flag so BOTH players
+  // see the verified Founder's black-fire strokes (never allowing non-Founders to spoof).
   const p1FounderFx = Boolean(
-    isLocalViewerFounder && p1?.isFounder && p1.founderEffectsEnabled !== false
+    founderEffectsEnabled && p1?.isFounder && p1.founderEffectsEnabled !== false
   );
   const p2FounderFx = Boolean(
-    isLocalViewerFounder && p2?.isFounder && p2.founderEffectsEnabled !== false
+    founderEffectsEnabled && p2?.isFounder && p2.founderEffectsEnabled !== false
   );
   const hasFounderFxInMatch = p1FounderFx || p2FounderFx;
-  const founderInkColor = darkBoard ? '#E5E7EB' : '#111827';
+  const p1Tier = p1 ? resolveFounderBorderTier(p1) : null;
+  const p2Tier = p2 ? resolveFounderBorderTier(p2) : null;
+  const founderInkColor = darkBoard ? '#F5F0EE' : '#0B0608';
+  const founderCrimson = '#DC2626';
   const xStrokeColor = p1FounderFx ? founderInkColor : colors.xColor;
   const oStrokeColor = p2FounderFx ? founderInkColor : colors.oColor;
   const activePlayer = state.turnSeat === 0 ? p1 : p2;
@@ -126,35 +129,54 @@ export function TicTacToeGame({
     >
       <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-5 text-xs sm:text-sm">
         <div
-          className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5"
+          data-founder-seat={p1FounderFx ? 'true' : undefined}
+          className={`px-3 sm:px-3.5 py-1.5 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-2 ${
+            p1FounderFx ? 'bg-[#0B0608] text-white border-red-700/80' : ''
+          } ${p1FounderFx && state.turnSeat === 0 && room.status === 'playing' ? 'bf-active-seat' : ''}`}
           style={
-            state.turnSeat === 0 && room.status === 'playing'
-              ? {
-                  backgroundColor: hexToRgba(colors.xColor, darkBoard ? 0.24 : 0.14),
-                  borderColor: colors.xColor,
-                  color: colors.xColor,
-                  boxShadow: `0 0 12px ${hexToRgba(colors.xGlowColor, 0.35)}`,
-                }
-              : {
-                  backgroundColor: darkBoard ? 'rgba(255,255,255,0.06)' : '#FFFDF9',
-                  borderColor: darkBoard ? 'rgba(255,255,255,0.2)' : 'rgba(30,36,43,0.3)',
-                  color: darkBoard ? '#CBD5E1' : '#4F5965',
-                }
+            p1FounderFx
+              ? { borderColor: state.turnSeat === 0 && room.status === 'playing' ? '#EF4444' : 'rgba(185,28,28,0.62)' }
+              : state.turnSeat === 0 && room.status === 'playing'
+                ? {
+                    backgroundColor: hexToRgba(colors.xColor, darkBoard ? 0.24 : 0.14),
+                    borderColor: colors.xColor,
+                    color: colors.xColor,
+                    boxShadow: `0 0 12px ${hexToRgba(colors.xGlowColor, 0.35)}`,
+                  }
+                : {
+                    backgroundColor: darkBoard ? 'rgba(255,255,255,0.06)' : '#FFFDF9',
+                    borderColor: darkBoard ? 'rgba(255,255,255,0.2)' : 'rgba(30,36,43,0.3)',
+                    color: darkBoard ? '#CBD5E1' : '#4F5965',
+                  }
           }
         >
-          <span>{p1?.name || 'Player 1'} · X</span>
+          {p1?.isFounder && (
+            <BlackFirePhotoFrame
+              name={p1.name}
+              avatarUrl={p1.avatarUrl ?? 'preset:dragon-crimson'}
+              avatarColor={p1.avatarColor || '#7F1D1D'}
+              isFounder
+              tier={p1Tier}
+              size="xs"
+              animationsEnabled={animationsEnabled}
+              eager
+            />
+          )}
+          <span className={p1FounderFx ? 'font-crest text-white' : undefined}>{p1?.name || 'Player 1'} · X</span>
           {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
         </div>
 
         <div
           key={`${room.status}-${state.turnSeat}`}
           className={`text-base sm:text-lg font-bold animate-turn-pop text-center ${
-            hasFounderFxInMatch ? 'font-display italic tracking-wider' : 'font-display'
+            hasFounderFxInMatch ? 'font-crest tracking-wide' : 'font-display'
           }`}
           style={{
             color:
               room.status === 'finished' && !state.isDraw
-                ? colors.winningColor
+                ? hasFounderFxInMatch && winnerPlayer?.isFounder
+                  ? founderCrimson
+                  : colors.winningColor
                 : darkBoard
                   ? '#F8FAFC'
                   : '#1E242B',
@@ -164,23 +186,40 @@ export function TicTacToeGame({
         </div>
 
         <div
-          className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-1.5"
+          data-founder-seat={p2FounderFx ? 'true' : undefined}
+          className={`px-3 sm:px-3.5 py-1.5 rounded-xl border-2 font-semibold transition-colors inline-flex items-center gap-2 ${
+            p2FounderFx ? 'bg-[#0B0608] text-white border-red-700/80' : ''
+          } ${p2FounderFx && state.turnSeat === 1 && room.status === 'playing' ? 'bf-active-seat' : ''}`}
           style={
-            state.turnSeat === 1 && room.status === 'playing'
-              ? {
-                  backgroundColor: hexToRgba(colors.oColor, darkBoard ? 0.24 : 0.14),
-                  borderColor: colors.oColor,
-                  color: colors.oColor,
-                  boxShadow: `0 0 12px ${hexToRgba(colors.oGlowColor, 0.35)}`,
-                }
-              : {
-                  backgroundColor: darkBoard ? 'rgba(255,255,255,0.06)' : '#FFFDF9',
-                  borderColor: darkBoard ? 'rgba(255,255,255,0.2)' : 'rgba(30,36,43,0.3)',
-                  color: darkBoard ? '#CBD5E1' : '#4F5965',
-                }
+            p2FounderFx
+              ? { borderColor: state.turnSeat === 1 && room.status === 'playing' ? '#EF4444' : 'rgba(185,28,28,0.62)' }
+              : state.turnSeat === 1 && room.status === 'playing'
+                ? {
+                    backgroundColor: hexToRgba(colors.oColor, darkBoard ? 0.24 : 0.14),
+                    borderColor: colors.oColor,
+                    color: colors.oColor,
+                    boxShadow: `0 0 12px ${hexToRgba(colors.oGlowColor, 0.35)}`,
+                  }
+                : {
+                    backgroundColor: darkBoard ? 'rgba(255,255,255,0.06)' : '#FFFDF9',
+                    borderColor: darkBoard ? 'rgba(255,255,255,0.2)' : 'rgba(30,36,43,0.3)',
+                    color: darkBoard ? '#CBD5E1' : '#4F5965',
+                  }
           }
         >
-          <span>{p2?.name || 'Player 2'} · O</span>
+          {p2?.isFounder && (
+            <BlackFirePhotoFrame
+              name={p2.name}
+              avatarUrl={p2.avatarUrl ?? 'preset:dragon-crimson'}
+              avatarColor={p2.avatarColor || '#7F1D1D'}
+              isFounder
+              tier={p2Tier}
+              size="xs"
+              animationsEnabled={animationsEnabled}
+              eager
+            />
+          )}
+          <span className={p2FounderFx ? 'font-crest text-white' : undefined}>{p2?.name || 'Player 2'} · O</span>
           {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
         </div>
       </div>
@@ -196,7 +235,7 @@ export function TicTacToeGame({
             const center = CELL_CENTERS[idx];
             const isWinningCell = state.winningLine?.includes(idx);
             if (cell === 'X') {
-              const xGlow = p1FounderFx ? colors.winningColor : colors.xGlowColor;
+              const xGlow = p1FounderFx ? founderCrimson : colors.xGlowColor;
               return (
                 <g
                   key={`${idx}-X`}
@@ -245,21 +284,40 @@ export function TicTacToeGame({
                       <path
                         pathLength={100}
                         d={`M${center.x - 22} ${center.y - 25} Q${center.x + 3} ${center.y - 1} ${center.x + 26} ${center.y + 22}`}
-                        stroke={xStrokeColor}
-                        strokeOpacity="0.45"
-                        strokeWidth="1.6"
+                        stroke={founderCrimson}
+                        strokeOpacity="0.78"
+                        strokeWidth="1.7"
                         strokeLinecap="round"
                         className="animate-stroke-draw"
-                        style={{ animationDelay: '90ms' }}
+                        style={{ animationDelay: '80ms' }}
+                      />
+                      <path
+                        pathLength={100}
+                        d={`M${center.x + 26} ${center.y - 22} Q${center.x - 3} ${center.y + 2} ${center.x - 22} ${center.y + 26}`}
+                        stroke={founderCrimson}
+                        strokeOpacity="0.65"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        className="animate-stroke-draw"
+                        style={{ animationDelay: '150ms' }}
                       />
                       <circle
                         cx={center.x}
                         cy={center.y}
-                        r="30"
-                        stroke="#F59E0B"
-                        strokeOpacity="0.45"
-                        strokeWidth="1.5"
-                        strokeDasharray="4 4"
+                        r="31"
+                        stroke="#090507"
+                        strokeOpacity="0.48"
+                        strokeWidth="1.6"
+                        strokeDasharray="10 6"
+                      />
+                      <circle
+                        cx={center.x}
+                        cy={center.y}
+                        r="31"
+                        stroke="#DC2626"
+                        strokeOpacity={isWinningCell ? '0.92' : '0.62'}
+                        strokeWidth={isWinningCell ? '2' : '1.4'}
+                        strokeDasharray="4 12"
                       />
                     </>
                   )}
@@ -267,7 +325,7 @@ export function TicTacToeGame({
               );
             }
             if (cell === 'O') {
-              const oGlow = p2FounderFx ? colors.winningColor : colors.oGlowColor;
+              const oGlow = p2FounderFx ? founderCrimson : colors.oGlowColor;
               return (
                 <g
                   key={`${idx}-O`}
@@ -296,21 +354,30 @@ export function TicTacToeGame({
                       <path
                         pathLength={100}
                         d={`M${center.x + 2} ${center.y - 26} C${center.x + 17} ${center.y - 24} ${center.x + 27} ${center.y - 11} ${center.x + 26} ${center.y + 3} C${center.x + 22} ${center.y + 17} ${center.x + 11} ${center.y + 27} ${center.x - 2} ${center.y + 26} C${center.x - 18} ${center.y + 23} ${center.x - 27} ${center.y + 10} ${center.x - 24} ${center.y - 3} C${center.x - 22} ${center.y - 17} ${center.x - 10} ${center.y - 26} ${center.x + 2} ${center.y - 25}`}
-                        stroke={oStrokeColor}
-                        strokeOpacity="0.45"
-                        strokeWidth="1.5"
+                        stroke={founderCrimson}
+                        strokeOpacity="0.72"
+                        strokeWidth="1.6"
                         strokeLinecap="round"
                         className="animate-stroke-draw"
-                        style={{ animationDelay: '90ms' }}
+                        style={{ animationDelay: '85ms' }}
                       />
                       <circle
                         cx={center.x}
                         cy={center.y}
                         r="31"
-                        stroke="#A855F7"
-                        strokeOpacity="0.45"
-                        strokeWidth="1.5"
-                        strokeDasharray="4 4"
+                        stroke="#090507"
+                        strokeOpacity="0.48"
+                        strokeWidth="1.6"
+                        strokeDasharray="10 6"
+                      />
+                      <circle
+                        cx={center.x}
+                        cy={center.y}
+                        r="31"
+                        stroke="#DC2626"
+                        strokeOpacity={isWinningCell ? '0.92' : '0.62'}
+                        strokeWidth={isWinningCell ? '2' : '1.4'}
+                        strokeDasharray="4 12"
                       />
                     </>
                   )}
@@ -320,27 +387,45 @@ export function TicTacToeGame({
             return null;
           })}
 
-          {winStart && winEnd && (
-            <g>
-              <path
-                d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
-                stroke={colors.winningColor}
-                strokeWidth="15"
-                strokeLinecap="round"
-                strokeOpacity="0.28"
-                className="animate-pulse"
-              />
-              <path
-                pathLength={100}
-                d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
-                stroke={colors.winningColor}
-                strokeWidth="6.5"
-                strokeLinecap="round"
-                className="animate-stroke-draw"
-                style={{ animationDelay: '120ms' }}
-              />
-            </g>
-          )}
+          {winStart && winEnd && (() => {
+            const founderWon = Boolean(
+              (state.winnerSeat === 0 && p1FounderFx) ||
+                (state.winnerSeat === 1 && p2FounderFx)
+            );
+            const winStroke = founderWon ? founderCrimson : colors.winningColor;
+            const winPath = `M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`;
+            return (
+              <g data-founder-win-line={founderWon ? 'true' : undefined}>
+                <path
+                  d={winPath}
+                  stroke={founderWon ? '#090507' : winStroke}
+                  strokeWidth={founderWon ? '14' : '15'}
+                  strokeLinecap="round"
+                  strokeOpacity={founderWon ? '0.62' : '0.28'}
+                />
+                <path
+                  pathLength={100}
+                  d={winPath}
+                  stroke={winStroke}
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  className="animate-stroke-draw"
+                  style={{ animationDelay: '110ms' }}
+                />
+                {founderWon && (
+                  <path
+                    pathLength={100}
+                    d={winPath}
+                    stroke="#FCA5A5"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeDasharray="10 18"
+                    className="bf-trail-tip-premium"
+                  />
+                )}
+              </g>
+            );
+          })()}
         </svg>
 
         <div className="absolute inset-0 grid grid-cols-3 grid-rows-3">

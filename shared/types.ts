@@ -346,6 +346,23 @@ export interface RoomAvatarUpdatedPayload {
   avatarVersion: number;
 }
 
+export type BlackFireFxKind =
+  | 'match_start'
+  | 'identity_reveal'
+  | 'founder_interact'
+  | 'avatar_updated'
+  | 'victory';
+
+export interface BlackFireFxEvent {
+  code: string;
+  eventId: string;
+  kind: BlackFireFxKind;
+  playerId: string;
+  seat: DotsPlayerSeat;
+  tier: 'normal' | 'premium';
+  startedAt: number;
+}
+
 export interface RoomInvitePayload {
   roomCode: string;
   gameId: GameId;
@@ -379,6 +396,7 @@ export interface UserSettings {
   soundEnabled: boolean;
   soundVolume: number;
   sfxVolume?: number;
+  soundBoost?: number;
   musicEnabled?: boolean;
   musicVolume?: number;
   ambienceEnabled?: boolean;

@@ -637,8 +637,11 @@ export function useGlassCrack(enabled = true) {
       seqRef.current += 1;
       const seed = (seqRef.current * 2654435761) ^ Date.now() ^ Math.round(e.clientX * 13 + e.clientY * 29);
       const next = createGlassCrack(e.clientX, e.clientY, rect, seed);
-      setCrack(next);
+      if (!soundEngine.isUnlocked()) {
+        soundEngine.unlock();
+      }
       soundEngine.playGlassCrack();
+      setCrack(next);
       clearTimer();
       timerRef.current = window.setTimeout(() => {
         setCrack((cur) => (cur && cur.key === next.key ? null : cur));
@@ -911,6 +914,16 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
       const hostRect = isVoid ? host.getBoundingClientRect() : surfaceRect;
       if (hostRect.width < 12 || hostRect.height < 12) return;
 
+      // Record dedupe timestamp and trigger prewarmed micro-crack sound IMMEDIATELY
+      // on the gesture before fracture math, style reads, canvas sizing, or DOM append.
+      lastTriggerAt = nowPerf;
+      lastTriggerX = clientX;
+      lastTriggerY = clientY;
+      if (!soundEngine.isUnlocked()) {
+        soundEngine.unlock();
+      }
+      soundEngine.playGlassCrack();
+
       const subOffsetX = isVoid ? surfaceRect.left - hostRect.left : 0;
       const subOffsetY = isVoid ? surfaceRect.top - hostRect.top : 0;
 
@@ -1060,7 +1073,6 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
       host.appendChild(slot.canvas);
       activeSlots.push(slot);
 
-      soundEngine.playGlassCrack();
       // Frame-0 synchronous paint: zero delay before the initial impact & cleavage stubs appear!
       renderLocalFracture(
         slot.ctx,

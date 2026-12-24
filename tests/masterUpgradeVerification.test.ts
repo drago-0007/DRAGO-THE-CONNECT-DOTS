@@ -106,13 +106,37 @@ describe('Counter ID Card Redesign & Rank Math', () => {
     );
 
     expect(html).toContain('counter-flame-rect');
-    expect(html).toContain('counter-flame-circle');
-    expect(html).toContain('counter-flame-paused');
+    expect(html).toContain('counter-id-sharp-content');
+    expect(html).not.toContain('data-black-fire-tier=');
+    expect(html).not.toContain('bf-perimeter-svg');
+    expect(html).toContain('DEMON CASTLE');
+    expect(html).toContain('THE CONNECT DOTS');
     expect(html).toContain('ShadowKnight');
     expect(html).toContain('player_abc123');
     expect(html).toContain('Online');
     expect(html).toContain('LV.3');
     expect(html).not.toContain('FOUNDER');
+
+    const imgHtml = renderToStaticMarkup(
+      createElement(CounterIdCard, {
+        profile: { ...baseProfile, avatarUrl: '/api/avatars/player_abc123?v=1' },
+        isOnline: true,
+        animationsEnabled: true,
+      })
+    );
+    expect(imgHtml).toContain('loading="eager"');
+    expect(imgHtml).toContain('decoding="sync"');
+
+    const pausedFounderHtml = renderToStaticMarkup(
+      createElement(CounterIdCard, {
+        profile: { ...baseProfile, accountRole: 'founder', founderBadge: 'FOUNDER' },
+        isOnline: false,
+        animationsEnabled: false,
+      })
+    );
+    expect(pausedFounderHtml).toContain('data-black-fire-tier="normal"');
+    expect(pausedFounderHtml).toContain('bf-perimeter-svg');
+    expect(pausedFounderHtml).toContain('bf-paused');
 
     const founderHtml = renderToStaticMarkup(
       createElement(CounterIdCard, {
@@ -123,7 +147,18 @@ describe('Counter ID Card Redesign & Rank Math', () => {
     );
     expect(founderHtml).toContain('Offline');
     expect(founderHtml).toContain('FOUNDER');
-    expect(founderHtml).not.toContain('counter-flame-paused');
+    expect(founderHtml).toContain('data-black-fire-tier="normal"');
+    expect(founderHtml).toContain('data-black-fire-photo-frame="normal"');
+    expect(founderHtml).not.toContain('bf-paused');
+
+    // Confirm CounterIdCard sits outside .animate-paper-settle and .paper-card in ProfileView
+    const profileViewSrc = fs.readFileSync(path.resolve('src/components/ProfileView.tsx'), 'utf8');
+    const cardIdx = profileViewSrc.indexOf('<CounterIdCard');
+    const settleIdx = profileViewSrc.indexOf('<div className="space-y-6 animate-paper-settle">');
+    const sheetIdx = profileViewSrc.indexOf('<section className="paper-card bg-notebook-sheet');
+    expect(cardIdx).toBeGreaterThan(-1);
+    expect(settleIdx).toBeGreaterThan(cardIdx);
+    expect(sheetIdx).toBeGreaterThan(cardIdx);
   });
 });
 

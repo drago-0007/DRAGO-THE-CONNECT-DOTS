@@ -35,6 +35,8 @@ interface PlayerAvatarProps {
   isVip?: boolean;
   frameId?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  bare?: boolean;
+  eager?: boolean;
   className?: string;
 }
 
@@ -46,18 +48,20 @@ export function PlayerAvatar({
   isVip = false,
   frameId = null,
   size = 'md',
+  bare = false,
+  eager = false,
   className = '',
 }: PlayerAvatarProps) {
   const sizeBox =
     size === 'xs'
-      ? 'w-7 h-7 rounded-lg text-xs'
+      ? `w-7 h-7 ${bare ? 'rounded-full' : 'rounded-lg'} text-xs`
       : size === 'sm'
-        ? 'w-9 h-9 rounded-xl text-sm'
+        ? `w-9 h-9 ${bare ? 'rounded-full' : 'rounded-xl'} text-sm`
         : size === 'xl'
-          ? 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl text-2xl'
+          ? `w-20 h-20 sm:w-24 sm:h-24 ${bare ? 'rounded-full' : 'rounded-2xl'} text-2xl`
           : size === 'lg'
-            ? 'w-16 h-16 rounded-2xl text-xl'
-            : 'w-12 h-12 rounded-xl text-base';
+            ? `w-16 h-16 ${bare ? 'rounded-full' : 'rounded-2xl'} text-xl`
+            : `w-12 h-12 ${bare ? 'rounded-full' : 'rounded-xl'} text-base`;
 
   const iconSize =
     size === 'xs'
@@ -73,17 +77,20 @@ export function PlayerAvatar({
   const accentHex =
     profileAccentColor && /^#[0-9a-fA-F]{6}$/.test(profileAccentColor) ? profileAccentColor : null;
 
-  const customFrameClass = frameId ? getAvatarFrameClass(frameId) : '';
-  const borderClass = customFrameClass
-    ? customFrameClass
-    : isFounder
-      ? 'border-2 border-[#D97706] shadow-[0_0_14px_rgba(245,158,11,0.42)]'
-      : isVip
-        ? 'border-2 border-[#B4690E] shadow-[0_0_12px_rgba(217,119,6,0.3)]'
-        : 'border-2 border-[#1E242B]';
+  const customFrameClass = !bare && frameId ? getAvatarFrameClass(frameId) : '';
+  const borderClass = bare
+    ? 'border-0 shadow-none'
+    : customFrameClass
+      ? customFrameClass
+      : isFounder
+        ? 'border-2 border-[#D97706] shadow-[0_0_14px_rgba(245,158,11,0.42)]'
+        : isVip
+          ? 'border-2 border-[#B4690E] shadow-[0_0_12px_rgba(217,119,6,0.3)]'
+          : 'border-2 border-[#1E242B]';
 
-  const accentStyle =
-    accentHex && !isFounder && !isVip && !customFrameClass
+  const accentStyle = bare
+    ? undefined
+    : accentHex && !isFounder && !isVip && !customFrameClass
       ? { borderColor: accentHex, boxShadow: `0 0 0 2px ${accentHex}26` }
       : accentHex && !customFrameClass
         ? { boxShadow: `0 0 14px ${accentHex}55` }
@@ -109,11 +116,11 @@ export function PlayerAvatar({
       <img
         src={resolvedImgSrc}
         alt={`${name} avatar`}
-        decoding="async"
-        loading="lazy"
+        decoding={eager ? 'sync' : 'async'}
+        loading={eager ? 'eager' : 'lazy'}
         onError={() => setImgFailed(true)}
         style={accentStyle}
-        className={`${sizeBox} ${borderClass} object-cover shrink-0 bg-[#FFFDF9] ${className}`}
+        className={`${sizeBox} ${borderClass} aspect-square object-cover shrink-0 bg-[#111116] ${className}`}
       />
     );
   }

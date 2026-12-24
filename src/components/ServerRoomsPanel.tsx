@@ -34,6 +34,7 @@ import { DOTS_SIZE_OPTIONS } from './GameSetupModal.tsx';
 import { PlayerAvatar } from './PlayerAvatar.tsx';
 import { QrScannerModal } from './QrScannerModal.tsx';
 import { FounderBadge } from './FounderBadge.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from './BlackFireBorder.tsx';
 import { TierBadge } from './TierIdentityBadges.tsx';
 import {
   extractRoomCodeFromScan,
@@ -462,19 +463,31 @@ export function ServerRoomsPanel({
                     key={p.id}
                     className={`rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 ${
                       p.isFounder
-                        ? 'founder-castle-card text-white'
+                        ? 'bf-frame bf-frame-premium bg-[#0B0608] text-white'
                         : 'border border-purple-400/30 bg-white/[0.06]'
                     }`}
                   >
                     <div className="relative z-10 flex items-center gap-2.5 min-w-0">
-                      <PlayerAvatar
-                        name={p.name}
-                        avatarUrl={p.avatarUrl}
-                        avatarColor={p.avatarColor}
-                        isFounder={p.isFounder}
-                        isVip={p.isVip}
-                        size="sm"
-                      />
+                      {p.isFounder ? (
+                        <BlackFirePhotoFrame
+                          name={p.name}
+                          avatarUrl={p.avatarUrl}
+                          avatarColor={p.avatarColor}
+                          isFounder
+                          tier={resolveFounderBorderTier(p) ?? 'premium'}
+                          size="sm"
+                          eager
+                        />
+                      ) : (
+                        <PlayerAvatar
+                          name={p.name}
+                          avatarUrl={p.avatarUrl}
+                          avatarColor={p.avatarColor}
+                          isFounder={false}
+                          isVip={p.isVip}
+                          size="sm"
+                        />
+                      )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-sm font-bold text-white truncate">

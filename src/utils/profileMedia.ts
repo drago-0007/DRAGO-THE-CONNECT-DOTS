@@ -2,8 +2,8 @@ import { normalizeHex } from './gameColors.ts';
 
 export const PROFILE_MEDIA_STORAGE_KEY = 'connect_dots_profile_media_v1';
 export const MAX_AVATAR_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB raw gallery file limit
-export const MAX_AVATAR_DIMENSION_PX = 256;
-export const MAX_STORED_AVATAR_DATA_URL_LENGTH = 34_000;
+export const MAX_AVATAR_DIMENSION_PX = 384;
+export const MAX_STORED_AVATAR_DATA_URL_LENGTH = 52_000;
 
 export interface ProfileAccentSwatch {
   id: string;
@@ -134,8 +134,9 @@ export async function compressAvatarImageFile(
           const sx = Math.floor((srcW - side) / 2);
           const sy = Math.floor((srcH - side) / 2);
 
-          const qualities = [0.78, 0.65, 0.52, 0.4];
-          const sizes = [MAX_AVATAR_DIMENSION_PX, 192, 160, 128];
+          const mimeCandidates: Array<'image/webp' | 'image/jpeg'> = ['image/webp', 'image/jpeg'];
+          const qualities = [0.9, 0.84, 0.78, 0.7, 0.6];
+          const sizes = [MAX_AVATAR_DIMENSION_PX, 320, 256, 192];
 
           for (const targetSize of sizes) {
             const canvas = document.createElement('canvas');
@@ -146,15 +147,19 @@ export async function compressAvatarImageFile(
               resolve({ ok: false, error: 'Canvas compression is unavailable on this device.' });
               return;
             }
-            ctx.fillStyle = '#FFFDF9';
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.fillStyle = '#0C0C10';
             ctx.fillRect(0, 0, targetSize, targetSize);
             ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
 
-            for (const quality of qualities) {
-              const dataUrl = canvas.toDataURL('image/jpeg', quality);
-              if (dataUrl.length <= MAX_STORED_AVATAR_DATA_URL_LENGTH) {
-                resolve({ ok: true, dataUrl, byteLength: dataUrl.length });
-                return;
+            for (const mime of mimeCandidates) {
+              for (const quality of qualities) {
+                const dataUrl = canvas.toDataURL(mime, quality);
+                if (dataUrl.startsWith(`data:${mime};base64,`) && dataUrl.length <= MAX_STORED_AVATAR_DATA_URL_LENGTH) {
+                  resolve({ ok: true, dataUrl, byteLength: dataUrl.length });
+                  return;
+                }
               }
             }
           }

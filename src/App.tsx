@@ -106,8 +106,9 @@ const INTRO_SEEN_SESSION_KEY = 'connect_dots_intro_seen_session';
 
 const DEFAULT_SETTINGS: UserSettings = {
   soundEnabled: true,
-  soundVolume: 0.6,
+  soundVolume: 0.65,
   sfxVolume: 0.85,
+  soundBoost: 1.0,
   musicEnabled: false,
   musicVolume: 0.35,
   ambienceEnabled: false,
@@ -248,6 +249,19 @@ function playRoomFinishCue(room: RoomViewState): void {
   }
 }
 
+function getRoomTurnSeat(room: RoomViewState | null): number | null {
+  const g = room?.game;
+  if (!g) return null;
+  if (
+    g.gameId === 'tictactoe' ||
+    g.gameId === 'dotsandboxes' ||
+    g.gameId === 'memory'
+  ) {
+    return typeof g.data.turnSeat === 'number' ? g.data.turnSeat : null;
+  }
+  return null;
+}
+
 function buildGuestP2PMatchRecord(room: RoomViewState): MatchRecord | null {
   const g = room.game;
   if (!g) return null;
@@ -338,6 +352,18 @@ export default function App() {
       return true;
     }
   });
+  const introMarkedRef = useRef(false);
+  const [fxBurstToken, setFxBurstToken] = useState(0);
+
+  useEffect(() => {
+    if (!showIntro || introMarkedRef.current) return;
+    introMarkedRef.current = true;
+    try {
+      sessionStorage.setItem(INTRO_SEEN_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [showIntro]);
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -773,6 +799,12 @@ export default function App() {
             void refreshHistory();
           } else if ((!prev || prev.status === 'waiting') && nextRoom.status === 'playing') {
             soundEngine.playGameOpen();
+          } else if (prev && prev.status === 'playing' && nextRoom.status === 'playing') {
+            const prevTurn = getRoomTurnSeat(prev);
+            const nextTurn = getRoomTurnSeat(nextRoom);
+            if (prevTurn !== null && nextTurn !== null && prevTurn !== nextTurn) {
+              soundEngine.playTurnChange();
+            }
           }
           serverRoomRef.current = nextRoom;
           return nextRoom;
@@ -803,6 +835,16 @@ export default function App() {
           });
           return changed ? next : prev;
         });
+        setPublicFounder((prev) => {
+          if (!prev || prev.userId !== payload.playerId) return prev;
+          if (prev.avatarUrl === payload.avatarUrl) return prev;
+          return { ...prev, avatarUrl: payload.avatarUrl };
+        });
+      },
+      onFxEvent: (event) => {
+        const active = serverRoomRef.current;
+        if (!active || active.code !== event.code) return;
+        setFxBurstToken((n) => n + 1);
       },
       onHostLeft: (payload) => {
         clearActiveRoomCode();
@@ -2029,11 +2071,27 @@ export default function App() {
     setPublicFounderOpen(true);
   }, []);
 
+  const handleTriggerFxEvent = useCallback((kind: 'identity_reveal' | 'founder_interact') => {
+    setFxBurstToken((n) => n + 1);
+    const active = serverRoomRef.current;
+    if (active && /^\d{6}$/.test(active.code)) {
+      void socketClient.sendFxEvent(kind);
+    }
+  }, []);
+
   const handleTopBarSelectTab = useCallback(
     (tab: NavTab) => {
       if (displayedRoom) {
         openLeaveOrExecute(tab);
         return;
+      }
+      if (showIntro) {
+        setShowIntro(false);
+        try {
+          sessionStorage.setItem(INTRO_SEEN_SESSION_KEY, '1');
+        } catch {
+          // Ignore storage errors
+        }
       }
       if (tab !== activeTab) {
         soundEngine.playTabSwitch();
@@ -2041,7 +2099,7 @@ export default function App() {
       setAppearanceOpen(false);
       setActiveTab(tab);
     },
-    [activeTab, displayedRoom, openLeaveOrExecute]
+    [activeTab, displayedRoom, openLeaveOrExecute, showIntro]
   );
 
   const isDotsFullscreenActive =
@@ -2113,6 +2171,8 @@ export default function App() {
             playerId={playerId}
             settings={settings}
             p2pStatus={arenaP2PStatus}
+            fxBurstToken={fxBurstToken}
+            onTriggerFxEvent={handleTriggerFxEvent}
             onUpdateSettings={setSettings}
             onAction={handleAction}
             onRematch={handleRematch}
@@ -2186,6 +2246,8 @@ export default function App() {
                   playerId={playerId}
                   settings={settings}
                   p2pStatus={arenaP2PStatus}
+                  fxBurstToken={fxBurstToken}
+                  onTriggerFxEvent={handleTriggerFxEvent}
                   onUpdateSettings={setSettings}
                   onAction={handleAction}
                   onRematch={handleRematch}

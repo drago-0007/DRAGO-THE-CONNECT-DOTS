@@ -112,7 +112,7 @@ describe('Master Audit Verification — Founder Identity, Cleanup, Diagnostics &
 
     const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsView.tsx'), 'utf8');
     expect(settingsSrc).not.toContain('22.5s');
-    expect(settingsSrc).toContain('2.8s');
+    expect(settingsSrc).toContain('4.8s');
   });
 
   it('keeps strict gameplay glass exclusion markers across all 8 games', () => {
@@ -131,5 +131,43 @@ describe('Master Audit Verification — Founder Identity, Cleanup, Diagnostics &
       expect(src).toContain('data-gameplay-area="true"');
       expect(src).toContain('data-glass-crack-ignore="true"');
     }
+  });
+
+  it('keeps Founder palette obsidian-crimson on Android touch devices, removes glyph blur filters, and triggers crack sound before fracture math', () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    // Android touch override must NOT turn .founder-badge into pale cream/yellow
+    expect(css).not.toContain('rgba(254, 243, 199, 0.90)');
+    expect(css).toContain('animation: page-turn-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;');
+    // .founder-badge base rule must not smear text-shadow over bg-clip-text
+    const badgeBlock = css.match(/\.founder-badge\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(badgeBlock).toContain('#090507');
+    expect(badgeBlock).not.toContain('text-shadow');
+    // Counter ID uses sharp hollow perimeter black-fire trails (never the old blurry square spin)
+    expect(css).not.toContain('counter-flame-spin');
+    expect(css).toContain('bf-perimeter-travel');
+
+    // Founder cards avoid CSS filter drop-shadow on titles and decode avatars eagerly
+    const profileCardSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/FounderProfileCard.tsx'), 'utf8');
+    const matchCardSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/FounderMatchCard.tsx'), 'utf8');
+    expect(profileCardSrc).not.toContain('drop-shadow-[');
+    expect(matchCardSrc).not.toContain('drop-shadow-[');
+    expect(profileCardSrc).toContain('eager');
+    expect(matchCardSrc).toContain('eager');
+
+    // FounderProfileCard is rendered outside animate-paper-settle in ProfileView
+    const profileViewSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ProfileView.tsx'), 'utf8');
+    const settleStart = profileViewSrc.indexOf('<div className="space-y-6 animate-paper-settle">');
+    const founderCardCall = profileViewSrc.indexOf('<FounderProfileCard founder={publicFounder}');
+    expect(settleStart).toBeGreaterThan(-1);
+    expect(founderCardCall).toBeGreaterThan(settleStart);
+    expect(profileViewSrc.lastIndexOf('</div>', founderCardCall)).toBeGreaterThan(settleStart);
+
+    // GlassCrackOverlay fires soundEngine.playGlassCrack() BEFORE generateGlassFracturePlan()
+    const glassSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GlassCrackOverlay.tsx'), 'utf8');
+    const spawnIdx = glassSrc.indexOf('const spawnAt =');
+    const playIdx = glassSrc.indexOf('soundEngine.playGlassCrack();', spawnIdx);
+    const planIdx = glassSrc.indexOf('generateGlassFracturePlan({', spawnIdx);
+    expect(playIdx).toBeGreaterThan(spawnIdx);
+    expect(planIdx).toBeGreaterThan(playIdx);
   });
 });

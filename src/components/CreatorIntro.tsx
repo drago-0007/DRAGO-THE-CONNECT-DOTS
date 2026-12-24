@@ -17,7 +17,7 @@ export interface CreatorIntroProps {
   onFinish: () => void;
 }
 
-export const INTRO_TOTAL_DURATION_MS = 2_800;
+export const INTRO_TOTAL_DURATION_MS = 4_800;
 export const INTRO_INSTAGRAM_URL = 'https://www.instagram.com/itzzzz_me_drago_game_lover_7/';
 export const INTRO_INSTAGRAM_HANDLE = '@itzzzz_me_drago_game_lover_7';
 

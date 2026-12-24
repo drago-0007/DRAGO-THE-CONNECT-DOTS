@@ -627,7 +627,7 @@
 }
 
 .animate-paper-settle {
-  animation: page-turn-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-turn-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-paper-flip {
@@ -932,7 +932,9 @@ body.game-fullscreen-lock {
   color: #FEF2F2;
   font-weight: 800;
   letter-spacing: 0.06em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.45),
     0 0 10px rgba(185, 28, 28, 0.32),
@@ -1033,10 +1035,11 @@ body.game-fullscreen-lock {
   .founder-badge {
     background: linear-gradient(
       135deg,
-      rgba(254, 243, 199, 0.90) 0%,
-      rgba(237, 233, 254, 0.90) 55%,
-      rgba(253, 230, 138, 0.92) 100%
+      #090507 0%,
+      #1F060A 52%,
+      #35080F 100%
     );
+    border: 1.5px solid rgba(220, 38, 38, 0.78);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -1376,121 +1379,361 @@ body.game-fullscreen-lock {
   }
 }
 
-/* ==================== Counter ID Black-Flame Rotating Border (GPU Transform Only) ==================== */
-@keyframes counter-flame-spin {
+/* ==================== DEMON CASTLE Sharp Perimeter Black-Fire Border System ==================== */
+@keyframes bf-perimeter-travel {
   from {
-    transform: translate(-50%, -50%) rotate(0deg);
+    stroke-dashoffset: 0;
   }
   to {
-    transform: translate(-50%, -50%) rotate(360deg);
+    stroke-dashoffset: -100;
   }
 }
 
-.counter-flame-rect {
+@keyframes bf-corner-flicker {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.92);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  70% {
+    opacity: 0.78;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes bf-photo-wisp-pulse {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.88) rotate(0deg);
+  }
+  50% {
+    opacity: 0.96;
+    transform: scale(1.12) rotate(12deg);
+  }
+}
+
+@keyframes bf-burst-expand {
+  0% {
+    opacity: 0.92;
+    transform: scale(0.985);
+    box-shadow:
+      0 0 0 1.5px rgba(239, 68, 68, 0.95),
+      0 0 0 4px rgba(10, 5, 7, 0.72),
+      0 0 14px rgba(220, 38, 38, 0.52);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03);
+    box-shadow:
+      0 0 0 3px rgba(153, 27, 27, 0.08),
+      0 0 0 10px rgba(6, 4, 5, 0),
+      0 0 22px rgba(127, 29, 29, 0);
+  }
+}
+
+.bf-frame {
   position: relative;
-  border-radius: 1.25rem;
   padding: 2px;
-  overflow: hidden;
-  contain: layout style paint;
-  background: #0a0a0d;
+  contain: layout style;
+  filter: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  background: linear-gradient(135deg, #090507 0%, #24080D 52%, #0C0508 100%);
   box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(153, 27, 27, 0.35);
+    0 10px 26px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(127, 29, 29, 0.38);
 }
 
-.counter-flame-rect::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 240%;
-  height: 240%;
-  pointer-events: none;
-  background: conic-gradient(
-    from 0deg,
-    #060608 0deg,
-    #180608 42deg,
-    #7f1d1d 78deg,
-    #dc2626 98deg,
-    #d8cbb0 108deg,
-    #991b1b 126deg,
-    #0b0b0f 168deg,
-    #060608 210deg,
-    #450a0a 255deg,
-    #dc2626 286deg,
-    #7f1d1d 312deg,
-    #060608 360deg
-  );
-  will-change: transform;
-  animation: counter-flame-spin 6.5s linear infinite;
+.bf-frame-normal {
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.38),
+    0 0 0 1px rgba(127, 29, 29, 0.28);
 }
 
-.counter-flame-rect-inner {
+.bf-frame-premium {
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(220, 38, 38, 0.44),
+    0 0 18px rgba(153, 27, 27, 0.22);
+}
+
+.bf-frame-compact {
+  padding: 1.5px;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.36),
+    0 0 0 1px rgba(185, 28, 28, 0.36);
+}
+
+.bf-active-seat {
+  box-shadow:
+    0 0 0 1.5px rgba(239, 68, 68, 0.78),
+    0 6px 18px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(220, 38, 38, 0.3);
+}
+
+.bf-frame-content {
   position: relative;
   z-index: 1;
-  border-radius: calc(1.25rem - 2px);
-  background: linear-gradient(155deg, #0b0b0f 0%, #141318 52%, #1a0b0e 100%);
-  overflow: hidden;
+  width: 100%;
+  filter: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
 }
 
-.counter-flame-circle {
-  position: relative;
-  border-radius: 9999px;
-  padding: 3px;
-  overflow: hidden;
-  contain: layout style paint;
-  background: #070709;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
-}
-
-.counter-flame-circle::before {
-  content: "";
+.bf-perimeter-svg {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 190%;
-  height: 190%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  background: conic-gradient(
-    from 0deg,
-    #060608 0deg,
-    #7f1d1d 60deg,
-    #dc2626 96deg,
-    #efe6d2 114deg,
-    #991b1b 142deg,
-    #060608 205deg,
-    #450a0a 265deg,
-    #ef4444 300deg,
-    #060608 360deg
-  );
-  will-change: transform;
-  animation: counter-flame-spin 4.2s linear infinite;
+  z-index: 2;
+  overflow: visible;
 }
 
-.counter-flame-circle-inner {
+.bf-trail-dark-normal {
+  stroke-dasharray: 22 28;
+  animation: bf-perimeter-travel 7.4s linear infinite;
+}
+
+.bf-trail-ember-normal {
+  stroke-dasharray: 12 38;
+  animation: bf-perimeter-travel 7.4s linear infinite;
+  animation-delay: -0.6s;
+}
+
+.bf-trail-tip-normal {
+  stroke-dasharray: 5 45;
+  animation: bf-perimeter-travel 7.4s linear infinite;
+  animation-delay: -0.2s;
+}
+
+.bf-trail-dark-premium {
+  stroke-dasharray: 26 24;
+  animation: bf-perimeter-travel 5.2s linear infinite;
+}
+
+.bf-trail-ember-premium {
+  stroke-dasharray: 16 34;
+  animation: bf-perimeter-travel 5.2s linear infinite;
+  animation-delay: -0.5s;
+}
+
+.bf-trail-tip-premium {
+  stroke-dasharray: 7 43;
+  animation: bf-perimeter-travel 5.2s linear infinite;
+  animation-delay: -0.15s;
+}
+
+.bf-trail-spark-premium {
+  stroke-dasharray: 2.6 47.4;
+  animation: bf-perimeter-travel 6.8s linear infinite reverse;
+  animation-delay: -1.4s;
+}
+
+/* Crisp corner accents strictly on outer premium DEMON CASTLE FOUNDER frames */
+.bf-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  z-index: 3;
+  border-color: #EF4444;
+  border-style: solid;
+  border-width: 0;
+  animation: bf-corner-flicker 2.8s ease-in-out infinite;
+}
+
+.bf-corner-tl {
+  top: -1px;
+  left: -1px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+  border-top-left-radius: 6px;
+}
+
+.bf-corner-tr {
+  top: -1px;
+  right: -1px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+  border-top-right-radius: 6px;
+  animation-delay: -0.7s;
+}
+
+.bf-corner-bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+  border-bottom-left-radius: 6px;
+  animation-delay: -1.4s;
+}
+
+.bf-corner-br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+  border-bottom-right-radius: 6px;
+  animation-delay: -2.1s;
+}
+
+.bf-interaction-burst {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  z-index: 4;
+  animation: bf-burst-expand 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Face-safe black-and-crimson photo frame with wisps strictly outside the photo */
+.bf-photo-frame {
   position: relative;
-  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5px;
   border-radius: 9999px;
-  background: #0c0c10;
-  padding: 2px;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, #090507 0%, #3F0A12 52%, #13060A 100%);
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(220, 38, 38, 0.55);
+}
+
+.bf-photo-frame-premium {
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(239, 68, 68, 0.68),
+    0 0 8px rgba(153, 27, 27, 0.28);
+}
+
+.bf-photo-core {
+  position: relative;
+  z-index: 2;
+  border-radius: 9999px;
+  padding: 1.5px;
+  background: #0B0709;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.counter-flame-paused::before,
-.reduced-motion .counter-flame-rect::before,
-.reduced-motion .counter-flame-circle::before {
-  animation: none !important;
-  will-change: auto;
+.bf-photo-wisp {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50% 0 50% 50%;
+  background: radial-gradient(circle at 65% 65%, #EF4444 0%, #7F1D1D 45%, #090507 85%);
+  animation: bf-photo-wisp-pulse 2.6s ease-in-out infinite;
+}
+
+.bf-photo-wisp-bl {
+  bottom: -2px;
+  left: -2px;
+  transform-origin: top right;
+}
+
+.bf-photo-wisp-br {
+  bottom: -2px;
+  right: -2px;
+  border-radius: 0 50% 50% 50%;
+  transform-origin: top left;
+  animation-delay: -0.9s;
+}
+
+.bf-photo-wisp-tl {
+  top: -2px;
+  left: -2px;
+  border-radius: 50% 50% 0 50%;
+  transform-origin: bottom right;
+  animation-delay: -1.6s;
+}
+
+.bf-photo-wisp-tr {
+  top: -2px;
+  right: -2px;
+  border-radius: 50% 50% 50% 0;
+  transform-origin: bottom left;
+  animation-delay: -2.1s;
+}
+
+.bf-paused .bf-trail-dark-normal,
+.bf-paused .bf-trail-ember-normal,
+.bf-paused .bf-trail-tip-normal,
+.bf-paused .bf-trail-dark-premium,
+.bf-paused .bf-trail-ember-premium,
+.bf-paused .bf-trail-tip-premium,
+.bf-paused .bf-trail-spark-premium,
+.bf-paused .bf-corner,
+.bf-paused .bf-photo-wisp,
+.reduced-motion .bf-trail-dark-normal,
+.reduced-motion .bf-trail-ember-normal,
+.reduced-motion .bf-trail-tip-normal,
+.reduced-motion .bf-trail-dark-premium,
+.reduced-motion .bf-trail-ember-premium,
+.reduced-motion .bf-trail-tip-premium,
+.reduced-motion .bf-trail-spark-premium,
+.reduced-motion .bf-corner,
+.reduced-motion .bf-photo-wisp {
+  animation-play-state: paused !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .counter-flame-rect::before,
-  .counter-flame-circle::before {
+  .bf-trail-dark-normal,
+  .bf-trail-ember-normal,
+  .bf-trail-tip-normal,
+  .bf-trail-dark-premium,
+  .bf-trail-ember-premium,
+  .bf-trail-tip-premium,
+  .bf-trail-spark-premium,
+  .bf-corner,
+  .bf-photo-wisp,
+  .bf-interaction-burst {
     animation: none !important;
-    will-change: auto;
   }
+}
+
+/* ==================== Counter ID Sharp Typography & Obsidian-Crimson Content ==================== */
+.counter-flame-rect {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 2px;
+  background: linear-gradient(135deg, #0C0508 0%, #581018 48%, #120609 100%);
+  filter: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(153, 27, 27, 0.35);
+}
+
+.counter-id-sharp-content {
+  position: relative;
+  z-index: 1;
+  border-radius: calc(1.25rem - 2px);
+  background: linear-gradient(155deg, #09080c 0%, #121015 52%, #19090c 100%);
+  overflow: hidden;
+  filter: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+}
+
+.counter-flame-paused {
+  animation: none !important;
 }
 
 /* ============================================================================
@@ -1932,18 +2175,17 @@ body.game-fullscreen-lock {
   letter-spacing: 0.02em;
 }
 
-/* Name Styles — Founder (Black / Crimson / Gold / Silver) */
+/* Name Styles — Founder (Black / Crimson / Gold / Silver — sharp vector text, zero filter blur) */
 .tier-name-black-metal {
   background: linear-gradient(180deg, #4B5563 0%, #111827 52%, #030712 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.28));
 }
 
 .tier-name-crimson {
   color: #EF4444;
-  text-shadow: 0 0 12px rgba(220, 38, 38, 0.55), 0 1px 2px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
 .tier-name-black-red {
@@ -1951,7 +2193,6 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 6px rgba(220, 38, 38, 0.45));
 }
 
 .tier-name-gold-red {
@@ -1959,7 +2200,6 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 8px rgba(245, 158, 11, 0.42));
 }
 
 .tier-name-silver-metal {
@@ -1967,12 +2207,11 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.4));
 }
 
 @keyframes tier-crimson-pulse {
   0%, 100% {
-    opacity: 0.88;
+    opacity: 0.92;
   }
   50% {
     opacity: 1;
@@ -1984,14 +2223,13 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 8px rgba(220, 38, 38, 0.6));
   animation: tier-crimson-pulse 2.6s ease-in-out infinite;
 }
 
 /* Name Styles — VIP (Purple & Gold) */
 @keyframes tier-vip-shimmer {
   0%, 100% {
-    opacity: 0.9;
+    opacity: 0.92;
   }
   50% {
     opacity: 1;
@@ -2003,7 +2241,6 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.58));
   animation: tier-vip-shimmer 3s ease-in-out infinite;
 }
 
@@ -2012,7 +2249,6 @@ body.game-fullscreen-lock {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 6px rgba(147, 51, 234, 0.35));
 }
 
 /* Name Styles — Normal Player (Blue & Purple Magic) */

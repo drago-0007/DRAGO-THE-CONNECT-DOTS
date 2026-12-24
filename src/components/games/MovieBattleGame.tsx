@@ -4,6 +4,7 @@ import type { MovieBattleViewState, RoomViewState } from '../../../shared/types.
 import { soundEngine } from '../../utils/sound.ts';
 import { IllustrationMovieBattle } from '../PaperIllustrations.tsx';
 import { FounderBadge } from '../FounderBadge.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from '../BlackFireBorder.tsx';
 
 interface MovieBattleGameProps {
   room: RoomViewState;
@@ -77,16 +78,46 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
           <div className="flex items-center gap-2 sm:gap-3 tabular-nums flex-wrap">
             <div
               key={`movie-p1-${state.scores[0]}`}
-              className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#DBEAFE] border-2 border-[#1D63B8] text-xs sm:text-sm font-bold text-[#1D63B8] animate-score-bump inline-flex items-center gap-1.5"
+              className={`px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border-2 text-xs sm:text-sm font-bold animate-score-bump inline-flex items-center gap-1.5 ${
+                p1?.isFounder
+                  ? 'bg-[#0B0608] border-red-700/80 text-white'
+                  : 'bg-[#DBEAFE] border-[#1D63B8] text-[#1D63B8]'
+              }`}
             >
+              {p1?.isFounder && (
+                <BlackFirePhotoFrame
+                  name={p1.name}
+                  avatarUrl={p1.avatarUrl ?? 'preset:dragon-crimson'}
+                  avatarColor={p1.avatarColor || '#7F1D1D'}
+                  isFounder
+                  tier={resolveFounderBorderTier(p1)}
+                  size="xs"
+                  eager
+                />
+              )}
               <span>{p1?.name}: {state.scores[0]}</span>
               {p1?.isFounder && <FounderBadge label={p1.founderBadge} size="xs" compact />}
             </div>
             {!isSolo && (
               <div
                 key={`movie-p2-${state.scores[1]}`}
-                className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#FCE7F3] border-2 border-[#BE123C] text-xs sm:text-sm font-bold text-[#BE123C] animate-score-bump inline-flex items-center gap-1.5"
+                className={`px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border-2 text-xs sm:text-sm font-bold animate-score-bump inline-flex items-center gap-1.5 ${
+                  p2?.isFounder
+                    ? 'bg-[#0B0608] border-red-700/80 text-white'
+                    : 'bg-[#FCE7F3] border-[#BE123C] text-[#BE123C]'
+                }`}
               >
+                {p2?.isFounder && (
+                  <BlackFirePhotoFrame
+                    name={p2.name}
+                    avatarUrl={p2.avatarUrl ?? 'preset:dragon-crimson'}
+                    avatarColor={p2.avatarColor || '#7F1D1D'}
+                    isFounder
+                    tier={resolveFounderBorderTier(p2)}
+                    size="xs"
+                    eager
+                  />
+                )}
                 <span>{p2?.name}: {state.scores[1]}</span>
                 {p2?.isFounder && <FounderBadge label={p2.founderBadge} size="xs" compact />}
               </div>

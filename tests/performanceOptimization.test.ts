@@ -126,7 +126,9 @@ describe('Live Graphics & Animation Performance Optimizations', () => {
     for (const rel of files) {
       const src = readWorkspaceFile(rel);
       const imgCount = (src.match(/<img\b/g) ?? []).length;
-      const asyncCount = (src.match(/decoding="async"/g) ?? []).length;
+      const asyncCount = (
+        src.match(/decoding="async"|decoding=\{eager \? 'sync' : 'async'\}/g) ?? []
+      ).length;
       expect(imgCount).toBeGreaterThan(0);
       expect(asyncCount).toBe(imgCount);
     }

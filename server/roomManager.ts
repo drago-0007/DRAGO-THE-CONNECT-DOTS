@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import type {
+  BlackFireFxEvent,
+  BlackFireFxKind,
   DotBotDifficulty,
   DotsPlayerCount,
   DotsPlayerSeat,
@@ -441,6 +443,39 @@ export class RoomManager {
     }
   }
 
+  private resolveVerifiedFounderTier(player: RoomPlayer | undefined): 'normal' | 'premium' | null {
+    if (!player?.isFounder) return null;
+    const badge = (player.founderBadge || '').toUpperCase();
+    return badge.includes('DEMON CASTLE FOUNDER') || !badge ? 'premium' : 'normal';
+  }
+
+  private emitRoomFxEvent(
+    room: InternalRoom,
+    player: RoomPlayer,
+    kind: BlackFireFxKind
+  ): BlackFireFxEvent | null {
+    const tier = this.resolveVerifiedFounderTier(player);
+    if (!tier) return null;
+    const event: BlackFireFxEvent = {
+      code: room.code,
+      eventId: crypto.randomUUID(),
+      kind,
+      playerId: player.id,
+      seat: player.seat,
+      tier,
+      startedAt: Date.now(),
+    };
+    for (const p of room.players) {
+      if (p.isBot) continue;
+      const session = this.online.get(p.id);
+      if (!session) continue;
+      for (const sid of session.socketIds) {
+        this.io.to(sid).emit('room:fx_event', event);
+      }
+    }
+    return event;
+  }
+
   private emitLobbyState(): void {
     if (this.lobbyEmitTimer) return;
     this.lobbyEmitTimer = setTimeout(() => {
@@ -749,6 +784,10 @@ export class RoomManager {
       isFounder: Boolean(p.isFounder),
     }));
 
+    if (!isDraw && winner?.isFounder) {
+      this.emitRoomFxEvent(room, winner, 'victory');
+    }
+
     void recordCompletedMatch({
       id: crypto.randomUUID(),
       roomCode: room.code,
@@ -817,6 +856,9 @@ export class RoomManager {
                   avatarUrl: saved.avatarUrl,
                   avatarVersion: saved.avatarVersion,
                 });
+                if (rp.isFounder) {
+                  this.emitRoomFxEvent(room, rp, 'avatar_updated');
+                }
                 this.broadcastRoomState(room);
               }
             }
@@ -1156,7 +1198,8 @@ export class RoomManager {
       session.roomCode = code;
 
       // Auto-start when room reaches target capacity (2P starts immediately when 2nd joins; 4P starts at 4/4 or via room:start)
-      if (room.players.length >= room.maxPlayers) {
+      const autoStarted = room.players.length >= room.maxPlayers;
+      if (autoStarted) {
         room.status = 'playing';
         room.game = this.initGameState(room.gameId, room.options, room.players.length);
         room.recordedMatch = false;
@@ -1165,6 +1208,13 @@ export class RoomManager {
       }
 
       this.broadcastRoomState(room);
+      if (autoStarted) {
+        for (const pl of room.players) {
+          if (pl.isFounder && pl.founderEffectsEnabled !== false) {
+            this.emitRoomFxEvent(room, pl, 'match_start');
+          }
+        }
+      }
       this.emitLobbyState();
       cb?.({ ok: true, code: room.code, room: this.buildRoomView(room, playerId) });
     });
@@ -1205,8 +1255,43 @@ export class RoomManager {
 
       this.startRoomTimers(room);
       this.broadcastRoomState(room);
+      for (const pl of room.players) {
+        if (pl.isFounder && pl.founderEffectsEnabled !== false) {
+          this.emitRoomFxEvent(room, pl, 'match_start');
+        }
+      }
       this.emitLobbyState();
       cb?.({ ok: true, room: this.buildRoomView(room, playerId) });
+    });
+
+    socket.on('fx:event', (payload: { kind?: unknown }, cb?: Function) => {
+      const playerId = this.socketToPlayer.get(socket.id);
+      if (!playerId) return cb?.({ ok: false, error: 'Register profile first.' });
+      if (!this.checkRateLimit(playerId)) {
+        return cb?.({ ok: false, error: 'Rate limit exceeded. Wait a moment.' });
+      }
+      const session = this.online.get(playerId);
+      if (!session?.roomCode) return cb?.({ ok: false, error: 'You are not in a room.' });
+      const room = this.rooms.get(session.roomCode);
+      if (!room) return cb?.({ ok: false, error: 'Room not found.' });
+      const rp = room.players.find((p) => p.id === playerId);
+      if (!rp) return cb?.({ ok: false, error: 'Seat missing.' });
+
+      const rawKind = payload?.kind;
+      if (rawKind !== 'identity_reveal' && rawKind !== 'founder_interact') {
+        return cb?.({ ok: false, error: 'Unsupported FX event kind.' });
+      }
+      // Strictly server-authoritative: only verified Founders produce black-fire events
+      const targetPlayer = rp.isFounder
+        ? rp
+        : rawKind === 'identity_reveal'
+          ? room.players.find((p) => p.isFounder)
+          : undefined;
+      if (!targetPlayer) {
+        return cb?.({ ok: false, error: 'No verified Founder in this room.' });
+      }
+      const emitted = this.emitRoomFxEvent(room, targetPlayer, rawKind);
+      return cb?.({ ok: true, event: emitted });
     });
 
     socket.on('room:ready', (payload: { ready?: boolean } | Function, maybeCb?: Function) => {
@@ -1561,6 +1646,13 @@ export class RoomManager {
       }
 
       this.broadcastRoomState(room);
+      if (allVoted) {
+        for (const pl of room.players) {
+          if (pl.isFounder && pl.founderEffectsEnabled !== false) {
+            this.emitRoomFxEvent(room, pl, 'match_start');
+          }
+        }
+      }
       cb?.({ ok: true });
     });
 

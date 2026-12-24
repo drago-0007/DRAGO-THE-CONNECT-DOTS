@@ -149,9 +149,9 @@ describe('Fantasy World, Animation Library, Sound & Placeholder Upgrade', () => 
     expect(mock.stats().oscCount).toBe(0);
     expect(mock.stats().bufferCreateCount).toBe(0);
 
-    // Unlock keeps exactly 2 prewarmed buffers
+    // Unlock keeps exactly 4 prewarmed buffers (pencil, swoosh, glassCrack, click)
     expect(engine.unlock()).toBe(true);
-    expect(mock.stats().bufferCreateCount).toBe(2);
+    expect(mock.stats().bufferCreateCount).toBe(4);
 
     const newCueCalls = [
       () => engine.playDotSelect(),

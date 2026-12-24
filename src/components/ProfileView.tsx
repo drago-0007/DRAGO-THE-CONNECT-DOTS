@@ -394,7 +394,20 @@ export function ProfileView({
   const winRate = total > 0 ? Math.round((profile.wins / total) * 100) : 0;
 
   return (
-    <div className="space-y-6 animate-paper-settle">
+    <div className="space-y-6">
+      {/* Rendered OUTSIDE .paper-card (backdrop-filter) and .animate-paper-settle (transform) for permanent razor sharpness */}
+      <CounterIdCard
+        profile={{
+          ...profile,
+          avatarUrl: avatarUrlInput || profile.avatarUrl,
+          profileAccentColor: accentColorInput || profile.profileAccentColor,
+        }}
+        isOnline={isOnline}
+        isVerifiedAccount={isAuthenticated && !isLocalOnlyAccount}
+        animationsEnabled={animationsEnabled}
+      />
+
+      <div className="space-y-6 animate-paper-settle">
       {/* Main Player Profile Sheet */}
       <section className="paper-card bg-notebook-sheet p-6 sm:p-8">
         <div className="pl-4 space-y-6">
@@ -505,17 +518,6 @@ export function ProfileView({
               )}
             </div>
           </div>
-
-          <CounterIdCard
-            profile={{
-              ...profile,
-              avatarUrl: avatarUrlInput || profile.avatarUrl,
-              profileAccentColor: accentColorInput || profile.profileAccentColor,
-            }}
-            isOnline={isOnline}
-            isVerifiedAccount={isAuthenticated && !isLocalOnlyAccount}
-            animationsEnabled={animationsEnabled}
-          />
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             <div className="paper-card-soft p-4">
@@ -1060,8 +1062,7 @@ export function ProfileView({
         </section>
       )}
 
-      {/* Public Founder Profile Showcase */}
-      <FounderProfileCard founder={publicFounder} />
+      {/* Public Founder Profile Showcase rendered outside animate-paper-settle below for maximum sharpness */}
 
       {/* Latest Games Played */}
       <section className="paper-card p-6">
@@ -1094,6 +1095,10 @@ export function ProfileView({
           </div>
         )}
       </section>
+      </div>
+
+      {/* Public Founder Profile Showcase rendered outside transform/blur containers */}
+      <FounderProfileCard founder={publicFounder} animationsEnabled={animationsEnabled} />
     </div>
   );
 }

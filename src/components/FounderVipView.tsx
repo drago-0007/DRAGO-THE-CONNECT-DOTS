@@ -276,6 +276,7 @@ export function FounderVipView({
                       avatarColor={verifiedAccount.avatarColor}
                       profileAccentColor={profile?.profileAccentColor}
                       isFounder
+                      eager
                       size="md"
                     />
                     <div className="min-w-0 space-y-1">

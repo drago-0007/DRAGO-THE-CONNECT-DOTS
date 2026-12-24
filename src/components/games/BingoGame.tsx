@@ -3,6 +3,7 @@ import { Trophy } from 'lucide-react';
 import type { BingoViewState, RoomViewState } from '../../../shared/types.ts';
 import { soundEngine } from '../../utils/sound.ts';
 import { FounderBadge } from '../FounderBadge.tsx';
+import { BlackFirePhotoFrame, resolveFounderBorderTier } from '../BlackFireBorder.tsx';
 
 interface BingoGameProps {
   room: RoomViewState;
@@ -193,6 +194,17 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
           {opponent && (
             <div className="text-xs font-semibold text-[#4F5965] flex justify-between items-center gap-2 px-1">
               <span className="inline-flex items-center gap-1.5 flex-wrap">
+                {opponent.isFounder && (
+                  <BlackFirePhotoFrame
+                    name={opponent.name}
+                    avatarUrl={opponent.avatarUrl ?? 'preset:dragon-crimson'}
+                    avatarColor={opponent.avatarColor || '#7F1D1D'}
+                    isFounder
+                    tier={resolveFounderBorderTier(opponent)}
+                    size="xs"
+                    eager
+                  />
+                )}
                 <span>{opponent.name} marked squares:</span>
                 {opponent.isFounder && <FounderBadge label={opponent.founderBadge} size="xs" compact />}
               </span>

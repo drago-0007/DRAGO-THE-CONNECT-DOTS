@@ -30,6 +30,10 @@ import {
 } from '../../utils/gameColors.ts';
 import { DotBotFace } from '../DotBotFace.tsx';
 import { FounderBadge } from '../FounderBadge.tsx';
+import {
+  BlackFirePhotoFrame,
+  resolveFounderBorderTier,
+} from '../BlackFireBorder.tsx';
 import { soundEngine } from '../../utils/sound.ts';
 import { isAnimationSystemPaused, subscribeAnimationPaused } from '../../utils/animationController.ts';
 import {
@@ -502,16 +506,16 @@ export function DotsAndBoxesGame({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, stageSize.width, stageSize.height);
 
-    const isLocalFounderSeat = (seat: DotsPlayerSeat) => {
+    const isFounderSeat = (seat: DotsPlayerSeat) => {
       const pl = playersBySeat.get(seat);
       return Boolean(
         pl?.isFounder &&
           pl.founderEffectsEnabled !== false &&
-          settings.founderEffectsEnabled !== false &&
-          (isLocalPassAndPlay || seat === ownSeat)
+          settings.founderEffectsEnabled !== false
       );
     };
-    const founderInk = palette.darkSurface ? '#E5E7EB' : '#111827';
+    const founderInk = palette.darkSurface ? '#F3ECEA' : '#0B0608';
+    const founderCrimson = '#DC2626';
 
     const boxCols = state.cols - 1;
     const outlineWidth = Math.max(1.2, metrics.lineWidth * 0.42);
@@ -530,21 +534,23 @@ export function DotsAndBoxesGame({
       const bx = metrics.originX + dc * metrics.step;
       const by = metrics.originY + dr * metrics.step;
       const seatPal = getSeatPalette(seat);
-      const founderBox = isLocalFounderSeat(seat);
-      const fill = founderBox ? hexToRgba(founderInk, palette.darkSurface ? 0.16 : 0.12) : seatPal.box;
-      const strokeColor = founderBox ? founderInk : seatPal.stroke;
+      const founderBox = isFounderSeat(seat);
+      const fill = founderBox
+        ? hexToRgba(founderInk, palette.darkSurface ? 0.22 : 0.14)
+        : seatPal.box;
+      const strokeColor = founderBox ? founderCrimson : seatPal.stroke;
 
       ctx.globalAlpha = 1;
       ctx.fillStyle = fill;
       ctx.fillRect(bx + 2, by + 2, metrics.step - 4, metrics.step - 4);
 
-      ctx.strokeStyle = palette.completedBoxOutlineColor;
-      ctx.globalAlpha = 0.72;
-      ctx.lineWidth = outlineWidth;
+      ctx.strokeStyle = founderBox ? founderCrimson : palette.completedBoxOutlineColor;
+      ctx.globalAlpha = founderBox ? 0.85 : 0.72;
+      ctx.lineWidth = founderBox ? outlineWidth + 0.5 : outlineWidth;
       ctx.strokeRect(bx + 2.5, by + 2.5, metrics.step - 5, metrics.step - 5);
 
-      ctx.strokeStyle = strokeColor;
-      ctx.globalAlpha = founderBox ? 0.34 : 0.2;
+      ctx.strokeStyle = founderBox ? '#090507' : strokeColor;
+      ctx.globalAlpha = founderBox ? 0.28 : 0.2;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(bx + 5, by + metrics.step - 5);
@@ -558,8 +564,8 @@ export function DotsAndBoxesGame({
       ctx.stroke();
 
       if (drawBoxLabel) {
-        ctx.fillStyle = strokeColor;
-        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = founderBox ? founderInk : strokeColor;
+        ctx.globalAlpha = 0.94;
         ctx.font = `${founderBox ? 'italic ' : ''}700 ${boxFontPx}px "Patrick Hand", sans-serif`;
         ctx.fillText(getSeatBoxLabel(seat), bx + metrics.step / 2, by + metrics.step / 2);
       }
@@ -575,9 +581,11 @@ export function DotsAndBoxesGame({
         const pA = displayDotToCanvasPoint(d1, metrics);
         const pB = displayDotToCanvasPoint(d2, metrics);
         const isLast = state.lastEdge?.type === type && state.lastEdge.index === idx;
-        const founderEdge = isLocalFounderSeat(seat);
+        const founderEdge = isFounderSeat(seat);
         const color = isLast
-          ? palette.selectedLineColor
+          ? founderEdge
+            ? '#DC2626'
+            : palette.selectedLineColor
           : founderEdge
             ? founderInk
             : getSeatPalette(seat).stroke;
@@ -602,7 +610,7 @@ export function DotsAndBoxesGame({
         ctx.fill();
       }
     }
-  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, isLocalPassAndPlay, metrics, ownSeat, palette, playersBySeat, settings.founderEffectsEnabled, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
+  }, [getEffectiveDpr, getSeatBoxLabel, getSeatPalette, metrics, palette, playersBySeat, settings.founderEffectsEnabled, stageSize.height, stageSize.width, state.boxes, state.cols, state.hEdges, state.lastEdge, state.vEdges]);
 
   useEffect(() => {
     rebuildStaticLayer();
@@ -664,32 +672,31 @@ export function DotsAndBoxesGame({
         const isFounderStroke = Boolean(
           animPlayer?.isFounder &&
             animPlayer.founderEffectsEnabled !== false &&
-            settings.founderEffectsEnabled !== false &&
-            (isLocalPassAndPlay || animPlayer.seat === ownSeat)
+            settings.founderEffectsEnabled !== false
         );
         const color = isFounderStroke
           ? palette.darkSurface
-            ? '#E5E7EB'
-            : '#111827'
+            ? '#F3ECEA'
+            : '#0B0608'
           : getSeatPalette(anim.seat).stroke;
 
-        // Founder-only magical glowing aura underneath the drawn pencil line
+        // Sharp black-fire & controlled crimson ink sheath under verified Founder lines
         if (isFounderStroke && settings.animationsEnabled) {
           const curX = pA.x + (pB.x - pA.x) * progress;
           const curY = pA.y + (pB.y - pA.y) * progress;
           ctx.save();
-          ctx.strokeStyle = '#F59E0B';
+          ctx.strokeStyle = '#090507';
           ctx.globalAlpha = 0.42;
-          ctx.lineWidth = metrics.lineWidth + 7;
+          ctx.lineWidth = metrics.lineWidth + 8;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(pA.x, pA.y);
           ctx.lineTo(curX, curY);
           ctx.stroke();
 
-          ctx.strokeStyle = '#A855F7';
-          ctx.globalAlpha = 0.3;
-          ctx.lineWidth = metrics.lineWidth + 12;
+          ctx.strokeStyle = '#DC2626';
+          ctx.globalAlpha = 0.56;
+          ctx.lineWidth = metrics.lineWidth + 3.5;
           ctx.beginPath();
           ctx.moveTo(pA.x, pA.y);
           ctx.lineTo(curX, curY);
@@ -704,24 +711,28 @@ export function DotsAndBoxesGame({
           const tipX = pA.x + (pB.x - pA.x) * progress;
           const tipY = pA.y + (pB.y - pA.y) * progress;
           ctx.save();
-          // Trailing energy particle orbs flowing from Dot A -> pencil tip
+          // Trailing obsidian/crimson ember orbs flowing from Dot A -> pencil tip
           for (let orb = 1; orb <= 3; orb++) {
             const tp = Math.max(0, progress - orb * 0.11);
             const ox = pA.x + (pB.x - pA.x) * tp;
             const oy = pA.y + (pB.y - pA.y) * tp;
-            ctx.fillStyle = isFounderStroke ? '#FBBF24' : palette.selectedLineColor;
-            ctx.globalAlpha = (1 - orb * 0.24) * 0.55;
+            ctx.fillStyle = isFounderStroke
+              ? orb === 1
+                ? '#EF4444'
+                : '#19060A'
+              : palette.selectedLineColor;
+            ctx.globalAlpha = (1 - orb * 0.24) * (isFounderStroke ? 0.72 : 0.55);
             ctx.beginPath();
-            ctx.arc(ox, oy, Math.max(1.4, 3.6 - orb * 0.7), 0, Math.PI * 2);
+            ctx.arc(ox, oy, Math.max(1.4, (isFounderStroke ? 4.0 : 3.6) - orb * 0.7), 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.translate(tipX, tipY);
           ctx.rotate(-Math.PI / 4);
-          // Soft ink glow dot at contact point
-          ctx.fillStyle = isFounderStroke ? '#FBBF24' : color;
-          ctx.globalAlpha = isFounderStroke ? 0.78 : 0.48;
+          // Crisp ink contact flare at nib
+          ctx.fillStyle = isFounderStroke ? '#DC2626' : color;
+          ctx.globalAlpha = isFounderStroke ? 0.72 : 0.48;
           ctx.beginPath();
-          ctx.arc(0, 0, isFounderStroke ? 8.2 : 5.4, 0, Math.PI * 2);
+          ctx.arc(0, 0, isFounderStroke ? 7.4 : 5.4, 0, Math.PI * 2);
           ctx.fill();
           // Tiny angled coloured-pencil nib graphic
           ctx.globalAlpha = 0.96;
@@ -734,7 +745,7 @@ export function DotsAndBoxesGame({
           ctx.fill();
           ctx.fillStyle = '#F5DEB3';
           ctx.fillRect(10, -3.5, 4, 7);
-          ctx.fillStyle = isFounderStroke ? '#F59E0B' : '#1E242B';
+          ctx.fillStyle = isFounderStroke ? '#991B1B' : '#1E242B';
           ctx.fillRect(14, -3.5, 7, 7);
           ctx.restore();
         }
@@ -744,8 +755,8 @@ export function DotsAndBoxesGame({
             sparkleBurstsRef.current.push({
               x: pB.x,
               y: pB.y,
-              color: isFounderStroke ? '#F59E0B' : color,
-              secondary: isFounderStroke ? '#A855F7' : palette.selectedLineColor,
+              color: isFounderStroke ? '#DC2626' : color,
+              secondary: isFounderStroke ? '#0B0608' : palette.selectedLineColor,
               startedAt: now,
               isFounder: isFounderStroke,
             });
@@ -802,7 +813,15 @@ export function DotsAndBoxesGame({
         const cx = metrics.originX + (dc + 0.5) * metrics.step;
         const cy = metrics.originY + (dr + 0.5) * metrics.step;
         const seatPal = getSeatPalette(anim.seat);
-        const boxFill = seatPal.box;
+        const boxOwner = playersBySeat.get(anim.seat);
+        const isFounderBoxAnim = Boolean(
+          boxOwner?.isFounder &&
+            boxOwner.founderEffectsEnabled !== false &&
+            settings.founderEffectsEnabled !== false
+        );
+        const boxFill = isFounderBoxAnim
+          ? hexToRgba('#0B0608', palette.darkSurface ? 0.36 : 0.22)
+          : seatPal.box;
 
         ctx.save();
         ctx.fillStyle = boxFill;
@@ -810,11 +829,20 @@ export function DotsAndBoxesGame({
         const innerR = metrics.step * 0.44 * easeOut;
         ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
 
-        ctx.strokeStyle = palette.completedBoxOutlineColor;
-        ctx.globalAlpha = (1 - t) * 0.82;
-        ctx.lineWidth = 2.4;
-        const r = metrics.step * (0.28 + easeOut * 0.34);
+        ctx.strokeStyle = isFounderBoxAnim ? '#DC2626' : palette.completedBoxOutlineColor;
+        ctx.globalAlpha = (1 - t) * (isFounderBoxAnim ? 0.95 : 0.82);
+        ctx.lineWidth = isFounderBoxAnim ? 2.8 : 2.4;
+        const r = metrics.step * (0.28 + easeOut * 0.36);
         ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
+
+        // Crisp black-fire corner flare when a verified Founder claims a box
+        if (isFounderBoxAnim && settings.animationsEnabled) {
+          const outerR = metrics.step * (0.36 + easeOut * 0.44);
+          ctx.strokeStyle = '#090507';
+          ctx.globalAlpha = (1 - t) * 0.72;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cx - outerR, cy - outerR, outerR * 2, outerR * 2);
+        }
         ctx.restore();
 
         if (t >= 1) {
@@ -1216,7 +1244,7 @@ export function DotsAndBoxesGame({
                 data-founder-seat={isFounderCard ? 'true' : undefined}
                 className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border-2 transition-colors min-w-0 ${
                   isFounderCard ? 'founder-castle-card text-white' : ''
-                }`}
+                } ${isFounderCard && isActive ? 'bf-active-seat' : ''}`}
                 style={
                   isFounderCard
                     ? {
@@ -1233,12 +1261,25 @@ export function DotsAndBoxesGame({
                         }
                 }
               >
+                {isFounderCard ? (
+                  <BlackFirePhotoFrame
+                    name={p.name}
+                    avatarUrl={p.avatarUrl ?? 'preset:dragon-crimson'}
+                    avatarColor={p.avatarColor || '#7F1D1D'}
+                    isFounder
+                    tier={resolveFounderBorderTier(p)}
+                    size="xs"
+                    animationsEnabled={settings.animationsEnabled}
+                    eager
+                  />
+                ) : (
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: seatPal.stroke }}
+                  />
+                )}
                 <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: isFounderCard ? '#EF4444' : seatPal.stroke }}
-                />
-                <span
-                  className={`text-[11px] sm:text-xs font-bold truncate ${
+                  className={`relative z-10 text-[11px] sm:text-xs font-bold truncate ${
                     isFounderCard ? 'font-crest text-white' : ''
                   }`}
                 >
@@ -1247,7 +1288,7 @@ export function DotsAndBoxesGame({
                 {isFounderCard && <FounderBadge label={p.founderBadge} size="xs" compact />}
                 <span
                   key={`p${p.seat}-score-${score}`}
-                  className="ml-auto font-display text-lg sm:text-xl font-bold tabular-nums animate-score-bump shrink-0"
+                  className="relative z-10 ml-auto font-display text-lg sm:text-xl font-bold tabular-nums animate-score-bump shrink-0"
                   style={{ color: isFounderCard ? '#FCA5A5' : seatPal.stroke }}
                 >
                   {score}

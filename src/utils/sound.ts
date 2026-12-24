@@ -137,8 +137,9 @@ const MAX_ACTIVE_VOICES = 12;
 
 export const DEFAULT_SOUND_SETTINGS: UserSettings = {
   soundEnabled: true,
-  soundVolume: 0.6,
+  soundVolume: 0.65,
   sfxVolume: 0.85,
+  soundBoost: 1.0,
   musicEnabled: false,
   musicVolume: 0.35,
   ambienceEnabled: false,
@@ -148,6 +149,12 @@ export const DEFAULT_SOUND_SETTINGS: UserSettings = {
   graphicsQuality: 'medium',
   skyTheme: 'auto',
 };
+
+export interface SoundTimingEntry {
+  cue: SoundCue;
+  scheduleLatencyMs: number;
+  atMs: number;
+}
 
 type AudioContextConstructor = new () => AudioContext;
 
@@ -162,14 +169,28 @@ function clamp01(val: number | undefined, fallback: number): number {
   return Math.max(0, Math.min(1, val));
 }
 
+/** Deterministic PRNG for repeatable, organic pre-baked fracture buffers */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private boostGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private outputNode: AudioNode | null = null;
   private pencilBuffer: AudioBuffer | null = null;
   private swooshBuffer: AudioBuffer | null = null;
+  private glassCrackBuffer: AudioBuffer | null = null;
+  private clickBuffer: AudioBuffer | null = null;
   private ambienceTimer: number | null = null;
   private musicTimer: number | null = null;
   private musicStep = 0;
@@ -180,6 +201,7 @@ export class SoundEngine {
   private visibilityHandler: (() => void) | null = null;
   private activeVoices = 0;
   private lastPlayedAt = new Map<SoundCue, number>();
+  private timingHistory: SoundTimingEntry[] = [];
   private deps: SoundEngineDeps;
 
   constructor(deps: SoundEngineDeps = {}) {
@@ -192,16 +214,59 @@ export class SoundEngine {
 
   public getEffectiveSfxGain(): number {
     if (!this.settings.soundEnabled) return 0;
-    const master = clamp01(this.settings.soundVolume, 0.6);
+    const master = clamp01(this.settings.soundVolume, 0.65);
     const sfx = clamp01(this.settings.sfxVolume, 0.85);
     return master * sfx;
   }
 
+  public getEffectiveBoost(): number {
+    return 1.0;
+  }
+
   public getEffectiveMusicGain(): number {
     if (!this.settings.soundEnabled || !this.settings.musicEnabled) return 0;
-    const master = clamp01(this.settings.soundVolume, 0.6);
+    const master = clamp01(this.settings.soundVolume, 0.65);
     const music = clamp01(this.settings.musicVolume, 0.35);
     return master * music;
+  }
+
+  public getPrewarmedBufferCount(): number {
+    let count = 0;
+    if (this.pencilBuffer) count += 1;
+    if (this.swooshBuffer) count += 1;
+    if (this.glassCrackBuffer) count += 1;
+    if (this.clickBuffer) count += 1;
+    return count;
+  }
+
+  public getTimingStats(): {
+    count: number;
+    avgMs: number;
+    maxMs: number;
+    last: SoundTimingEntry | null;
+    entries: SoundTimingEntry[];
+  } {
+    const entries = [...this.timingHistory];
+    if (entries.length === 0) {
+      return { count: 0, avgMs: 0, maxMs: 0, last: null, entries: [] };
+    }
+    let sum = 0;
+    let maxMs = 0;
+    for (const e of entries) {
+      sum += e.scheduleLatencyMs;
+      if (e.scheduleLatencyMs > maxMs) maxMs = e.scheduleLatencyMs;
+    }
+    return {
+      count: entries.length,
+      avgMs: Number((sum / entries.length).toFixed(3)),
+      maxMs: Number(maxMs.toFixed(3)),
+      last: entries[entries.length - 1],
+      entries,
+    };
+  }
+
+  public clearTimingStats(): void {
+    this.timingHistory = [];
   }
 
   public isMusicPlaying(): boolean {
@@ -222,6 +287,7 @@ export class SoundEngine {
       ...next,
       soundVolume: clamp01(next.soundVolume, DEFAULT_SOUND_SETTINGS.soundVolume),
       sfxVolume: clamp01(next.sfxVolume, DEFAULT_SOUND_SETTINGS.sfxVolume ?? 0.85),
+      soundBoost: 1.0,
       musicVolume: clamp01(next.musicVolume, DEFAULT_SOUND_SETTINGS.musicVolume ?? 0.35),
     };
     this.syncBusGains();
@@ -324,16 +390,18 @@ export class SoundEngine {
 
   private syncBusGains(): void {
     if (!this.ctx || !this.masterGain || !this.sfxGain) return;
-    const master = this.settings.soundEnabled ? clamp01(this.settings.soundVolume, 0.6) : 0;
+    const master = this.settings.soundEnabled ? clamp01(this.settings.soundVolume, 0.65) : 0;
     const sfx = clamp01(this.settings.sfxVolume, 0.85);
     const music = this.settings.musicEnabled ? clamp01(this.settings.musicVolume, 0.35) * 0.65 : 0;
     try {
       this.masterGain.gain.setValueAtTime(master, this.ctx.currentTime);
       this.sfxGain.gain.setValueAtTime(sfx, this.ctx.currentTime);
+      this.boostGain?.gain.setValueAtTime(1.0, this.ctx.currentTime);
       this.musicGain?.gain.setValueAtTime(music, this.ctx.currentTime);
     } catch {
       this.masterGain.gain.value = master;
       this.sfxGain.gain.value = sfx;
+      if (this.boostGain) this.boostGain.gain.value = 1.0;
       if (this.musicGain) this.musicGain.gain.value = music;
     }
   }
@@ -471,7 +539,14 @@ export class SoundEngine {
             (window as unknown as { webkitAudioContext?: AudioContextConstructor })
               .webkitAudioContext) as AudioContextConstructor | undefined;
           if (!AudioCtx) return null;
-          this.ctx = new AudioCtx();
+          // Request interactive low-latency playback hint on supported Android/WebKit browsers
+          try {
+            this.ctx = new (AudioCtx as unknown as new (opts?: AudioContextOptions) => AudioContext)({
+              latencyHint: 'interactive',
+            });
+          } catch {
+            this.ctx = new AudioCtx();
+          }
         }
         if (!this.ctx) return null;
         this.buildAudioGraph(this.ctx);
@@ -490,14 +565,15 @@ export class SoundEngine {
   private buildAudioGraph(ctx: AudioContext): void {
     const sfx = ctx.createGain();
     const master = ctx.createGain();
+    const boost = ctx.createGain();
 
     let destinationNode: AudioNode = ctx.destination;
     if (typeof ctx.createDynamicsCompressor === 'function') {
       try {
         const comp = ctx.createDynamicsCompressor();
-        // True safety peak limiter so normal UI/game cues remain crisp and loud without clipping
+        // Clean transparent safety peak limiter (zero saturation or harsh pumping)
         comp.threshold.setValueAtTime(-3, ctx.currentTime);
-        comp.knee.setValueAtTime(4, ctx.currentTime);
+        comp.knee.setValueAtTime(10, ctx.currentTime);
         comp.ratio.setValueAtTime(14, ctx.currentTime);
         comp.attack.setValueAtTime(0.002, ctx.currentTime);
         comp.release.setValueAtTime(0.08, ctx.currentTime);
@@ -509,10 +585,12 @@ export class SoundEngine {
     }
 
     sfx.connect(master);
-    master.connect(destinationNode);
+    master.connect(boost);
+    boost.connect(destinationNode);
 
     this.sfxGain = sfx;
     this.masterGain = master;
+    this.boostGain = boost;
     this.outputNode = sfx;
     this.syncBusGains();
   }
@@ -520,6 +598,7 @@ export class SoundEngine {
   private prewarmBuffers(ctx: AudioContext): void {
     if (typeof ctx.createBuffer !== 'function') return;
     const sampleRate = ctx.sampleRate || 44100;
+    const rand = mulberry32(0xde40ca57);
 
     // 1. Textured paper-grain pencil stroke buffer (130ms)
     if (!this.pencilBuffer) {
@@ -530,7 +609,7 @@ export class SoundEngine {
       for (let i = 0; i < len; i++) {
         const t = i / len;
         const env = Math.sin(Math.PI * t) * (0.72 + 0.28 * Math.sin(t * 42));
-        const white = Math.random() * 2 - 1;
+        const white = rand() * 2 - 1;
         lastOut = (lastOut + 0.08 * white) / 1.08;
         data[i] = (white * 0.4 + lastOut * 1.3) * env;
       }
@@ -546,20 +625,113 @@ export class SoundEngine {
       for (let i = 0; i < len; i++) {
         const t = i / len;
         const env = Math.pow(Math.sin(Math.PI * t), 1.35);
-        const white = Math.random() * 2 - 1;
+        const white = rand() * 2 - 1;
         smooth = smooth * 0.72 + white * 0.28;
         data[i] = smooth * env;
       }
       this.swooshBuffer = buf;
     }
+
+    // 3. Subtle, dry natural hairline glass micro-crack buffer (75ms)
+    // Immediate gentle onset tick + 2 tiny stress snaps — zero shatter tail, zero boom, zero ringing.
+    if (!this.glassCrackBuffer) {
+      const len = Math.max(1, Math.floor(sampleRate * 0.075));
+      const buf = ctx.createBuffer(1, len, sampleRate);
+      const data = buf.getChannelData(0);
+      const snaps = [0.0, 0.006, 0.019];
+      let prevNoise = 0;
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const sec = i / sampleRate;
+        const white = rand() * 2 - 1;
+        // Mild bandpass texture: crisp material edge without harsh metallic hiss
+        const hp = white - prevNoise * 0.65;
+        prevNoise = white;
+        lp = lp * 0.38 + hp * 0.62;
+
+        let snapEnv = 0;
+        for (let s = 0; s < snaps.length; s++) {
+          const dt = sec - snaps[s];
+          if (dt >= 0) {
+            const amp = s === 0 ? 0.95 : s === 1 ? 0.48 : 0.24;
+            const decay = s === 0 ? 0.0038 : 0.0052;
+            const attack = dt < 0.0007 ? dt / 0.0007 : 1;
+            snapEnv += amp * attack * Math.exp(-dt / decay);
+          }
+        }
+        // Smooth tail taper down to 0 so playback never clicks on stop
+        const tailFade = sec > 0.055 ? Math.max(0, (0.075 - sec) / 0.02) : 1;
+        data[i] = Math.max(-0.92, Math.min(0.92, lp * snapEnv * tailFade));
+      }
+      this.glassCrackBuffer = buf;
+    }
+
+    // 4. Ultra-crisp tactile tap micro-transient (12ms) for instant button/dot clicks
+    if (!this.clickBuffer) {
+      const len = Math.max(1, Math.floor(sampleRate * 0.012));
+      const buf = ctx.createBuffer(1, len, sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const env = Math.exp(-t * 9.5);
+        data[i] = (rand() * 2 - 1) * 0.45 * env + Math.sin(2 * Math.PI * 1400 * (i / sampleRate)) * 0.55 * env;
+      }
+      this.clickBuffer = buf;
+    }
   }
 
-  private getOutputContext(cue: SoundCue): { ctx: AudioContext; out: AudioNode } | null {
+  private getOutputContext(cue: SoundCue): { ctx: AudioContext; out: AudioNode; startPerf: number } | null {
+    const startPerf = typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
     if (!this.canPlay(cue)) return null;
     const ctx = this.ensureContext();
     if (!ctx || !this.outputNode) return null;
     this.markPlayed(cue);
-    return { ctx, out: this.outputNode };
+    return { ctx, out: this.outputNode, startPerf };
+  }
+
+  private recordScheduleLatency(cue: SoundCue, startPerf: number): void {
+    const endPerf = typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+    const latency = Math.max(0, endPerf - startPerf);
+    this.timingHistory.push({
+      cue,
+      scheduleLatencyMs: Number(latency.toFixed(3)),
+      atMs: Date.now(),
+    });
+    if (this.timingHistory.length > 48) {
+      this.timingHistory.shift();
+    }
+  }
+
+  private playBufferDirect(
+    ctx: AudioContext,
+    out: AudioNode,
+    buffer: AudioBuffer | null,
+    opts: { peak?: number; delay?: number; rate?: number; duration?: number }
+  ): void {
+    if (!buffer) return;
+    try {
+      const now = ctx.currentTime + (opts.delay ?? 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      if (opts.rate && opts.rate !== 1 && src.playbackRate) {
+        src.playbackRate.setValueAtTime(opts.rate, now);
+      }
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(Math.max(0.01, opts.peak ?? 0.5), now);
+      src.connect(gain);
+      gain.connect(out);
+      this.trackVoice(src);
+      src.start(now);
+      if (opts.duration) {
+        src.stop(now + opts.duration);
+      }
+    } catch {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+    }
   }
 
   private trackVoice(node: AudioScheduledSourceNode): void {
@@ -657,29 +829,31 @@ export class SoundEngine {
   public playUiClick(): void {
     const audio = this.getOutputContext('ui_click');
     if (!audio) return;
-    // Crisp glass tap
+    // Ultra-low-latency crisp glass tap
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
-      freqStart: 920,
-      freqEnd: 640,
+      freqStart: 960,
+      freqEnd: 620,
       duration: 0.044,
-      peak: 0.24,
-      attack: 0.003,
+      peak: 0.42,
+      attack: 0.002,
     });
+    this.recordScheduleLatency('ui_click', audio.startPerf);
   }
 
   public playOptionSelect(): void {
     const audio = this.getOutputContext('option_select');
     if (!audio) return;
-    // Clean digital click
+    // Clean tactile digital click
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
-      freqStart: 680,
-      freqEnd: 940,
-      duration: 0.05,
-      peak: 0.22,
-      attack: 0.003,
+      freqStart: 700,
+      freqEnd: 980,
+      duration: 0.048,
+      peak: 0.38,
+      attack: 0.002,
     });
+    this.recordScheduleLatency('option_select', audio.startPerf);
   }
 
   public playCardSelect(): void {
@@ -690,8 +864,8 @@ export class SoundEngine {
       freqStart: 640,
       freqEnd: 980,
       duration: 0.062,
-      peak: 0.24,
-      attack: 0.004,
+      peak: 0.4,
+      attack: 0.003,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
@@ -699,9 +873,10 @@ export class SoundEngine {
       freqEnd: 1320,
       delay: 0.025,
       duration: 0.055,
-      peak: 0.12,
-      attack: 0.004,
+      peak: 0.22,
+      attack: 0.003,
     });
+    this.recordScheduleLatency('card_select', audio.startPerf);
   }
 
   public playGameOpen(): void {
@@ -712,23 +887,24 @@ export class SoundEngine {
       freqEnd: 1800,
       q: 1.2,
       duration: 0.12,
-      peak: 0.19,
+      peak: 0.34,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
       freqStart: 440,
       freqEnd: 659.25,
-      duration: 0.13,
-      peak: 0.28,
+      duration: 0.14,
+      peak: 0.46,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 659.25,
       freqEnd: 880,
       delay: 0.06,
-      duration: 0.14,
-      peak: 0.24,
+      duration: 0.15,
+      peak: 0.4,
     });
+    this.recordScheduleLatency('game_open', audio.startPerf);
   }
 
   public playBackNav(): void {
@@ -739,9 +915,10 @@ export class SoundEngine {
       freqStart: 560,
       freqEnd: 370,
       duration: 0.08,
-      peak: 0.22,
-      attack: 0.004,
+      peak: 0.38,
+      attack: 0.003,
     });
+    this.recordScheduleLatency('back_nav', audio.startPerf);
   }
 
   public playTabSwitch(): void {
@@ -752,9 +929,10 @@ export class SoundEngine {
       freqStart: 540,
       freqEnd: 740,
       duration: 0.052,
-      peak: 0.21,
-      attack: 0.004,
+      peak: 0.36,
+      attack: 0.003,
     });
+    this.recordScheduleLatency('tab_switch', audio.startPerf);
   }
 
   public playMenuOpen(): void {
@@ -765,15 +943,16 @@ export class SoundEngine {
       freqEnd: 1600,
       q: 1.3,
       duration: 0.09,
-      peak: 0.15,
+      peak: 0.28,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 520,
       freqEnd: 780,
       duration: 0.082,
-      peak: 0.22,
+      peak: 0.38,
     });
+    this.recordScheduleLatency('menu_open', audio.startPerf);
   }
 
   public playMenuClose(): void {
@@ -784,13 +963,13 @@ export class SoundEngine {
       freqStart: 640,
       freqEnd: 430,
       duration: 0.075,
-      peak: 0.2,
+      peak: 0.34,
     });
+    this.recordScheduleLatency('menu_close', audio.startPerf);
   }
 
   public playToggle(enabled: boolean): void {
     const cue: SoundCue = enabled ? 'toggle_on' : 'toggle_off';
-    // Special case: if sound was just turned ON via settings, unlock first
     if (enabled) this.unlocked = true;
     const audio = this.getOutputContext(cue);
     if (!audio) return;
@@ -799,8 +978,9 @@ export class SoundEngine {
       freqStart: enabled ? 520 : 660,
       freqEnd: enabled ? 860 : 440,
       duration: 0.068,
-      peak: 0.24,
+      peak: 0.4,
     });
+    this.recordScheduleLatency(cue, audio.startPerf);
   }
 
   public playNotification(): void {
@@ -809,16 +989,17 @@ export class SoundEngine {
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 659.25,
-      duration: 0.11,
-      peak: 0.26,
+      duration: 0.12,
+      peak: 0.44,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 987.77,
       delay: 0.07,
-      duration: 0.16,
-      peak: 0.26,
+      duration: 0.17,
+      peak: 0.44,
     });
+    this.recordScheduleLatency('notification', audio.startPerf);
   }
 
   public playConfirm(): void {
@@ -829,8 +1010,9 @@ export class SoundEngine {
       freqStart: 587.33,
       freqEnd: 880,
       duration: 0.092,
-      peak: 0.26,
+      peak: 0.44,
     });
+    this.recordScheduleLatency('confirm', audio.startPerf);
   }
 
   public playPlayerConnect(): void {
@@ -839,16 +1021,17 @@ export class SoundEngine {
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 523.25,
-      duration: 0.09,
-      peak: 0.22,
+      duration: 0.095,
+      peak: 0.4,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 783.99,
       delay: 0.055,
-      duration: 0.15,
-      peak: 0.24,
+      duration: 0.16,
+      peak: 0.42,
     });
+    this.recordScheduleLatency('player_connect', audio.startPerf);
   }
 
   public playRoomJoin(): void {
@@ -860,9 +1043,10 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.05,
         duration: 0.16,
-        peak: 0.25,
+        peak: 0.42,
       });
     });
+    this.recordScheduleLatency('room_join', audio.startPerf);
   }
 
   public playTurnChange(): void {
@@ -871,11 +1055,12 @@ export class SoundEngine {
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 620,
-      freqEnd: 820,
-      duration: 0.075,
-      peak: 0.2,
-      attack: 0.004,
+      freqEnd: 860,
+      duration: 0.08,
+      peak: 0.36,
+      attack: 0.003,
     });
+    this.recordScheduleLatency('turn_change', audio.startPerf);
   }
 
   public playLose(): void {
@@ -888,10 +1073,11 @@ export class SoundEngine {
         freqEnd: freq * 0.96,
         delay: idx * 0.09,
         duration: 0.24,
-        peak: 0.24,
-        attack: 0.008,
+        peak: 0.42,
+        attack: 0.006,
       });
     });
+    this.recordScheduleLatency('lose', audio.startPerf);
   }
 
   // ==================== Individual Game & Tabletop Sounds ====================
@@ -904,9 +1090,10 @@ export class SoundEngine {
       freqStart: 780,
       freqEnd: 520,
       duration: 0.054,
-      peak: 0.26,
-      attack: 0.003,
+      peak: 0.44,
+      attack: 0.002,
     });
+    this.recordScheduleLatency('tap', audio.startPerf);
   }
 
   public playDigitClick(): void {
@@ -917,9 +1104,10 @@ export class SoundEngine {
       freqStart: 1040,
       freqEnd: 840,
       duration: 0.034,
-      peak: 0.19,
-      attack: 0.003,
+      peak: 0.34,
+      attack: 0.002,
     });
+    this.recordScheduleLatency('digit_click', audio.startPerf);
   }
 
   public playPencilStroke(): void {
@@ -930,8 +1118,9 @@ export class SoundEngine {
       freqEnd: 2250,
       q: 1.6,
       duration: 0.13,
-      peak: 0.36,
+      peak: 0.56,
     });
+    this.recordScheduleLatency('pencil_stroke', audio.startPerf);
   }
 
   public playPencilDraw(intensity = 0.7): void {
@@ -943,7 +1132,7 @@ export class SoundEngine {
       freqEnd: 2100 + clamped * 550,
       q: 1.35,
       duration: 0.13 + clamped * 0.14,
-      peak: 0.28 * clamped,
+      peak: 0.44 * clamped,
     });
     this.playFilteredNoise(audio.ctx, audio.out, this.pencilBuffer, {
       freqStart: 1650 + clamped * 320,
@@ -951,8 +1140,9 @@ export class SoundEngine {
       q: 1.6,
       delay: 0.11,
       duration: 0.14,
-      peak: 0.2 * clamped,
+      peak: 0.34 * clamped,
     });
+    this.recordScheduleLatency('pencil_stroke', audio.startPerf);
   }
 
   public playBoxClaim(): void {
@@ -963,7 +1153,7 @@ export class SoundEngine {
       freqStart: 587.33,
       freqEnd: 620,
       duration: 0.11,
-      peak: 0.3,
+      peak: 0.48,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
@@ -971,8 +1161,9 @@ export class SoundEngine {
       freqEnd: 920,
       delay: 0.05,
       duration: 0.16,
-      peak: 0.3,
+      peak: 0.48,
     });
+    this.recordScheduleLatency('box_claim', audio.startPerf);
   }
 
   public playCardFlip(): void {
@@ -983,7 +1174,7 @@ export class SoundEngine {
       freqEnd: 2400,
       q: 1.1,
       duration: 0.085,
-      peak: 0.21,
+      peak: 0.36,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
@@ -991,8 +1182,9 @@ export class SoundEngine {
       freqEnd: 780,
       delay: 0.015,
       duration: 0.052,
-      peak: 0.18,
+      peak: 0.32,
     });
+    this.recordScheduleLatency('card_flip', audio.startPerf);
   }
 
   public playMatchPop(): void {
@@ -1003,7 +1195,7 @@ export class SoundEngine {
       freqStart: 460,
       freqEnd: 920,
       duration: 0.082,
-      peak: 0.28,
+      peak: 0.46,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
@@ -1011,8 +1203,9 @@ export class SoundEngine {
       freqEnd: 1174.66,
       delay: 0.045,
       duration: 0.11,
-      peak: 0.25,
+      peak: 0.42,
     });
+    this.recordScheduleLatency('match_pop', audio.startPerf);
   }
 
   public playBubblePop(): void {
@@ -1023,9 +1216,10 @@ export class SoundEngine {
       freqStart: 380,
       freqEnd: 760,
       duration: 0.068,
-      peak: 0.24,
-      attack: 0.004,
+      peak: 0.42,
+      attack: 0.003,
     });
+    this.recordScheduleLatency('bubble_pop', audio.startPerf);
   }
 
   public playTileSlide(): void {
@@ -1036,15 +1230,16 @@ export class SoundEngine {
       freqEnd: 1450,
       q: 1.5,
       duration: 0.078,
-      peak: 0.19,
+      peak: 0.34,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 340,
       freqEnd: 480,
       duration: 0.056,
-      peak: 0.16,
+      peak: 0.3,
     });
+    this.recordScheduleLatency('tile_slide', audio.startPerf);
   }
 
   public playHighTile(): void {
@@ -1057,9 +1252,10 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.055,
         duration: 0.18,
-        peak: 0.28,
+        peak: 0.46,
       });
     });
+    this.recordScheduleLatency('high_tile', audio.startPerf);
   }
 
   public playSwoosh(): void {
@@ -1070,15 +1266,16 @@ export class SoundEngine {
       freqEnd: 2100,
       q: 1.0,
       duration: 0.13,
-      peak: 0.25,
+      peak: 0.42,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
       freqStart: 360,
       freqEnd: 640,
       duration: 0.12,
-      peak: 0.21,
+      peak: 0.36,
     });
+    this.recordScheduleLatency('swoosh', audio.startPerf);
   }
 
   public playSuccess(): void {
@@ -1091,22 +1288,22 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.055,
         duration: 0.19,
-        peak: 0.29,
+        peak: 0.46,
       });
     });
+    this.recordScheduleLatency('success', audio.startPerf);
   }
 
   public playSoftFail(): void {
     const audio = this.getOutputContext('soft_fail');
     if (!audio) return;
-    // Soft rounded descending dual tone — never harsh sawtooth or booming bass
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
       freqStart: 330,
       freqEnd: 245,
       duration: 0.12,
-      peak: 0.24,
-      attack: 0.008,
+      peak: 0.42,
+      attack: 0.006,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
@@ -1114,9 +1311,10 @@ export class SoundEngine {
       freqEnd: 210,
       delay: 0.06,
       duration: 0.14,
-      peak: 0.22,
-      attack: 0.008,
+      peak: 0.38,
+      attack: 0.006,
     });
+    this.recordScheduleLatency('soft_fail', audio.startPerf);
   }
 
   public playDraw(): void {
@@ -1126,15 +1324,16 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 440,
       duration: 0.12,
-      peak: 0.25,
+      peak: 0.42,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 523.25,
       delay: 0.08,
       duration: 0.16,
-      peak: 0.24,
+      peak: 0.4,
     });
+    this.recordScheduleLatency('draw', audio.startPerf);
   }
 
   public playRoundComplete(): void {
@@ -1147,9 +1346,10 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.06,
         duration: 0.2,
-        peak: 0.27,
+        peak: 0.44,
       });
     });
+    this.recordScheduleLatency('round_complete', audio.startPerf);
   }
 
   public playBingoBall(): void {
@@ -1160,17 +1360,18 @@ export class SoundEngine {
       freqStart: 720,
       freqEnd: 460,
       duration: 0.075,
-      peak: 0.27,
-      attack: 0.004,
+      peak: 0.44,
+      attack: 0.003,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
       freqStart: 960,
       delay: 0.025,
       duration: 0.06,
-      peak: 0.16,
+      peak: 0.28,
       attack: 0.003,
     });
+    this.recordScheduleLatency('bingo_ball', audio.startPerf);
   }
 
   public playLineComplete(): void {
@@ -1183,9 +1384,10 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.045,
         duration: 0.18,
-        peak: 0.27,
+        peak: 0.44,
       });
     });
+    this.recordScheduleLatency('line_complete', audio.startPerf);
   }
 
   public playVictory(): void {
@@ -1198,9 +1400,10 @@ export class SoundEngine {
         freqStart: freq,
         delay: i * 0.065,
         duration: 0.32,
-        peak: 0.31,
+        peak: 0.48,
       });
     });
+    this.recordScheduleLatency('victory', audio.startPerf);
   }
 
   // ==================== Fantasy World & Enhanced Gameplay Cues ====================
@@ -1213,9 +1416,10 @@ export class SoundEngine {
       freqStart: 880,
       freqEnd: 1174.66,
       duration: 0.055,
-      peak: 0.09,
-      attack: 0.004,
+      peak: 0.28,
+      attack: 0.003,
     });
+    this.recordScheduleLatency('dot_select', audio.startPerf);
   }
 
   public playLineEnergy(): void {
@@ -1372,31 +1576,14 @@ export class SoundEngine {
   public playGlassCrack(): void {
     const audio = this.getOutputContext('glass_crack');
     if (!audio) return;
-    // Mild, short (~100ms) realistic hairline fracture tick + delicate high harmonic glint
-    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
-      freqStart: 3600,
-      freqEnd: 5800,
-      q: 3.1,
-      duration: 0.055,
-      peak: 0.18,
-    });
-    this.playTone(audio.ctx, audio.out, {
-      type: 'sine',
-      freqStart: 2637.02,
-      freqEnd: 2489.02,
-      duration: 0.095,
-      peak: 0.11,
-      attack: 0.002,
-    });
-    this.playTone(audio.ctx, audio.out, {
-      type: 'sine',
-      freqStart: 4186.01,
-      freqEnd: 3951.07,
-      delay: 0.016,
+    // Single prewarmed dry micro-crack buffer: immediate onset, subtle natural texture,
+    // no shatter debris, no ringing bells, no explosion or reverb.
+    this.playBufferDirect(audio.ctx, audio.out, this.glassCrackBuffer, {
+      peak: 0.34,
+      rate: 0.97 + Math.random() * 0.08,
       duration: 0.075,
-      peak: 0.07,
-      attack: 0.002,
     });
+    this.recordScheduleLatency('glass_crack', audio.startPerf);
   }
 
   public playTreasureUnlock(): void {

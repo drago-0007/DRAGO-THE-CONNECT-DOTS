@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import type {
+  BlackFireFxEvent,
   GameId,
   OnlinePlayerSummary,
   RoomAvatarUpdatedPayload,
@@ -49,6 +50,7 @@ export interface SocketClientCallbacks {
   onLifecycleState?: (state: MultiplayerLifecycleState, detail?: string | null) => void;
   onRoomState?: (room: RoomViewState) => void;
   onAvatarUpdated?: (payload: RoomAvatarUpdatedPayload) => void;
+  onFxEvent?: (event: BlackFireFxEvent) => void;
   onHostLeft?: (payload: RoomHostLeftPayload) => void;
   onPlayerLeft?: (payload: RoomPlayerLeftPayload) => void;
   onRoomClosed?: (payload: RoomClosedPayload) => void;
@@ -479,6 +481,11 @@ export class DragoSocketClient {
       this.callbacks.onAvatarUpdated?.(payload);
     });
 
+    socket.on('room:fx_event', (event: BlackFireFxEvent) => {
+      if (!event || !event.eventId || !event.kind || !event.tier) return;
+      this.callbacks.onFxEvent?.(event);
+    });
+
     socket.on('room:host_left', (payload: RoomHostLeftPayload) => {
       if (this.activeSessionId && payload.sessionId && payload.sessionId !== this.activeSessionId) {
         if (this.activeRoomCode && payload.code !== this.activeRoomCode) return;
@@ -863,6 +870,15 @@ export class DragoSocketClient {
     const rtt = Math.max(0, Math.round((t1 - t0) * 10) / 10);
     this.lastRttMs = rtt;
     return rtt;
+  }
+
+  public async sendFxEvent(
+    kind: 'identity_reveal' | 'founder_interact'
+  ): Promise<SocketAck<{ event?: BlackFireFxEvent | null }>> {
+    if (!this.socket?.connected) {
+      return { ok: false, error: 'Not connected to multiplayer server.' };
+    }
+    return this.emitWithAck('fx:event', { kind }, 4000);
   }
 
   public async sendInvite(targetPlayerId: string, roomCode: string): Promise<SocketAck> {
