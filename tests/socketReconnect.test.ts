@@ -6,19 +6,22 @@ import { io as ioClient } from 'socket.io-client';
 import type { AddressInfo } from 'node:net';
 
 describe('Socket.IO Reconnection & Proxy-Safe Transport Fixes', () => {
-  it('uses polling-first transport order on both client and server', () => {
+  it('uses websocket-first transport with tryAllTransports fallback on client and server', () => {
     const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
     const clientSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/socketClient.ts'), 'utf8');
 
-    expect(serverSrc).toContain("transports: ['polling', 'websocket']");
-    expect(clientSrc).toContain("transports: ['polling', 'websocket']");
-    expect(clientSrc).toContain('timeout: 25_000');
+    expect(serverSrc).toContain("transports: ['websocket', 'polling']");
+    expect(clientSrc).toContain("transports: ['websocket', 'polling']");
+    expect(clientSrc).toContain('tryAllTransports: true');
+    expect(clientSrc).toContain('timeout: 20_000');
   });
 
-  it('keeps transient errors in reconnecting state instead of flickering offline/failed', () => {
+  it('shows real connection errors on every retry and falls back cleanly from failing same-origin to Render', () => {
     const clientSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/socketClient.ts'), 'utf8');
     expect(clientSrc).toContain('const maxSilentRetries = 5;');
-    expect(clientSrc).toContain('if (this.connectFailures >= maxSilentRetries)');
+    expect(clientSrc).toContain('formatSocketError(err)');
+    expect(clientSrc).toContain('(${formattedError}). Retrying');
+    expect(clientSrc).toContain('openSocketTo(DEFAULT_PUBLIC_SERVER_URL)');
     expect(clientSrc).toContain('this.pendingRegister = null;');
     expect(clientSrc).not.toContain("this.setState(\n          'offline',");
   });

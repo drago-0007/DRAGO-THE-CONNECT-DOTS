@@ -15,7 +15,7 @@ import {
   type RoomHostLeftPayload,
   type RoomPlayerLeftPayload,
 } from '../../shared/multiplayerLifecycle.ts';
-import { getServerBaseUrl } from './networkConfig.ts';
+import { DEFAULT_PUBLIC_SERVER_URL, getServerBaseUrl } from './networkConfig.ts';
 
 export type SocketConnectionState =
   | 'idle'
@@ -128,9 +128,37 @@ function generateActionId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function formatSocketError(err: unknown): string {
+  if (!err || typeof err !== 'object') return 'Connection error';
+  const e = err as { message?: unknown; description?: unknown; type?: unknown };
+  const parts: string[] = [];
+  if (typeof e.message === 'string' && e.message.trim()) {
+    parts.push(e.message.trim());
+  }
+  const desc = e.description;
+  if (typeof desc === 'number') {
+    parts.push(`HTTP ${desc}`);
+  } else if (typeof desc === 'string' && desc.trim() && desc.trim() !== e.message) {
+    parts.push(desc.trim().slice(0, 60));
+  } else if (
+    desc &&
+    typeof desc === 'object' &&
+    'status' in desc &&
+    typeof (desc as { status?: unknown }).status === 'number'
+  ) {
+    parts.push(`HTTP ${(desc as { status: number }).status}`);
+  }
+  if (parts.length === 0 && typeof e.type === 'string' && e.type.trim()) {
+    parts.push(e.type.trim());
+  }
+  return (parts.join(' · ') || 'Connection error').slice(0, 140);
+}
+
 export class DragoSocketClient {
   private socket: Socket | null = null;
   private socketBaseUrl: string | null = null;
+  private usingFallbackUrl = false;
+  private fallbackAttempted = false;
   private callbacks: SocketClientCallbacks = {};
   private lastIdentity: SocketRegisterIdentity | null = null;
   private connState: SocketConnectionState = 'idle';
@@ -183,6 +211,9 @@ export class DragoSocketClient {
   }
 
   public getActiveServerUrl(): string {
+    if (this.usingFallbackUrl && this.socketBaseUrl) {
+      return this.socketBaseUrl;
+    }
     return getServerBaseUrl();
   }
 
@@ -292,40 +323,62 @@ export class DragoSocketClient {
 
   public ensureConnected(): Socket | null {
     if (typeof window === 'undefined') return null;
-    const baseUrl = getServerBaseUrl();
+    const configuredUrl = getServerBaseUrl();
 
-    // If the user changed the configured server URL, recreate the socket cleanly
-    if (this.socket && this.socketBaseUrl !== baseUrl) {
+    // If the user explicitly changed the configured server URL, reset fallback and recreate cleanly
+    if (this.socket && !this.usingFallbackUrl && this.socketBaseUrl !== configuredUrl) {
+      this.teardownSocket();
+      this.fallbackAttempted = false;
+    } else if (this.socket && this.usingFallbackUrl && configuredUrl !== '') {
+      // User configured a custom URL while on fallback — switch to their explicit URL
+      this.teardownSocket();
+      this.usingFallbackUrl = false;
+      this.fallbackAttempted = false;
+    }
+
+    if (this.socket) {
+      if (!this.socket.connected && !this.socket.active) {
+        this.setState(
+          'connecting',
+          `Connecting to ${this.socketBaseUrl || 'Demon Castle server'}...`
+        );
+        this.socket.connect();
+      }
+      return this.socket;
+    }
+
+    const activeUrl = this.usingFallbackUrl ? DEFAULT_PUBLIC_SERVER_URL : configuredUrl;
+    return this.openSocketTo(activeUrl);
+  }
+
+  private teardownSocket(): void {
+    if (this.socket) {
       this.socket.io.removeAllListeners();
       this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;
       this.socketBaseUrl = null;
     }
+  }
 
-    if (this.socket) {
-      if (!this.socket.connected && !this.socket.active) {
-        this.setState('connecting', 'Connecting to Demon Castle server...');
-        this.socket.connect();
-      }
-      return this.socket;
-    }
-
+  private openSocketTo(baseUrl: string): Socket {
     const target = baseUrl || undefined; // undefined connects to same origin in browser
+    const displayTarget = baseUrl || 'same-origin server';
     this.socketBaseUrl = baseUrl;
     this.connectFailures = 0;
 
-    this.setState('connecting', 'Connecting to Demon Castle server...');
+    this.setState('connecting', `Connecting to ${displayTarget}...`);
 
     const socket = io(target, {
       path: '/socket.io',
-      transports: ['polling', 'websocket'],
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 6000,
-      timeout: 25_000,
+      timeout: 20_000,
     });
 
     const maxSilentRetries = 5;
@@ -345,43 +398,58 @@ export class DragoSocketClient {
       if (reason === 'io client disconnect') {
         this.setState('disconnected', null);
       } else {
-        this.setState('reconnecting', 'Connection lost. Reconnecting to server...');
+        this.setState('reconnecting', `Connection lost (${reason || 'unknown'}). Reconnecting to ${displayTarget}...`);
       }
     });
 
     socket.io.on('reconnect_attempt', () => {
       if (this.connectFailures < maxSilentRetries) {
         const nextAttempt = this.connectFailures + 1;
+        const errHint = this.lastError ? ` — ${this.lastError}` : '';
         this.setState(
           'reconnecting',
-          baseUrl
-            ? `Connecting to ${baseUrl}... Retrying (${nextAttempt}/${maxSilentRetries}).`
-            : `Reconnecting to server... (${nextAttempt}/${maxSilentRetries})`
+          `Reconnecting to ${displayTarget} (${nextAttempt}/${maxSilentRetries})${errHint}`
         );
       }
     });
 
     socket.io.on('reconnect_failed', () => {
-      this.setState('failed', 'Unable to reconnect to the multiplayer server.');
+      const errHint = this.lastError ? ` (${this.lastError})` : '';
+      this.setState('failed', `Unable to reconnect to ${displayTarget}${errHint}.`);
     });
 
     socket.on('connect_error', (err) => {
       this.connectFailures += 1;
-      this.lastError = err?.message ? String(err.message).slice(0, 120) : 'Connection error';
-      const reason = err?.message ? ` (${err.message})` : '';
+      const formattedError = formatSocketError(err);
+      this.lastError = formattedError;
+
+      // On web when no custom/env server URL is set, if same-origin Socket.IO fails twice
+      // (e.g., preview proxy blocking polling/WS or static hosting with no backend),
+      // switch cleanly to the verified production server URL.
+      if (
+        !baseUrl &&
+        !this.usingFallbackUrl &&
+        !this.fallbackAttempted &&
+        DEFAULT_PUBLIC_SERVER_URL &&
+        this.connectFailures >= 2
+      ) {
+        this.fallbackAttempted = true;
+        this.usingFallbackUrl = true;
+        this.teardownSocket();
+        this.lastError = `same-origin failed: ${formattedError}`;
+        this.openSocketTo(DEFAULT_PUBLIC_SERVER_URL);
+        return;
+      }
+
       if (this.connectFailures >= maxSilentRetries) {
         this.setState(
           'failed',
-          baseUrl
-            ? `Could not reach ${baseUrl}${reason}. Check your internet connection or tap Retry.`
-            : `Live room server unreachable${reason}. Tap Retry, or play Offline, vs DotBot, or Direct P2P.`
+          `Could not reach ${displayTarget} (${formattedError}). Tap Retry, or play Offline, vs DotBot, or Direct P2P.`
         );
       } else {
         this.setState(
           'reconnecting',
-          baseUrl
-            ? `Server is waking up or unreachable. Retrying (${this.connectFailures}/${maxSilentRetries})...`
-            : `Reconnecting to live room server (${this.connectFailures}/${maxSilentRetries})...`
+          `Connection to ${displayTarget} failed (${formattedError}). Retrying (${this.connectFailures}/${maxSilentRetries})...`
         );
       }
     });
@@ -467,14 +535,11 @@ export class DragoSocketClient {
 
   public reconnectWithCurrentUrl(): Socket | null {
     this.pendingRegister = null;
-    if (this.socket) {
-      this.socket.io.removeAllListeners();
-      this.socket.removeAllListeners();
-      this.socket.disconnect();
-      this.socket = null;
-      this.socketBaseUrl = null;
-    }
+    this.usingFallbackUrl = false;
+    this.fallbackAttempted = false;
+    this.teardownSocket();
     this.connectFailures = 0;
+    this.lastError = null;
     return this.ensureConnected();
   }
 
@@ -748,13 +813,9 @@ export class DragoSocketClient {
     this.pendingRegister = null;
     this.activeRoomCode = null;
     this.activeSessionId = null;
-    if (this.socket) {
-      this.socket.io.removeAllListeners();
-      this.socket.removeAllListeners();
-      this.socket.disconnect();
-      this.socket = null;
-      this.socketBaseUrl = null;
-    }
+    this.usingFallbackUrl = false;
+    this.fallbackAttempted = false;
+    this.teardownSocket();
     this.setState('idle', null);
   }
 }

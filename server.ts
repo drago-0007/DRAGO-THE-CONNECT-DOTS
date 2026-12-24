@@ -126,7 +126,7 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
 
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
-    transports: ['polling', 'websocket'],
+    transports: ['websocket', 'polling'],
     allowEIO3: false,
     pingInterval: 20_000,
     pingTimeout: 25_000,

@@ -901,7 +901,7 @@ export function ServerRoomsPanel({
           <span className="inline-flex items-center gap-2 min-w-0">
             <Server className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span className="truncate">
-              Server: {getServerBaseUrl() || 'Same Origin (Web)'}
+              Server: {socketClient.getActiveServerUrl() || 'Same Origin (Web)'}
             </span>
           </span>
           {serverSettingsOpen ? (
