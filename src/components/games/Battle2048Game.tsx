@@ -117,7 +117,12 @@ export function Battle2048Game({ room, state, onAction }: Battle2048GameProps) {
   }, [canPlay, sendMove]);
 
   return (
-    <div className={isSolo ? 'max-w-lg mx-auto' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start'}>
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="2048"
+      className={isSolo ? 'max-w-lg mx-auto' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start'}
+    >
       <div className={`${isSolo ? '' : 'lg:col-span-7 '}paper-card bg-graph-sheet p-4 sm:p-6 space-y-4 sm:space-y-5`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

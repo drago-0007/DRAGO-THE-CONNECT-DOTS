@@ -31,6 +31,7 @@ import {
 import { DotBotFace } from '../DotBotFace.tsx';
 import { FounderBadge } from '../FounderBadge.tsx';
 import { soundEngine } from '../../utils/sound.ts';
+import { isAnimationSystemPaused, subscribeAnimationPaused } from '../../utils/animationController.ts';
 import {
   canonicalEdgeToDisplayDots,
   computeGridMetrics,
@@ -244,6 +245,16 @@ export function DotsAndBoxesGame({
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      if (paperCanvasRef.current) {
+        paperCanvasRef.current.width = 0;
+        paperCanvasRef.current.height = 0;
+        paperCanvasRef.current = null;
+      }
+      if (staticCanvasRef.current) {
+        staticCanvasRef.current.width = 0;
+        staticCanvasRef.current.height = 0;
+        staticCanvasRef.current = null;
+      }
     };
   }, []);
 
@@ -254,6 +265,7 @@ export function DotsAndBoxesGame({
     pointerY: number;
     snapTarget: DisplayDot | null;
     invalidTip: boolean;
+    cachedRect: DOMRect | null;
   } | null>(null);
 
   const strokeAnimsRef = useRef<Map<string, StrokeAnimation>>(new Map());
@@ -896,20 +908,19 @@ export function DotsAndBoxesGame({
         }
       }
 
-      if (hasActiveAnimations && (typeof document === 'undefined' || !document.hidden)) {
+      if (hasActiveAnimations && !isAnimationSystemPaused()) {
         rafId = requestAnimationFrame(renderFrame);
       }
     };
 
     const wake = () => {
       if (disposed || rafId !== 0) return;
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (isAnimationSystemPaused()) return;
       rafId = requestAnimationFrame(renderFrame);
     };
 
-    const onVisibilityChange = () => {
-      if (typeof document === 'undefined') return;
-      if (document.hidden) {
+    const unsubscribePause = subscribeAnimationPaused((paused) => {
+      if (paused) {
         if (rafId !== 0) {
           cancelAnimationFrame(rafId);
           rafId = 0;
@@ -917,15 +928,14 @@ export function DotsAndBoxesGame({
       } else {
         wake();
       }
-    };
+    });
 
-    document.addEventListener('visibilitychange', onVisibilityChange);
     wakeLoopRef.current = wake;
     wake();
 
     return () => {
       disposed = true;
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubscribePause();
       wakeLoopRef.current = () => {};
       if (rafId !== 0) {
         cancelAnimationFrame(rafId);
@@ -949,8 +959,8 @@ export function DotsAndBoxesGame({
     state.cols,
   ]);
 
-  const getLocalCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+  const getLocalCoords = (e: React.PointerEvent<HTMLCanvasElement>, cachedRect?: DOMRect | null) => {
+    const rect = cachedRect ?? e.currentTarget.getBoundingClientRect();
     return {
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
@@ -973,7 +983,8 @@ export function DotsAndBoxesGame({
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canDrawOnCanvas) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    const { x, y } = getLocalCoords(e);
+    const cachedRect = e.currentTarget.getBoundingClientRect();
+    const { x, y } = getLocalCoords(e, cachedRect);
     const touchedDot = findTouchedDot(x, y, metrics);
     if (!touchedDot) return;
 
@@ -986,6 +997,7 @@ export function DotsAndBoxesGame({
       pointerY: y,
       snapTarget: null,
       invalidTip: false,
+      cachedRect,
     };
     wakeLoopRef.current();
   };
@@ -993,7 +1005,7 @@ export function DotsAndBoxesGame({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = activeDragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
-    const { x, y } = getLocalCoords(e);
+    const { x, y } = getLocalCoords(e, drag.cachedRect);
     evaluatePatternDrag(x, y);
     wakeLoopRef.current();
   };
@@ -1006,7 +1018,7 @@ export function DotsAndBoxesGame({
     }
 
     if (!cancelled && canDrawOnCanvas) {
-      const { x, y } = getLocalCoords(e);
+      const { x, y } = getLocalCoords(e, drag.cachedRect);
       evaluatePatternDrag(x, y);
       if (drag.snapTarget) {
         const canonical = displayDotsToCanonicalEdge(
@@ -1071,7 +1083,12 @@ export function DotsAndBoxesGame({
   const showZoomControls = state.dotCount >= 100;
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B] flex flex-col lg:flex-row select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="dotsandboxes"
+      className="fixed inset-0 h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B] flex flex-col lg:flex-row select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+    >
       {/* Adaptive Top HUD on mobile / Left HUD panel on landscape desktop */}
       <aside className="shrink-0 bg-[#FFFDF9]/95 border-b-2 lg:border-b-0 lg:border-r-2 border-[#1E242B] px-2.5 sm:px-3 py-2 lg:w-72 lg:p-4 flex flex-col gap-2 lg:gap-3.5 z-20">
         {/* Top row on mobile: Turn badge + compact Zoom/Pause actions */}

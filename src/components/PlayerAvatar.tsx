@@ -96,6 +96,8 @@ export function PlayerAvatar({
       <img
         src={avatarUrl}
         alt={`${name} avatar`}
+        decoding="async"
+        loading="lazy"
         style={accentStyle}
         className={`${sizeBox} ${borderClass} object-cover shrink-0 bg-[#FFFDF9] ${className}`}
       />

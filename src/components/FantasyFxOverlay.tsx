@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import type { GraphicsQuality } from '../../shared/types.ts';
 import { getQualityBudget } from '../utils/animationLibrary.ts';
 import { DragonSprite } from './DragonSystem.tsx';
@@ -19,6 +19,19 @@ interface FantasyFxOverlayProps {
   className?: string;
 }
 
+const VICTORY_PALETTE = ['#F59E0B', '#BE123C', '#1D63B8', '#1E7F6B', '#A855F7', '#FDE047'] as const;
+
+const VICTORY_PARTICLES: readonly CSSProperties[] = Array.from({ length: 18 }).map((_, i) => {
+  const bg = VICTORY_PALETTE[i % VICTORY_PALETTE.length];
+  return {
+    left: `${6 + ((i * 19) % 88)}%`,
+    width: i % 3 === 0 ? '11px' : '9px',
+    height: i % 2 === 0 ? '11px' : '15px',
+    background: `radial-gradient(ellipse at center, ${bg} 0%, ${bg}cc 42%, transparent 74%)`,
+    animationDelay: `${(i % 6) * 0.14}s`,
+  };
+});
+
 /**
  * Reusable, non-blocking magical VFX overlay driven strictly by CSS transforms & opacity.
  * Automatically scales density for Low / Medium / High graphics tiers.
@@ -35,31 +48,18 @@ export const FantasyFxOverlay = memo(function FantasyFxOverlay({
 
   if (effect === 'victory-shower') {
     const count = Math.min(18, budget.fxBurstParticles);
-    const palette = ['#F59E0B', '#BE123C', '#1D63B8', '#1E7F6B', '#A855F7', '#FDE047'];
     return (
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
+        className={`pointer-events-none absolute inset-0 overflow-hidden fx-layer-contain ${className}`}
       >
-        {Array.from({ length: count }).map((_, i) => {
-          const left = `${6 + ((i * 19) % 88)}%`;
-          const delay = `${(i % 6) * 0.14}s`;
-          const bg = palette[i % palette.length];
-          return (
-            <span
-              key={i}
-              className="fantasy-victory-burst absolute top-2 rounded-sm"
-              style={{
-                left,
-                width: i % 3 === 0 ? '7px' : '5px',
-                height: i % 2 === 0 ? '7px' : '11px',
-                backgroundColor: bg,
-                boxShadow: `0 0 8px ${bg}`,
-                animationDelay: delay,
-              }}
-            />
-          );
-        })}
+        {VICTORY_PARTICLES.slice(0, count).map((particleStyle, i) => (
+          <span
+            key={i}
+            className="fantasy-victory-burst absolute top-2 rounded-sm"
+            style={particleStyle}
+          />
+        ))}
         {budget.enableVictoryDragon && (
           <DragonSprite
             variant="victory-entrance"

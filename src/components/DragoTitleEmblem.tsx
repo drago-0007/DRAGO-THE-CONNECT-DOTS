@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import type { GraphicsQuality } from '../../shared/types.ts';
 
 interface DragoTitleEmblemProps {
@@ -8,6 +8,30 @@ interface DragoTitleEmblemProps {
   quality?: GraphicsQuality;
   className?: string;
 }
+
+function buildEmbers(count: 2 | 4 | 6): readonly CSSProperties[] {
+  return Array.from({ length: count }).map((_, idx): CSSProperties => {
+    const even = idx % 2 === 0;
+    return {
+      left: `${14 + idx * (72 / Math.max(1, count - 1))}%`,
+      width: even ? '11px' : '9px',
+      height: even ? '11px' : '9px',
+      marginLeft: even ? '-3.5px' : '-3px',
+      marginBottom: even ? '-3.5px' : '-3px',
+      background: even
+        ? 'radial-gradient(circle, #EF4444 0%, rgba(220,38,38,0.5) 40%, transparent 72%)'
+        : 'radial-gradient(circle, #F59E0B 0%, rgba(245,158,11,0.5) 40%, transparent 72%)',
+      animationDelay: `${-idx * 1.4}s`,
+      animationDuration: `${4.8 + (idx % 3) * 0.9}s`,
+    };
+  });
+}
+
+const EMBERS_BY_COUNT: Record<2 | 4 | 6, readonly CSSProperties[]> = {
+  2: buildEmbers(2),
+  4: buildEmbers(4),
+  6: buildEmbers(6),
+};
 
 /**
  * Premium black & dark-red metallic DRAGO emblem with peeking dragon eyes,
@@ -52,26 +76,15 @@ export const DragoTitleEmblem = memo(function DragoTitleEmblem({
         </div>
       )}
 
-      {/* Drifting crimson embers around the crest */}
+      {/* Drifting crimson embers around the crest (radial-gradient halos replace box-shadow blurs) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-visible">
-        {Array.from({ length: emberCount }).map((_, idx) => {
-          const left = `${14 + idx * (72 / Math.max(1, emberCount - 1))}%`;
-          return (
-            <span
-              key={idx}
-              className="fantasy-ember absolute bottom-1 rounded-full"
-              style={{
-                left,
-                width: idx % 2 === 0 ? '4px' : '3px',
-                height: idx % 2 === 0 ? '4px' : '3px',
-                backgroundColor: idx % 2 === 0 ? '#EF4444' : '#F59E0B',
-                boxShadow: idx % 2 === 0 ? '0 0 8px #DC2626' : '0 0 6px #F59E0B',
-                animationDelay: `${-idx * 1.4}s`,
-                animationDuration: `${4.8 + (idx % 3) * 0.9}s`,
-              }}
-            />
-          );
-        })}
+        {EMBERS_BY_COUNT[emberCount].map((emberStyle, idx) => (
+          <span
+            key={idx}
+            className="fantasy-ember fx-layer-contain absolute bottom-1 rounded-full"
+            style={emberStyle}
+          />
+        ))}
       </div>
 
       {/* Main SVG Dragon-Winged Metallic Crest */}
@@ -94,13 +107,6 @@ export const DragoTitleEmblem = memo(function DragoTitleEmblem({
             <stop offset="60%" stopColor="#7F1D1D" />
             <stop offset="100%" stopColor="#991B1B" stopOpacity="0.88" />
           </linearGradient>
-          <filter id="drago-crimson-edge" x="-25%" y="-35%" width="150%" height="170%">
-            <feDropShadow dx="0" dy="0" stdDeviation="2.6" floodColor="#DC2626" floodOpacity="0.72" />
-            <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#111827" floodOpacity="0.55" />
-          </filter>
-          <filter id="drago-eye-glow" x="-80%" y="-80%" width="260%" height="260%">
-            <feDropShadow dx="0" dy="0" stdDeviation="2.8" floodColor="#EF4444" floodOpacity="0.95" />
-          </filter>
         </defs>
 
         {/* Left sweeping dragon wing behind title */}
@@ -159,7 +165,10 @@ export const DragoTitleEmblem = memo(function DragoTitleEmblem({
             strokeLinejoin="round"
             opacity="0.9"
           />
-          <g className="drago-eye-blink" filter="url(#drago-eye-glow)">
+          <g className="drago-eye-blink">
+            {/* Layered halo replaces expensive SVG Gaussian blur filter during blink */}
+            <path d="M-21 10 Q-14 5 -7 11 Q-14 14 -21 10 Z" fill="#EF4444" fillOpacity="0.35" stroke="#EF4444" strokeOpacity="0.32" strokeWidth="4" strokeLinejoin="round" />
+            <path d="M7 11 Q14 5 21 10 Q14 14 7 11 Z" fill="#EF4444" fillOpacity="0.35" stroke="#EF4444" strokeOpacity="0.32" strokeWidth="4" strokeLinejoin="round" />
             <path d="M-21 10 Q-14 5 -7 11 Q-14 14 -21 10 Z" fill="#EF4444" />
             <path d="M7 11 Q14 5 21 10 Q14 14 7 11 Z" fill="#EF4444" />
             <line x1="-14" y1="8" x2="-14" y2="12" stroke="#111827" strokeWidth="1.4" strokeLinecap="round" />
@@ -167,7 +176,25 @@ export const DragoTitleEmblem = memo(function DragoTitleEmblem({
           </g>
         </g>
 
-        {/* Metallic Black & Dark-Red DRAGO Wordmark */}
+        {/* Metallic Black & Dark-Red DRAGO Wordmark (layered drop shadow + crimson edge halo, zero SVG filter stall) */}
+        <text
+          x="210"
+          y="80"
+          textAnchor="middle"
+          fontFamily="'Cinzel', Georgia, serif"
+          fontSize="58"
+          fontWeight="900"
+          letterSpacing="8"
+          fill="#111827"
+          fillOpacity="0.28"
+          stroke="#DC2626"
+          strokeOpacity="0.32"
+          strokeWidth="6.5"
+          paintOrder="stroke fill"
+          aria-hidden="true"
+        >
+          DRAGO
+        </text>
         <text
           x="210"
           y="78"
@@ -180,7 +207,6 @@ export const DragoTitleEmblem = memo(function DragoTitleEmblem({
           stroke="#EF4444"
           strokeWidth="1.45"
           paintOrder="stroke fill"
-          filter="url(#drago-crimson-edge)"
         >
           DRAGO
         </text>

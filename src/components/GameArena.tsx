@@ -217,7 +217,13 @@ export const GameArena = memo(function GameArena({
   );
 
   return (
-    <div className="space-y-5 animate-paper-settle">
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-active-match="true"
+      data-game-id={room.gameId}
+      className="game-arena-root space-y-5 animate-paper-settle"
+    >
       {/* Compact Notebook Room Header */}
       <div className="paper-card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

@@ -341,6 +341,8 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
             </div>
             <button
               type="button"
+              data-glass-surface="approved"
+              data-glass-profile="cta-button"
               onClick={() => {
                 soundEngine.playMenuOpen();
                 onOpenAppearance();
@@ -470,6 +472,8 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="modal-button"
                 onClick={handleResetDraft}
                 className="paper-btn px-3.5 py-2 bg-[#FFFDF9]/55 hover:bg-[#FFFDF9] text-[#1E242B] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
               >
@@ -478,6 +482,8 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
               </button>
               <button
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="modal-button"
                 onClick={handleRestoreDefaults}
                 className="paper-btn px-3.5 py-2 bg-[#FEF3C7]/85 hover:bg-[#FDE68A] text-[#92400E] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
               >
@@ -486,6 +492,8 @@ export function SettingsView({ settings, onChange, onOpenAppearance, onReplayInt
               </button>
               <button
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="cta-button"
                 onClick={handleApplyColors}
                 className="paper-btn px-4 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[42px]"
               >

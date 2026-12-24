@@ -7,6 +7,12 @@ import {
   type GlassFracturePoint,
   type GlassFractureStyle,
 } from '../utils/glassFractureEngine.ts';
+import {
+  resolveApprovedGlassSurface,
+  resolveGlassComponentProfile,
+  type GlassComponentProfile,
+} from '../utils/glassSurfacePolicy.ts';
+import { isAnimationSystemPaused, subscribeAnimationPaused } from '../utils/animationController.ts';
 
 export const GLASS_CRACK_TIMING_MS = {
   impactEnd: 150,
@@ -33,20 +39,6 @@ export const GLASS_CRACK_PATTERNS: readonly GlassFracturePlan[] = [
   generateGlassFracturePlan({ localX: 18, localY: 110, width: 220, height: 220, seed: 202, forceStyle: 'asymmetric-edge' }),
   generateGlassFracturePlan({ localX: 18, localY: 18, width: 220, height: 220, seed: 303, forceStyle: 'corner-impact' }),
 ];
-
-const GLASS_TARGET_SELECTOR = [
-  'button:not(:disabled)',
-  '[role="button"]:not([aria-disabled="true"])',
-  '[role="tab"]',
-  'a[href]',
-  'summary',
-  '.glass-game-card',
-  '.paper-card',
-  '.paper-card-soft',
-  '.glass-surface',
-  '[data-glass-interactive="true"]',
-  'canvas',
-].join(', ');
 
 const VOID_TAGS = new Set(['CANVAS', 'IMG', 'INPUT', 'TEXTAREA', 'SELECT', 'VIDEO', 'SVG', 'BR', 'HR']);
 
@@ -123,99 +115,181 @@ export function createGlassCrack(
 }
 
 function findEligibleGlassSurface(target: EventTarget | null): HTMLElement | null {
-  if (!(target instanceof Element)) return null;
-  if (target.closest('[data-glass-crack-ignore="true"]')) return null;
-  const matched = target.closest(GLASS_TARGET_SELECTOR);
-  if (!(matched instanceof HTMLElement)) return null;
-  if (matched instanceof HTMLButtonElement && matched.disabled) return null;
-  if (matched.getAttribute('aria-disabled') === 'true') return null;
-  return matched;
+  if (typeof document === 'undefined') return null;
+  const rootEl =
+    document.querySelector('[data-glass-context]') ?? document.documentElement;
+  const rootContext = rootEl.getAttribute('data-glass-context');
+  return resolveApprovedGlassSurface(target, rootContext);
 }
 
+const LIGHT_X = -0.64;
+const LIGHT_Y = -0.77;
+
 /**
- * Progressive polyline or exact quadratic Bezier (de Casteljau) stroke helper.
+ * Samples a progressive polyline or quadratic Bezier curve into discrete points up to `progress`.
  */
-function strokePartialPath(
-  ctx: CanvasRenderingContext2D,
+function samplePartialPoints(
   points: GlassFracturePoint[],
   isArc: boolean,
-  progress: number,
-  offsetX: number,
-  offsetY: number
-): void {
-  if (points.length < 2 || progress <= 0.01) return;
+  progress: number
+): GlassFracturePoint[] {
+  if (points.length < 2 || progress <= 0.01) return [];
+  const tMax = Math.min(1, progress);
 
-  ctx.beginPath();
   if (isArc && points.length === 3) {
     const [p0, p1, p2] = points;
-    const t = Math.min(1, progress);
-    const q0x = p0.x + (p1.x - p0.x) * t;
-    const q0y = p0.y + (p1.y - p0.y) * t;
-    const q1x = p1.x + (p2.x - p1.x) * t;
-    const q1y = p1.y + (p2.y - p1.y) * t;
-    const endX = q0x + (q1x - q0x) * t;
-    const endY = q0y + (q1y - q0y) * t;
-    ctx.moveTo(p0.x + offsetX, p0.y + offsetY);
-    ctx.quadraticCurveTo(q0x + offsetX, q0y + offsetY, endX + offsetX, endY + offsetY);
-    ctx.stroke();
-    return;
+    const steps = 6;
+    const out: GlassFracturePoint[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * tMax;
+      const omt = 1 - t;
+      out.push({
+        x: omt * omt * p0.x + 2 * omt * t * p1.x + t * t * p2.x,
+        y: omt * omt * p0.y + 2 * omt * t * p1.y + t * t * p2.y,
+      });
+    }
+    return out;
   }
 
   const totalSegs = points.length - 1;
-  const scaled = Math.min(totalSegs, totalSegs * progress);
+  const scaled = Math.min(totalSegs, totalSegs * tMax);
   const fullSegs = Math.floor(scaled);
   const frac = scaled - fullSegs;
-
-  ctx.moveTo(points[0].x + offsetX, points[0].y + offsetY);
+  const out: GlassFracturePoint[] = [points[0]];
   for (let i = 1; i <= fullSegs; i++) {
-    ctx.lineTo(points[i].x + offsetX, points[i].y + offsetY);
+    out.push(points[i]);
   }
   if (frac > 0 && fullSegs < totalSegs) {
     const a = points[fullSegs];
     const b = points[fullSegs + 1];
-    ctx.lineTo(a.x + (b.x - a.x) * frac + offsetX, a.y + (b.y - a.y) * frac + offsetY);
+    out.push({
+      x: a.x + (b.x - a.x) * frac,
+      y: a.y + (b.y - a.y) * frac,
+    });
   }
-  ctx.stroke();
+  return out;
 }
 
 /**
- * Renders one realistic, completely transparent glass fracture inside a local
- * element-attached canvas. Because the canvas lives inside the element itself,
- * Chromium's GPU compositor moves it pixel-locked with the element on every scroll frame.
+ * Draws a physically realistic tapered fracture wall (thicker near impact/junction,
+ * fading to a razor hairline at far tips instead of uniform lightning-like strokes).
+ */
+function strokeTaperedWall(
+  ctx: CanvasRenderingContext2D,
+  pts: GlassFracturePoint[],
+  baseWidth: number,
+  taperStart: number,
+  taperEnd: number,
+  offsetX: number,
+  offsetY: number
+): void {
+  const count = pts.length;
+  if (count < 2) return;
+  for (let i = 0; i < count - 1; i++) {
+    const u = (i + 0.5) / (count - 1);
+    const w = Math.max(0.28, baseWidth * (taperStart + (taperEnd - taperStart) * u));
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(pts[i].x + offsetX, pts[i].y + offsetY);
+    ctx.lineTo(pts[i + 1].x + offsetX, pts[i + 1].y + offsetY);
+    ctx.stroke();
+  }
+}
+
+/**
+ * Draws the subtle glossy internal cleavage wall visible between the front and back
+ * surfaces of a fractured pane of glass.
+ */
+function fillCleavageRibbon(
+  ctx: CanvasRenderingContext2D,
+  pts: GlassFracturePoint[],
+  depthX: number,
+  depthY: number,
+  fillStyle: string
+): void {
+  if (pts.length < 2) return;
+  ctx.fillStyle = fillStyle;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo(pts[i].x, pts[i].y);
+  }
+  for (let i = pts.length - 1; i >= 0; i--) {
+    ctx.lineTo(pts[i].x + depthX, pts[i].y + depthY);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function traceClosedPolygon(ctx: CanvasRenderingContext2D, points: GlassFracturePoint[]): void {
+  if (points.length < 3) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Renders one physically grounded transparent broken-glass pane inside a local
+ * element-attached canvas.
+ *
+ * Optics pipeline:
+ *   1. True clipped live-pixel refraction on <canvas> / <img> surfaces (safe try/catch).
+ *   2. Closed tilted shard plates with sharp opposing Fresnel reflection bands &
+ *      soft-light contrast modulation (zero black/gray fills — red stays red, blue stays blue).
+ *   3. Double-walled tapered cleavage cracks with soda-lime float-glass thickness parallax.
+ *   4. Authentic irregular Hertzian micro-spall impact cone + crushed-silica specks.
+ *
+ * Natural timing:
+ *   - 0–150 ms:    Immediate impact cone + Frame-0 fracture stubs (no delay)
+ *   - 150–650 ms:  Progressive propagation of cleavage cracks, forks, arcs, and shards
+ *   - 650–1200 ms: Clearly visible fractured glass with subtle Fresnel angle shift
+ *   - 1200–1950 ms: Smooth optical restoration back to pristine flat glass
  */
 function renderLocalFracture(
   ctx: CanvasRenderingContext2D,
   plan: GlassFracturePlan,
+  sourceEl: HTMLCanvasElement | HTMLImageElement | null,
   canvasWidth: number,
   canvasHeight: number,
   subOffsetX: number,
   subOffsetY: number,
   borderRadiusPx: number,
-  elapsedMs: number
+  elapsedMs: number,
+  durationMs: number = GLASS_CRACK_DURATION_MS,
+  profileIntensity: number = 1
 ): boolean {
-  if (elapsedMs >= GLASS_CRACK_DURATION_MS) return false;
+  const effectiveDuration = Math.max(1500, Math.min(2000, durationMs));
+  if (elapsedMs >= effectiveDuration) return false;
 
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-  const progress = Math.max(0, elapsedMs / GLASS_CRACK_DURATION_MS);
-  const { impactEnd, spreadEnd, holdEnd, total } = GLASS_CRACK_TIMING_MS;
+  const progress = Math.max(0, elapsedMs / effectiveDuration);
+  const timeScale = effectiveDuration / GLASS_CRACK_TIMING_MS.total;
+  const impactEnd = GLASS_CRACK_TIMING_MS.impactEnd * timeScale;
+  const spreadEnd = GLASS_CRACK_TIMING_MS.spreadEnd * timeScale;
+  const holdEnd = GLASS_CRACK_TIMING_MS.holdEnd * timeScale;
+  const total = effectiveDuration;
 
-  // Explicit natural timing phases:
-  //   0–150 ms:    Immediate impact + initial fracture stubs (fadeAlpha = 1.0)
-  //   150–650 ms:  Progressive crack spread across glass surface (fadeAlpha = 1.0)
-  //   650–1200 ms: Full fracture pattern clearly visible with subtle light shimmer (fadeAlpha = 1.0)
-  //   1200–1950 ms: Smooth gradual fade and complete restoration
-  const fadeAlpha =
+  const baseFadeAlpha =
     elapsedMs <= holdEnd
       ? 1
       : 1 - easeInOutQuad((elapsedMs - holdEnd) / Math.max(1, total - holdEnd));
+  const fadeAlpha = Math.max(0, Math.min(1, baseFadeAlpha * Math.max(0.8, Math.min(1.12, profileIntensity))));
   if (fadeAlpha <= 0.004) return true;
 
-  // Soft travelling specular light wave across the fractured pane during the hold window
-  const shimmerBand =
-    elapsedMs >= impactEnd && elapsedMs <= holdEnd + 350
-      ? Math.min(1, Math.max(0, (elapsedMs - impactEnd) / (holdEnd - impactEnd + 200)))
-      : -1;
-  const shimmerX = shimmerBand >= 0 ? -0.25 + shimmerBand * 1.5 : -10;
+  // Optical displacement ramps in quickly during propagation and relaxes smoothly at restore
+  const optStrength =
+    elapsedMs <= impactEnd
+      ? 0.6 + 0.4 * easeOutCubic(elapsedMs / impactEnd)
+      : fadeAlpha;
+
+  // Gentle ambient reflection shift during hold window (as if viewing angle slightly shifts)
+  const angleShift =
+    elapsedMs >= impactEnd && elapsedMs <= total
+      ? Math.sin(((elapsedMs - impactEnd) / (total - impactEnd)) * Math.PI) * 0.14
+      : 0;
 
   ctx.save();
   traceRoundedRectPath(
@@ -229,96 +303,155 @@ function renderLocalFracture(
   ctx.clip();
   ctx.translate(subOffsetX, subOffsetY);
 
-  // 1. Strictly translucent crystalline shard facets + crisp shard rim glint (real background stays >=86% clear)
+  // ── 1 & 2. Tilted Glass Shard Plates: Real Pixel Refraction + Fresnel Sheen ──
+  const canRefractLive =
+    sourceEl !== null &&
+    (sourceEl instanceof HTMLCanvasElement
+      ? sourceEl.width > 0 && sourceEl.height > 0
+      : sourceEl.complete && sourceEl.naturalWidth > 0);
+
   for (let i = 0; i < plan.facets.length; i++) {
     const facet = plan.facets[i];
-    if (progress < facet.startAt) continue;
-    const appear = Math.min(1, (progress - facet.startAt) / 0.09);
-    const alpha = Math.min(0.14, facet.alpha) * appear * fadeAlpha;
-    if (alpha <= 0.003) continue;
-    ctx.beginPath();
-    ctx.moveTo(facet.points[0].x, facet.points[0].y);
-    for (let k = 1; k < facet.points.length; k++) {
-      ctx.lineTo(facet.points[k].x, facet.points[k].y);
-    }
-    ctx.closePath();
-    if (facet.tint === 'ice') ctx.fillStyle = `rgba(214, 242, 255, ${alpha.toFixed(4)})`;
-    else if (facet.tint === 'warm') ctx.fillStyle = `rgba(255, 247, 224, ${alpha.toFixed(4)})`;
-    else ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(4)})`;
-    ctx.fill();
+    if (progress < facet.startAt || facet.points.length < 3) continue;
+    const appear = Math.min(1, (progress - facet.startAt) / 0.075);
+    const localFade = appear * fadeAlpha;
+    if (localFade <= 0.008) continue;
 
-    // Subtle reflective sheen along one outer shard edge for physical depth
-    if (facet.points.length >= 3) {
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 2.1).toFixed(4)})`;
+    ctx.save();
+    traceClosedPolygon(ctx, facet.points);
+    ctx.clip();
+
+    // 1. Real localized pixel refraction on live <canvas> (Dots & Boxes) & <img> surfaces
+    if (canRefractLive && sourceEl) {
+      const dx = facet.refractDx * optStrength;
+      const dy = facet.refractDy * optStrength;
+      const s = 1 + (facet.refractScale - 1) * optStrength;
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.92, localFade * 0.92);
+      ctx.translate(facet.cx + dx, facet.cy + dy);
+      ctx.scale(s, s);
+      ctx.translate(-facet.cx, -facet.cy);
+      try {
+        ctx.drawImage(sourceEl, 0, 0, plan.surfaceWidth, plan.surfaceHeight);
+      } catch {
+        // Ignore tainted canvas/CORS image blits safely — fall back cleanly to optical sheen
+      }
+      ctx.restore();
+    }
+
+    // Compute shard bounding extent along its Fresnel sheen angle
+    let minX = facet.points[0].x;
+    let maxX = minX;
+    let minY = facet.points[0].y;
+    let maxY = minY;
+    for (let k = 1; k < facet.points.length; k++) {
+      const px = facet.points[k].x;
+      const py = facet.points[k].y;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+    const span = Math.max(14, Math.hypot(maxX - minX, maxY - minY) * 0.65);
+    const gAngle = facet.sheenAngle + angleShift * (facet.tiltX >= 0 ? 1 : -1);
+    const gx = Math.cos(gAngle) * span;
+    const gy = Math.sin(gAngle) * span;
+
+    // 2a. Optical brightness/contrast shift preserving exact underlying hue (red stays red, blue stays blue!)
+    const modAlpha = Math.min(0.14, facet.alpha) * localFade;
+    if (modAlpha > 0.004) {
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle =
+        facet.tint === 'ice'
+          ? `rgba(216, 242, 248, ${(modAlpha * 1.45).toFixed(4)})`
+          : facet.tint === 'warm'
+            ? `rgba(255, 250, 236, ${(modAlpha * 1.35).toFixed(4)})`
+            : `rgba(255, 255, 255, ${(modAlpha * 1.5).toFixed(4)})`;
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // 2b. Directional Fresnel reflection ribbon abruptly clipped at the fracture boundary
+    if (facet.reflectivity > 0.24) {
+      const peakAlpha = Math.min(0.28, (0.06 + facet.reflectivity * 0.22) * localFade);
+      const bandPos = Math.max(0.22, Math.min(0.78, 0.5 + angleShift * 0.9 * (i % 2 === 0 ? 1 : -1)));
+      const bandHalf = Math.max(0.08, Math.min(0.32, facet.sheenSharpness));
+      const grad = ctx.createLinearGradient(
+        facet.cx - gx,
+        facet.cy - gy,
+        facet.cx + gx,
+        facet.cy + gy
+      );
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      grad.addColorStop(Math.max(0.02, bandPos - bandHalf), 'rgba(226, 246, 252, 0.015)');
+      grad.addColorStop(bandPos, `rgba(255, 255, 255, ${peakAlpha.toFixed(4)})`);
+      grad.addColorStop(Math.min(0.98, bandPos + bandHalf), 'rgba(255, 255, 255, 0.018)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // 2c. Razor-thin specular bevel rim ONLY on edges facing the virtual overhead studio light
+    for (let e = 0; e < facet.points.length; e++) {
+      const p0 = facet.points[e];
+      const p1 = facet.points[(e + 1) % facet.points.length];
+      const vx = p1.x - p0.x;
+      const vy = p1.y - p0.y;
+      const len = Math.hypot(vx, vy);
+      if (len < 6) continue;
+      const align = (-vy / len) * LIGHT_X + (vx / len) * LIGHT_Y;
+      if (align <= 0.28) continue;
+      const rimAlpha = Math.min(0.68, align * (0.28 + facet.reflectivity * 0.42) * localFade);
+      if (rimAlpha <= 0.02) continue;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${rimAlpha.toFixed(4)})`;
       ctx.lineWidth = 0.65;
       ctx.beginPath();
-      ctx.moveTo(facet.points[1].x, facet.points[1].y);
-      ctx.lineTo(facet.points[2].x, facet.points[2].y);
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
       ctx.stroke();
     }
   }
 
-  // 2. Immediate Frame-0 impact flash + dual elastic refraction ripples at exact origin(s)
-  const flashT = Math.min(1, elapsedMs / 480);
-  const flashAlpha = (1 - easeOutCubic(flashT)) * 0.72 * fadeAlpha;
-  if (flashAlpha > 0.01) {
-    const r = 12 + easeOutCubic(flashT) * Math.min(48, plan.maxRadius * 0.42);
-    const grad = ctx.createRadialGradient(plan.originX, plan.originY, 0.5, plan.originX, plan.originY, r);
-    grad.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.95, flashAlpha * 1.25)).toFixed(4)})`);
-    grad.addColorStop(0.32, `rgba(224, 242, 254, ${(flashAlpha * 0.66).toFixed(4)})`);
-    grad.addColorStop(0.68, `rgba(255, 255, 255, ${(flashAlpha * 0.2).toFixed(4)})`);
-    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(plan.originX, plan.originY, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const rippleT = Math.min(1, elapsedMs / 680);
-  const rippleAlpha = (1 - easeOutCubic(rippleT)) * 0.66 * fadeAlpha;
-  if (rippleAlpha > 0.01) {
-    const rippleR = 6 + easeOutCubic(rippleT) * Math.min(72, plan.maxRadius * 0.64);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${rippleAlpha.toFixed(4)})`;
-    ctx.lineWidth = 1.35;
-    ctx.beginPath();
-    ctx.arc(plan.originX, plan.originY, rippleR, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  if (elapsedMs < 560) {
-    const innerRippleT = Math.min(1, elapsedMs / 460);
-    const innerRippleAlpha = (1 - easeOutCubic(innerRippleT)) * 0.42 * fadeAlpha;
-    if (innerRippleAlpha > 0.01) {
-      const innerR = 4 + easeOutCubic(innerRippleT) * Math.min(36, plan.maxRadius * 0.34);
-      ctx.strokeStyle = `rgba(186, 230, 253, ${innerRippleAlpha.toFixed(4)})`;
-      ctx.lineWidth = 0.95;
+  // ── 3. Subtle Tight Optical Micro-Impact Flash (0–200 ms only — fingertip-sized) ──
+  if (elapsedMs < 200) {
+    const flashT = easeOutCubic(elapsedMs / 200);
+    const flashAlpha = (1 - flashT) * 0.36 * fadeAlpha;
+    if (flashAlpha > 0.01) {
+      const r = 3.5 + flashT * Math.min(10, plan.maxRadius * 0.24);
+      const grad = ctx.createRadialGradient(plan.originX, plan.originY, 0.3, plan.originX, plan.originY, r);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.76, flashAlpha * 1.35).toFixed(4)})`);
+      grad.addColorStop(0.45, `rgba(218, 244, 248, ${(flashAlpha * 0.42).toFixed(4)})`);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(plan.originX, plan.originY, innerR, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(plan.originX, plan.originY, r, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // 3. Localized curved lens caustics catching overhead light (held clearly, fading smoothly)
+  // Curved subtle lens caustics catching overhead studio light near the impact
   for (let i = 0; i < plan.caustics.length; i++) {
     const c = plan.caustics[i];
     const spreadGrow = Math.min(1, elapsedMs / spreadEnd);
-    const cAlpha = c.alpha * fadeAlpha * (elapsedMs <= holdEnd ? 0.92 : 0.72);
-    if (cAlpha <= 0.01) continue;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.88, cAlpha).toFixed(4)})`;
-    ctx.lineWidth = i === 0 ? 1.35 : 0.95;
+    const cAlpha = c.alpha * fadeAlpha * (elapsedMs <= holdEnd ? 0.68 : 0.48);
+    if (cAlpha <= 0.015) continue;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.68, cAlpha).toFixed(4)})`;
+    ctx.lineWidth = i === 0 ? 0.9 : 0.65;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, c.radius * (0.86 + spreadGrow * 0.28), c.startAngle, c.endAngle);
+    ctx.arc(c.x, c.y, c.radius * (0.9 + spreadGrow * 0.16), c.startAngle, c.endAngle);
     ctx.stroke();
   }
 
-  // 4. Multi-layer transparent cut-glass fracture lines
+  // ── 4. Double-Walled Tapered Cleavage Cracks (Real Pane Thickness Depth) ──
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
   const microFadeFactor =
     elapsedMs <= holdEnd
       ? 1
-      : 1 - easeInOutQuad(Math.min(1, (elapsedMs - holdEnd) / Math.max(1, (total - holdEnd) * 0.88)));
+      : 1 - easeInOutQuad(Math.min(1, (elapsedMs - holdEnd) / Math.max(1, (total - holdEnd) * 0.86)));
 
   for (let i = 0; i < plan.segments.length; i++) {
     const seg = plan.segments[i];
@@ -328,103 +461,124 @@ function renderLocalFracture(
     const isInner = seg.kind === 'inner-layer';
     const isTertiary = seg.kind === 'tertiary';
 
-    // Guarantee immediate Frame-0 fracture stubs radiating from the touch point!
+    // Guarantee immediate Frame-0 fracture stubs right at the impact point
     const instantStub = (isPrimary || isBridge) && seg.startAt <= 0.05;
     if (!instantStub && progress < seg.startAt) continue;
 
     const rawSpan = Math.max(0.05, seg.endAt - seg.startAt);
     const easedSpread = easeOutCubic(Math.max(0, (progress - seg.startAt) / rawSpan));
-    const localT = instantStub ? Math.max(0.30, easedSpread) : easedSpread;
+    const localT = instantStub ? Math.max(0.28, easedSpread) : easedSpread;
     if (localT <= 0.01) continue;
 
-    const baseOpacity = isPrimary
-      ? 1.0
-      : isBridge
-        ? 0.94
-        : seg.kind === 'fork'
-          ? 0.9
-          : isArc
-            ? 0.86
-            : isInner
-              ? 0.62
-              : 0.74;
+    const pts = samplePartialPoints(seg.points, isArc, localT);
+    if (pts.length < 2) continue;
+
     const segFade = isTertiary ? microFadeFactor : fadeAlpha;
+    const baseOpacity = isPrimary
+      ? 0.98
+      : isBridge
+        ? 0.9
+        : seg.kind === 'fork'
+          ? 0.84
+          : isArc
+            ? 0.78
+            : isInner
+              ? 0.56
+              : 0.64;
     const a = baseOpacity * segFade;
     if (a <= 0.008) continue;
 
-    // Gentle travelling crystal shimmer across the held fracture lines
-    let shimmerBoost = 0;
-    if (shimmerBand >= 0 && seg.points.length >= 2) {
-      const midPt = seg.points[Math.floor(seg.points.length / 2)];
-      const normPos = midPt.x / Math.max(1, plan.surfaceWidth) * 0.65 + midPt.y / Math.max(1, plan.surfaceHeight) * 0.35;
-      const dist = Math.abs(normPos - shimmerX);
-      if (dist < 0.24) {
-        shimmerBoost = (1 - dist / 0.24) * 0.22;
-      }
-    }
-
+    // Laminated inner-pane depth crack (double-glass thickness reflection)
     if (isInner) {
-      // Soft laminated inner-pane depth reflection (double-pane glass thickness)
-      ctx.strokeStyle = `rgba(186, 230, 253, ${(Math.min(0.8, 0.7 * a)).toFixed(4)})`;
-      ctx.lineWidth = seg.width;
-      strokePartialPath(ctx, seg.points, false, localT, 0, 0);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.36 * a).toFixed(4)})`;
-      ctx.lineWidth = Math.max(0.45, seg.width * 0.55);
-      strokePartialPath(ctx, seg.points, false, localT, 0.45, 0.4);
+      ctx.strokeStyle = `rgba(184, 228, 234, ${(0.52 * a).toFixed(4)})`;
+      strokeTaperedWall(ctx, pts, seg.width, seg.taperStart, seg.taperEnd, 0, 0);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.32 * a).toFixed(4)})`;
+      strokeTaperedWall(ctx, pts, seg.width * 0.55, seg.taperStart, seg.taperEnd, 0.4, 0.35);
       continue;
     }
 
-    // 4a. Whisper-thin optical bevel shadow (stroke-only, <= 0.22 alpha — NEVER black/gray patches!)
-    ctx.strokeStyle = `rgba(15, 23, 42, ${(0.22 * a).toFixed(4)})`;
-    ctx.lineWidth = seg.width * 1.08;
-    strokePartialPath(ctx, seg.points, isArc, localT, -0.65, -0.55);
+    // Parallax vector showing the back wall of the fracture through glass thickness
+    const depthAmp =
+      (isPrimary ? 0.58 : isBridge ? 0.48 : isArc ? 0.42 : isTertiary ? 0.24 : 0.34) *
+      plan.thicknessPx *
+      optStrength;
+    const depthX = seg.cleavageNx * depthAmp;
+    const depthY = seg.cleavageNy * depthAmp;
 
-    // 4b. Prismatic refraction tint offset (cool ice / warm diamond edge dispersion)
-    const prismAlpha = Math.min(0.92, (0.48 + 0.42 * seg.lightFactor + shimmerBoost * 0.6) * a);
+    // 4a. Internal glossy cleavage face ribbon between front & rear fracture walls
+    if ((isPrimary || isBridge || isArc) && seg.lightFactor > 0.38) {
+      const ribbonAlpha = Math.min(0.24, (seg.lightFactor - 0.25) * 0.26 * a);
+      const ribbonColor =
+        seg.prismTint < 0
+          ? `rgba(196, 234, 238, ${ribbonAlpha.toFixed(4)})`
+          : `rgba(255, 255, 255, ${ribbonAlpha.toFixed(4)})`;
+      fillCleavageRibbon(ctx, pts, depthX, depthY, ribbonColor);
+    }
+
+    // 4b. Rear fracture wall — subtle soda-lime float-glass aqua edge + razor TIR hairline
+    ctx.strokeStyle = `rgba(14, 28, 42, ${(0.24 * a * (0.45 + 0.55 * seg.lightFactor)).toFixed(4)})`;
+    strokeTaperedWall(ctx, pts, Math.min(0.95, seg.width * 0.72), seg.taperStart, seg.taperEnd, depthX, depthY);
+
     ctx.strokeStyle =
       seg.prismTint < 0
-        ? `rgba(186, 230, 253, ${prismAlpha.toFixed(4)})`
-        : `rgba(254, 243, 199, ${(prismAlpha * 0.88).toFixed(4)})`;
-    ctx.lineWidth = Math.max(0.55, seg.width * 0.86);
-    strokePartialPath(ctx, seg.points, isArc, localT, -1.05, -0.85);
+        ? `rgba(182, 226, 232, ${(0.44 * a * (0.5 + 0.5 * seg.lightFactor)).toFixed(4)})`
+        : `rgba(252, 244, 222, ${(0.32 * a * (0.5 + 0.5 * seg.lightFactor)).toFixed(4)})`;
+    strokeTaperedWall(ctx, pts, Math.min(0.9, seg.width * 0.62), seg.taperStart, seg.taperEnd, depthX * 0.55, depthY * 0.55);
 
-    // 4c. Crisp overhead-light-weighted white specular ridge
-    const specAlpha = Math.min(0.98, (0.68 + 0.34 * seg.lightFactor + shimmerBoost) * a);
+    // 4c. Front fracture wall — razor-thin total-internal-reflection glint weighted by studio light
+    const specAlpha = Math.min(0.94, (0.34 + 0.64 * seg.lightFactor) * a);
     ctx.strokeStyle = `rgba(255, 255, 255, ${specAlpha.toFixed(4)})`;
-    ctx.lineWidth = Math.max(0.58, seg.width * 0.88);
-    strokePartialPath(ctx, seg.points, isArc, localT, 0.78, 0.65);
-
-    // 4d. Razor-fine diamond center highlight on main impact cracks for crystalline depth
-    if (isPrimary || isBridge) {
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(Math.min(1, (0.78 + shimmerBoost) * a)).toFixed(4)})`;
-      ctx.lineWidth = Math.max(0.5, seg.width * 0.42);
-      strokePartialPath(ctx, seg.points, isArc, localT, 0, 0);
-    }
+    strokeTaperedWall(ctx, pts, Math.min(1.15, seg.width * 0.66), seg.taperStart, seg.taperEnd, 0, 0);
   }
 
-  // 5. Crisp diamond glint star + pinpoint nuclei at primary & secondary impact origins
-  if (fadeAlpha > 0.05) {
-    const starAlpha = Math.min(0.96, (0.86 * (elapsedMs <= holdEnd ? 1 : fadeAlpha)));
-    const starSize = elapsedMs < impactEnd ? 6.5 : 4.5;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(starAlpha * 0.88).toFixed(4)})`;
-    ctx.lineWidth = 1.05;
-    ctx.beginPath();
-    ctx.moveTo(plan.originX - starSize, plan.originY);
-    ctx.lineTo(plan.originX + starSize, plan.originY);
-    ctx.moveTo(plan.originX, plan.originY - starSize);
-    ctx.lineTo(plan.originX, plan.originY + starSize);
-    ctx.stroke();
-
-    ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha.toFixed(4)})`;
-    ctx.beginPath();
-    ctx.arc(plan.originX, plan.originY, 2.15, 0, Math.PI * 2);
+  // ── 5. Authentic Irregular Hertzian Micro-Spall Impact Cone (Zero fake '+' star!) ──
+  const cone = plan.impactCone;
+  if (cone.outerPoints.length >= 3) {
+    ctx.save();
+    traceClosedPolygon(ctx, cone.outerPoints);
+    ctx.fillStyle = `rgba(220, 242, 246, ${(0.1 * fadeAlpha).toFixed(4)})`;
     ctx.fill();
-    for (let i = 0; i < plan.extraOrigins.length; i++) {
-      const eo = plan.extraOrigins[i];
-      ctx.beginPath();
-      ctx.arc(eo.x, eo.y, 1.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.64 * fadeAlpha).toFixed(4)})`;
+    ctx.lineWidth = 0.68;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (cone.innerPoints.length >= 3) {
+    ctx.save();
+    traceClosedPolygon(ctx, cone.innerPoints);
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.14 * fadeAlpha).toFixed(4)})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(14, 28, 42, ${(0.22 * fadeAlpha).toFixed(4)})`;
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.88 * fadeAlpha).toFixed(4)})`;
+    ctx.lineWidth = 0.52;
+    ctx.translate(0.35, 0.35);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Fine crushed-silica micro-glints clustered tightly inside the impact cone
+  for (let i = 0; i < cone.specks.length; i++) {
+    const sp = cone.specks[i];
+    ctx.fillStyle = `rgba(255, 255, 255, ${(sp.alpha * fadeAlpha).toFixed(4)})`;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Secondary micro-impact nuclei for multi-origin fractures
+  for (let i = 0; i < plan.extraOrigins.length; i++) {
+    const eo = plan.extraOrigins[i];
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.68 * fadeAlpha).toFixed(4)})`;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.arc(eo.x, eo.y, 1.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.8 * fadeAlpha).toFixed(4)})`;
+    ctx.beginPath();
+    ctx.arc(eo.x, eo.y, 0.65, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
@@ -439,6 +593,7 @@ interface PooledCrackSlot {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   host: HTMLElement | null;
+  sourceEl: HTMLCanvasElement | HTMLImageElement | null;
   addedAnchor: boolean;
   plan: GlassFracturePlan | null;
   canvasWidth: number;
@@ -447,6 +602,8 @@ interface PooledCrackSlot {
   subOffsetY: number;
   borderRadiusPx: number;
   startedAt: number;
+  durationMs: number;
+  profileIntensity: number;
 }
 
 /**
@@ -524,9 +681,9 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
         className="glass-crack-svg inset-0"
       >
         <defs>
-          <radialGradient id={gradId} cx={plan.originX} cy={plan.originY} r="28" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
-            <stop offset="35%" stopColor="#E0F2FE" stopOpacity="0.48" />
+          <radialGradient id={gradId} cx={plan.originX} cy={plan.originY} r="18" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.82" />
+            <stop offset="45%" stopColor="#DAF4F8" stopOpacity="0.34" />
             <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
           </radialGradient>
         </defs>
@@ -535,30 +692,23 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
           <polygon
             key={`facet-${idx}`}
             points={facet.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-            fill={facet.tint === 'ice' ? '#D6F2FF' : facet.tint === 'warm' ? '#FFF7E0' : '#FFFFFF'}
-            fillOpacity={facet.alpha}
+            fill={facet.tint === 'ice' ? '#D6F2F6' : facet.tint === 'warm' ? '#FFF8E6' : '#FFFFFF'}
+            fillOpacity={Math.min(0.14, facet.alpha)}
+            stroke="rgba(255, 255, 255, 0.34)"
+            strokeWidth="0.55"
             className="glass-crack-facet"
           />
         ))}
 
-        <circle cx={plan.originX} cy={plan.originY} r="26" fill={`url(#${gradId})`} className="glass-crack-glint" />
-        <circle
-          cx={plan.originX}
-          cy={plan.originY}
-          r="14"
-          fill="none"
-          stroke="rgba(255, 255, 255, 0.72)"
-          strokeWidth="1"
-          className="glass-crack-ripple"
-        />
+        <circle cx={plan.originX} cy={plan.originY} r="16" fill={`url(#${gradId})`} className="glass-crack-glint" />
 
         {plan.segments.map((seg, idx) => (
           <path
             key={`edge-${idx}`}
             d={pointsToSvgPath(seg.points, seg.kind)}
             pathLength="100"
-            stroke={seg.kind === 'inner-layer' ? 'rgba(186, 230, 253, 0.52)' : 'rgba(15, 23, 42, 0.2)'}
-            strokeWidth={seg.width}
+            stroke={seg.kind === 'inner-layer' ? 'rgba(184, 228, 234, 0.5)' : 'rgba(14, 28, 42, 0.22)'}
+            strokeWidth={Math.min(0.95, seg.width * 0.72)}
             strokeLinecap="round"
             strokeLinejoin="round"
             className="glass-crack-line"
@@ -566,7 +716,7 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
           />
         ))}
 
-        <g transform="translate(0.75, 0.62)">
+        <g transform="translate(0.55, 0.45)">
           {plan.segments
             .filter((seg) => seg.kind !== 'inner-layer')
             .map((seg, idx) => (
@@ -574,8 +724,8 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
                 key={`gleam-${idx}`}
                 d={pointsToSvgPath(seg.points, seg.kind)}
                 pathLength="100"
-                stroke="rgba(255, 255, 255, 0.96)"
-                strokeWidth={Math.max(0.55, seg.width * 0.85)}
+                stroke="rgba(255, 255, 255, 0.92)"
+                strokeWidth={Math.min(1.1, Math.max(0.42, seg.width * 0.64))}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 className="glass-crack-line"
@@ -584,7 +734,35 @@ export const GlassCrackLayer = memo(function GlassCrackLayer({ crack }: GlassCra
             ))}
         </g>
 
-        <circle cx={plan.originX} cy={plan.originY} r="2.1" fill="#FFFFFF" className="glass-crack-glint" />
+        {plan.impactCone.outerPoints.length >= 3 && (
+          <polygon
+            points={plan.impactCone.outerPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+            fill="rgba(220, 242, 246, 0.1)"
+            stroke="rgba(255, 255, 255, 0.65)"
+            strokeWidth="0.65"
+            className="glass-crack-glint"
+          />
+        )}
+        {plan.impactCone.innerPoints.length >= 3 && (
+          <polygon
+            points={plan.impactCone.innerPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+            fill="rgba(255, 255, 255, 0.14)"
+            stroke="rgba(255, 255, 255, 0.88)"
+            strokeWidth="0.55"
+            className="glass-crack-glint"
+          />
+        )}
+        {plan.impactCone.specks.map((sp, idx) => (
+          <circle
+            key={`speck-${idx}`}
+            cx={sp.x}
+            cy={sp.y}
+            r={sp.r}
+            fill="#FFFFFF"
+            fillOpacity={sp.alpha}
+            className="glass-crack-glint"
+          />
+        ))}
       </svg>
     </span>
   );
@@ -639,6 +817,7 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
         canvas,
         ctx,
         host: null,
+        sourceEl: null,
         addedAnchor: false,
         plan: null,
         canvasWidth: 1,
@@ -647,6 +826,8 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
         subOffsetY: 0,
         borderRadiusPx: 0,
         startedAt: 0,
+        durationMs: GLASS_CRACK_DURATION_MS,
+        profileIntensity: 1,
       };
     };
 
@@ -665,6 +846,7 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
         }
       }
       slot.host = null;
+      slot.sourceEl = null;
       slot.addedAnchor = false;
       slot.plan = null;
       idlePool.push(slot);
@@ -678,15 +860,19 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
           releaseSlot(slot);
           continue;
         }
+        const liveSource = slot.sourceEl && slot.sourceEl.isConnected ? slot.sourceEl : null;
         const alive = renderLocalFracture(
           slot.ctx,
           slot.plan,
+          liveSource,
           slot.canvasWidth,
           slot.canvasHeight,
           slot.subOffsetX,
           slot.subOffsetY,
           slot.borderRadiusPx,
-          nowMs - slot.startedAt
+          nowMs - slot.startedAt,
+          slot.durationMs,
+          slot.profileIntensity
         );
         if (!alive) {
           activeSlots.splice(i, 1);
@@ -702,7 +888,7 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
     };
 
     const spawnAt = (target: EventTarget | null, clientX: number, clientY: number) => {
-      if (prefersReducedMotion()) return;
+      if (prefersReducedMotion() || isAnimationSystemPaused()) return;
       const nowPerf = performance.now();
 
       // Deduplicate closely overlapping touchstart/pointerdown or accidental double fires
@@ -749,6 +935,12 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
           : '0px';
       const borderRadiusPx = parsePixelRadius(rawRadius, surfaceRect.width, surfaceRect.height);
 
+      const profile: GlassComponentProfile = resolveGlassComponentProfile(
+        surface.getAttribute('data-glass-profile'),
+        surfaceRect.width,
+        surfaceRect.height
+      );
+
       // Generate unique varied fracture plan (never repeats the previous style back-to-back)
       seq += 1;
       let seed =
@@ -778,6 +970,27 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
           seed,
           avoidStyle: lastStyle,
         });
+      }
+      // Apply subtle per-component reach/intensity scaling while keeping micro-crack ceiling <= 68 px
+      if (profile.reachScale !== 1 && plan.maxRadius > 0) {
+        const cappedScale = Math.min(profile.reachScale, 68 / plan.maxRadius);
+        const cx = plan.originX;
+        const cy = plan.originY;
+        const scalePt = (p: GlassFracturePoint): GlassFracturePoint => ({
+          x: cx + (p.x - cx) * cappedScale,
+          y: cy + (p.y - cy) * cappedScale,
+        });
+        plan = {
+          ...plan,
+          maxRadius: Math.max(10, Math.min(68, plan.maxRadius * cappedScale)),
+          segments: plan.segments.map((seg) => ({ ...seg, points: seg.points.map(scalePt) })),
+          facets: plan.facets.map((f) => ({
+            ...f,
+            points: f.points.map(scalePt),
+            cx: cx + (f.cx - cx) * cappedScale,
+            cy: cy + (f.cy - cy) * cappedScale,
+          })),
+        };
       }
       lastStyle = plan.style;
       lastSignature = plan.signature;
@@ -823,7 +1036,12 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
         addedAnchor = true;
       }
 
+      const sourceEl =
+        surface instanceof HTMLCanvasElement || surface instanceof HTMLImageElement
+          ? surface
+          : null;
       slot.host = host;
+      slot.sourceEl = sourceEl;
       slot.addedAnchor = addedAnchor;
       slot.plan = plan;
       slot.canvasWidth = cssW;
@@ -832,23 +1050,30 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
       slot.subOffsetY = subOffsetY;
       slot.borderRadiusPx = borderRadiusPx;
       slot.startedAt = nowPerf;
+      slot.durationMs = profile.durationMs;
+      slot.profileIntensity = profile.intensity;
       slot.canvas.setAttribute('data-glass-style', plan.style);
       slot.canvas.setAttribute('data-glass-zone', plan.zone);
+      slot.canvas.setAttribute('data-glass-profile', profile.id);
+      slot.canvas.setAttribute('data-glass-edge', profile.edgeTreatment);
 
       host.appendChild(slot.canvas);
       activeSlots.push(slot);
 
       soundEngine.playCrystalTinkle();
-      // Frame-0 synchronous paint: zero delay before the initial fracture appears!
+      // Frame-0 synchronous paint: zero delay before the initial impact & cleavage stubs appear!
       renderLocalFracture(
         slot.ctx,
         plan,
+        sourceEl,
         cssW,
         cssH,
         subOffsetX,
         subOffsetY,
         borderRadiusPx,
-        0
+        0,
+        profile.durationMs,
+        profile.intensity
       );
 
       if (rafId === null) {
@@ -876,11 +1101,24 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
       spawnAt(e.target, e.clientX, e.clientY);
     };
 
+    const unsubscribePause = subscribeAnimationPaused((paused) => {
+      if (!paused) return;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      while (activeSlots.length > 0) {
+        const slot = activeSlots.pop();
+        if (slot) releaseSlot(slot);
+      }
+    });
+
     document.addEventListener('touchstart', handleTouchStart, { passive: true, capture: true });
     document.addEventListener('pointermove', handlePointerMove, { passive: true, capture: true });
     document.addEventListener('pointerdown', handlePointerDown, { passive: true, capture: true });
 
     return () => {
+      unsubscribePause();
       document.removeEventListener('touchstart', handleTouchStart, { capture: true });
       document.removeEventListener('pointermove', handlePointerMove, { capture: true });
       document.removeEventListener('pointerdown', handlePointerDown, { capture: true });
@@ -890,7 +1128,13 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
       }
       while (activeSlots.length > 0) {
         const slot = activeSlots.pop();
-        if (slot) releaseSlot(slot);
+        if (slot) {
+          releaseSlot(slot);
+        }
+      }
+      for (const slot of idlePool) {
+        slot.canvas.width = 0;
+        slot.canvas.height = 0;
       }
       idlePool.length = 0;
       for (const host of anchorRefCounts.keys()) {

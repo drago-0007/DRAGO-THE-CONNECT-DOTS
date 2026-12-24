@@ -112,6 +112,9 @@ export function TicTacToeGame({
 
   return (
     <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="tictactoe"
       className={`rounded-2xl border-2 p-4 sm:p-7 flex flex-col items-center gap-4 sm:gap-6 shadow-md transition-colors ${
         hasFounderFxInMatch ? 'founder-aura-frame' : ''
       }`}
@@ -184,18 +187,6 @@ export function TicTacToeGame({
 
       <div className="relative w-[min(82vw,20rem)] aspect-square">
         <svg viewBox="0 0 300 300" className="w-full h-full" fill="none">
-          <defs>
-            <filter id="dc-ttt-x-glow" x="-40%" y="-40%" width="180%" height="180%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3.4" floodColor={colors.xGlowColor} floodOpacity="0.82" />
-            </filter>
-            <filter id="dc-ttt-o-glow" x="-40%" y="-40%" width="180%" height="180%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3.4" floodColor={colors.oGlowColor} floodOpacity="0.82" />
-            </filter>
-            <filter id="dc-ttt-win-glow" x="-40%" y="-40%" width="180%" height="180%">
-              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor={colors.winningColor} floodOpacity="0.9" />
-            </filter>
-          </defs>
-
           <path d="M100 12 Q98 150 99 288" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
           <path d="M200 12 Q202 150 201 288" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
           <path d="M12 100 Q150 98 288 99" stroke={colors.boardBorderColor} strokeWidth="3.5" strokeLinecap="round" />
@@ -205,13 +196,33 @@ export function TicTacToeGame({
             const center = CELL_CENTERS[idx];
             const isWinningCell = state.winningLine?.includes(idx);
             if (cell === 'X') {
+              const xGlow = p1FounderFx ? colors.winningColor : colors.xGlowColor;
               return (
                 <g
                   key={`${idx}-X`}
-                  filter={p1FounderFx ? 'url(#dc-ttt-win-glow)' : 'url(#dc-ttt-x-glow)'}
                   className={p1FounderFx ? 'founder-symbol-glow' : undefined}
                   data-founder-ink={p1FounderFx ? 'true' : undefined}
                 >
+                  {/* Layered halo matches feDropShadow glow with compositor-fast vector rendering */}
+                  <path
+                    pathLength={100}
+                    d={`M${center.x - 24} ${center.y - 23} Q${center.x + 1} ${center.y - 2} ${center.x + 24} ${center.y + 24}`}
+                    stroke={xGlow}
+                    strokeOpacity="0.34"
+                    strokeWidth={isWinningCell ? '13.5' : '11.5'}
+                    strokeLinecap="round"
+                    className="animate-stroke-draw"
+                  />
+                  <path
+                    pathLength={100}
+                    d={`M${center.x + 24} ${center.y - 24} Q${center.x - 1} ${center.y + 2} ${center.x - 24} ${center.y + 24}`}
+                    stroke={xGlow}
+                    strokeOpacity="0.34"
+                    strokeWidth={isWinningCell ? '13.5' : '11.5'}
+                    strokeLinecap="round"
+                    className="animate-stroke-draw"
+                    style={{ animationDelay: '130ms' }}
+                  />
                   <path
                     pathLength={100}
                     d={`M${center.x - 24} ${center.y - 23} Q${center.x + 1} ${center.y - 2} ${center.x + 24} ${center.y + 24}`}
@@ -256,6 +267,7 @@ export function TicTacToeGame({
               );
             }
             if (cell === 'O') {
+              const oGlow = p2FounderFx ? colors.winningColor : colors.oGlowColor;
               return (
                 <g
                   key={`${idx}-O`}
@@ -264,7 +276,15 @@ export function TicTacToeGame({
                 >
                   <path
                     pathLength={100}
-                    filter={p2FounderFx ? 'url(#dc-ttt-win-glow)' : 'url(#dc-ttt-o-glow)'}
+                    d={`M${center.x} ${center.y - 25} C${center.x + 15} ${center.y - 25} ${center.x + 26} ${center.y - 13} ${center.x + 25} ${center.y + 1} C${center.x + 24} ${center.y + 16} ${center.x + 13} ${center.y + 26} ${center.x - 1} ${center.y + 25} C${center.x - 16} ${center.y + 24} ${center.x - 26} ${center.y + 12} ${center.x - 25} ${center.y - 1} C${center.x - 24} ${center.y - 15} ${center.x - 12} ${center.y - 25} ${center.x + 1} ${center.y - 24}`}
+                    stroke={oGlow}
+                    strokeOpacity="0.34"
+                    strokeWidth={isWinningCell ? '13.5' : '11.5'}
+                    strokeLinecap="round"
+                    className="animate-stroke-draw"
+                  />
+                  <path
+                    pathLength={100}
                     d={`M${center.x} ${center.y - 25} C${center.x + 15} ${center.y - 25} ${center.x + 26} ${center.y - 13} ${center.x + 25} ${center.y + 1} C${center.x + 24} ${center.y + 16} ${center.x + 13} ${center.y + 26} ${center.x - 1} ${center.y + 25} C${center.x - 16} ${center.y + 24} ${center.x - 26} ${center.y + 12} ${center.x - 25} ${center.y - 1} C${center.x - 24} ${center.y - 15} ${center.x - 12} ${center.y - 25} ${center.x + 1} ${center.y - 24}`}
                     stroke={oStrokeColor}
                     strokeWidth={isWinningCell ? '6.5' : '5'}
@@ -305,14 +325,13 @@ export function TicTacToeGame({
               <path
                 d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
                 stroke={colors.winningColor}
-                strokeWidth="12"
+                strokeWidth="15"
                 strokeLinecap="round"
                 strokeOpacity="0.28"
                 className="animate-pulse"
               />
               <path
                 pathLength={100}
-                filter="url(#dc-ttt-win-glow)"
                 d={`M${winStart.x} ${winStart.y} Q${(winStart.x + winEnd.x) / 2 + 2} ${(winStart.y + winEnd.y) / 2 - 2} ${winEnd.x} ${winEnd.y}`}
                 stroke={colors.winningColor}
                 strokeWidth="6.5"

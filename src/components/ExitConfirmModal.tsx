@@ -86,6 +86,7 @@ export function ExitConfirmModal({
       aria-modal="true"
       aria-labelledby="exit-confirm-title"
       aria-describedby="exit-confirm-desc"
+      data-glass-crack-ignore={request.kind === 'leave-game' || request.matchKind !== 'none' ? 'true' : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           triggerCancel();
@@ -173,6 +174,8 @@ export function ExitConfirmModal({
             <button
               type="button"
               disabled={Boolean(closing)}
+              data-glass-surface={request.kind === 'leave-game' || request.matchKind !== 'none' ? undefined : 'approved'}
+              data-glass-profile={request.kind === 'leave-game' || request.matchKind !== 'none' ? undefined : 'modal-button'}
               onClick={triggerConfirm}
               className={`flex-1 min-h-[48px] px-4 py-3 rounded-xl border text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60 ${
                 copy.isMultiplayerWarning || isExitApp
@@ -188,6 +191,8 @@ export function ExitConfirmModal({
               ref={cancelBtnRef}
               type="button"
               disabled={Boolean(closing)}
+              data-glass-surface={request.kind === 'leave-game' || request.matchKind !== 'none' ? undefined : 'approved'}
+              data-glass-profile={request.kind === 'leave-game' || request.matchKind !== 'none' ? undefined : 'modal-button'}
               onClick={triggerCancel}
               className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/60 text-white text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[0_6px_18px_rgba(16,185,129,0.28)] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emerald-300"
             >

@@ -79,6 +79,8 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
             <button
               type="button"
               role="tab"
+              data-glass-surface="approved"
+              data-glass-profile="nav-button"
               aria-selected={activeMode === 'server'}
               onClick={() => {
                 soundEngine.playOptionSelect();
@@ -96,6 +98,8 @@ export function RoomsView({ p2p, server, initialMode = 'server' }: RoomsViewProp
             <button
               type="button"
               role="tab"
+              data-glass-surface="approved"
+              data-glass-profile="nav-button"
               aria-selected={activeMode === 'p2p'}
               onClick={() => {
                 soundEngine.playOptionSelect();

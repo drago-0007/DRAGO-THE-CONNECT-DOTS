@@ -62,7 +62,12 @@ export function MemoryGame({ room, state, onAction }: MemoryGameProps) {
               : 'Opponent Flipping...';
 
   return (
-    <div className="paper-card p-3.5 sm:p-6 space-y-4 sm:space-y-6">
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="memory"
+      className="paper-card p-3.5 sm:p-6 space-y-4 sm:space-y-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pb-3 sm:pb-4 border-b border-[#1E242B]/15">
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <div

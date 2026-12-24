@@ -64,7 +64,7 @@ export function callNextBingoNumber(state: BingoServerState): {
   const [nextNum, ...rest] = state.drawDeck;
   return {
     number: nextNum,
-    exhausted: rest.length === 0,
+    exhausted: false,
     state: {
       ...state,
       drawDeck: rest,

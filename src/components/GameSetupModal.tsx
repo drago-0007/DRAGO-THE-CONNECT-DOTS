@@ -151,6 +151,8 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
           </div>
           <button
             type="button"
+            data-glass-surface="approved"
+            data-glass-profile="compact-control"
             onClick={onClose}
             aria-label="Close setup"
             className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800 border border-slate-600/80 text-slate-200 hover:bg-slate-700 hover:text-white flex items-center justify-center shrink-0 transition"
@@ -258,6 +260,8 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
             {/* 1. PLAY OFFLINE */}
             <button
               type="button"
+              data-glass-surface="approved"
+              data-glass-profile="modal-button"
               onClick={() => handleLaunch('offline')}
               className="w-full min-h-[56px] rounded-2xl border border-emerald-400/50 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 flex items-center gap-3 text-left transition shadow-lg"
             >
@@ -279,6 +283,8 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
               <div className="flex items-stretch">
                 <button
                   type="button"
+                  data-glass-surface="approved"
+                  data-glass-profile="modal-button"
                   onClick={() => handleLaunch('robot')}
                   className="flex-1 min-h-[56px] bg-violet-600 hover:bg-violet-500 text-white px-4 py-3 flex items-center gap-3 text-left transition"
                 >
@@ -338,6 +344,8 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
             {/* 3. PLAY MULTIPLAYER (Real humans via Direct WebRTC P2P & Wi-Fi LAN) */}
             <button
               type="button"
+              data-glass-surface="approved"
+              data-glass-profile="modal-button"
               onClick={() => handleLaunch('multiplayer')}
               className="w-full min-h-[56px] rounded-2xl border border-blue-400/50 bg-blue-600 hover:bg-blue-500 text-white px-4 py-3 flex items-center gap-3 text-left transition shadow-lg"
             >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Crown, Home, Users, X } from 'lucide-react';
 import type {
   DotsPlayerCount,
   DotsSize,
@@ -34,6 +34,7 @@ import {
 } from './components/LivingNotebookBackground.tsx';
 import { CreatorIntro } from './components/CreatorIntro.tsx';
 import { GlobalGlassCrackOverlay } from './components/GlassCrackOverlay.tsx';
+import { shouldEnableGlassCracks } from './utils/glassSurfacePolicy.ts';
 import { ExitConfirmModal } from './components/ExitConfirmModal.tsx';
 import { FounderProfileCard } from './components/FounderProfileCard.tsx';
 import { soundEngine } from './utils/sound.ts';
@@ -383,14 +384,42 @@ export default function App() {
   const [exitDialog, setExitDialog] = useState<ExitDialogRequest | null>(null);
   const [exitPulseKey, setExitPulseKey] = useState(0);
 
+  // Host-Left Termination Notice (server rooms & Direct P2P guest)
+  const [hostLeftNotice, setHostLeftNotice] = useState<{
+    code: string;
+    gameId: GameId;
+    gameTitle: string;
+    message: string;
+  } | null>(null);
+
+  const serverRoomRef = useRef<RoomViewState | null>(null);
+  const p2pRoomRef = useRef<RoomViewState | null>(null);
+  const offlineRoomRef = useRef<RoomViewState | null>(null);
+  const leavingGuardRef = useRef(false);
+
   const playerId = authAccount ? authAccount.id : guestPlayerId;
-  const activeServerMatch = serverRoom && serverRoom.status !== 'waiting' ? serverRoom : null;
+  const activeServerMatch =
+    serverRoom && serverRoom.status !== 'waiting' && serverRoom.status !== 'host_left' && serverRoom.status !== 'closed'
+      ? serverRoom
+      : null;
   const displayedRoom = activeServerMatch ?? p2pRoom ?? offlineRoom;
   const inMatchRef = useRef(Boolean(displayedRoom));
   const pendingLobbyRef = useRef<{
     rooms: RoomSummary[] | null;
     players: OnlinePlayerSummary[] | null;
   }>({ rooms: null, players: null });
+
+  useEffect(() => {
+    serverRoomRef.current = serverRoom;
+  }, [serverRoom]);
+
+  useEffect(() => {
+    p2pRoomRef.current = p2pRoom;
+  }, [p2pRoom]);
+
+  useEffect(() => {
+    offlineRoomRef.current = offlineRoom;
+  }, [offlineRoom]);
   const isLocalOnlyAccount = isLocalAccountId(authAccount?.id);
 
   useEffect(() => {
@@ -546,7 +575,8 @@ export default function App() {
     p2pSetupOpen ||
     publicFounderOpen ||
     (p2pReconnectOpen && Boolean(p2pRoom && p2pRole)) ||
-    Boolean(exitDialog);
+    Boolean(exitDialog) ||
+    Boolean(hostLeftNotice);
 
   useEffect(() => {
     backStateRef.current.showIntro = showIntro;
@@ -556,6 +586,7 @@ export default function App() {
       Boolean(setupGameId) ||
       p2pSetupOpen ||
       publicFounderOpen ||
+      Boolean(hostLeftNotice) ||
       (p2pReconnectOpen && Boolean(p2pRoom && p2pRole));
     backStateRef.current.exitDialogOpen = Boolean(exitDialog);
   }, [
@@ -565,6 +596,7 @@ export default function App() {
     setupGameId,
     p2pSetupOpen,
     publicFounderOpen,
+    hostLeftNotice,
     p2pReconnectOpen,
     p2pRoom,
     p2pRole,
@@ -703,6 +735,31 @@ export default function App() {
         setSocketDetail(detail ?? null);
       },
       onRoomState: (nextRoom) => {
+        if (nextRoom.status === 'host_left') {
+          clearActiveRoomCode();
+          setMatchmakingActive(false);
+          setExitDialog(null);
+          serverRoomRef.current = null;
+          setServerRoom(null);
+          const gameTitle = GAME_CATALOG.find((g) => g.id === nextRoom.gameId)?.title ?? nextRoom.gameId;
+          setHostLeftNotice({
+            code: nextRoom.code,
+            gameId: nextRoom.gameId,
+            gameTitle,
+            message: 'The host has left the game.',
+          });
+          soundEngine.playBackNav();
+          return;
+        }
+        if (nextRoom.status === 'closed') {
+          clearActiveRoomCode();
+          setMatchmakingActive(false);
+          setExitDialog(null);
+          serverRoomRef.current = null;
+          setServerRoom(null);
+          showToast('This room has been closed.', false);
+          return;
+        }
         setMatchmakingActive(false);
         setServerRoom((prev) => {
           if (isSameRoomSnapshot(prev, nextRoom)) return prev;
@@ -712,11 +769,41 @@ export default function App() {
           } else if ((!prev || prev.status === 'waiting') && nextRoom.status === 'playing') {
             soundEngine.playGameOpen();
           }
+          serverRoomRef.current = nextRoom;
           return nextRoom;
         });
       },
+      onHostLeft: (payload) => {
+        clearActiveRoomCode();
+        setMatchmakingActive(false);
+        setExitDialog(null);
+        serverRoomRef.current = null;
+        setServerRoom(null);
+        const gameTitle = GAME_CATALOG.find((g) => g.id === payload.gameId)?.title ?? payload.gameId;
+        setHostLeftNotice({
+          code: payload.code,
+          gameId: payload.gameId,
+          gameTitle,
+          message: payload.message || 'The host has left the game.',
+        });
+        soundEngine.playBackNav();
+      },
+      onPlayerLeft: (payload) => {
+        if (payload.matchContinues) {
+          showToast(`${payload.playerName} left the match.`, false);
+        }
+      },
+      onRoomClosed: (payload) => {
+        clearActiveRoomCode();
+        setMatchmakingActive(false);
+        setExitDialog(null);
+        serverRoomRef.current = null;
+        setServerRoom((cur) => (cur?.code === payload.code ? null : cur));
+        showToast(payload.message || `Room ${payload.code} was closed.`, false);
+      },
       onRoomExpired: (payload) => {
         clearActiveRoomCode();
+        serverRoomRef.current = null;
         setServerRoom((cur) => (cur?.code === payload.code ? null : cur));
         showToast(payload.reason || `Room ${payload.code} expired.`, false);
       },
@@ -789,11 +876,16 @@ export default function App() {
 
   const handleCreateServerRoom = useCallback(
     async (gameId: GameId, options: RoomOptions) => {
+      setHostLeftNotice(null);
       handleConnectServer();
       const res = await socketClient.createRoom(gameId, options);
       if (!res.ok) return { ok: false as const, error: res.error };
-      if (res.room) setServerRoom(res.room);
+      if (res.room) {
+        serverRoomRef.current = res.room;
+        setServerRoom(res.room);
+      }
       setOfflineRoom(null);
+      offlineRoomRef.current = null;
       offlineSessionRef.current?.dispose();
       offlineSessionRef.current = null;
       return { ok: true as const, code: res.code };
@@ -803,11 +895,16 @@ export default function App() {
 
   const handleJoinServerRoom = useCallback(
     async (code: string) => {
+      setHostLeftNotice(null);
       handleConnectServer();
       const res = await socketClient.joinRoom(code);
       if (!res.ok) return { ok: false as const, error: res.error };
-      if (res.room) setServerRoom(res.room);
+      if (res.room) {
+        serverRoomRef.current = res.room;
+        setServerRoom(res.room);
+      }
       setOfflineRoom(null);
+      offlineRoomRef.current = null;
       offlineSessionRef.current?.dispose();
       offlineSessionRef.current = null;
       return { ok: true as const, code: res.code };
@@ -850,23 +947,46 @@ export default function App() {
 
   const handleLeaveRoom = useCallback(
     (targetTab?: NavTab | null) => {
-      soundEngine.playBackNav();
-      if (serverRoom) {
+      if (leavingGuardRef.current) return;
+      leavingGuardRef.current = true;
+      try {
+        soundEngine.playBackNav();
+        setExitDialog(null);
+        setHostLeftNotice(null);
+        setMatchmakingActive(false);
+
+        const activeServer = serverRoomRef.current;
+        const activeP2P = p2pRoomRef.current;
+        const activeOffline = offlineRoomRef.current;
+
         clearActiveRoomCode();
-        void socketClient.leaveRoom();
-        setServerRoom(null);
-      } else if (p2pRoom) {
-        cleanupP2PSession(true);
-      } else if (offlineRoom) {
-        offlineSessionRef.current?.dispose();
-        offlineSessionRef.current = null;
-        setOfflineRoom(null);
-      }
-      if (targetTab) {
-        setActiveTab(targetTab);
+
+        if (activeServer) {
+          serverRoomRef.current = null;
+          setServerRoom(null);
+          void socketClient.leaveRoom(activeServer.code, activeServer.sessionId);
+        }
+        if (activeP2P || p2pTransportRef.current) {
+          p2pRoomRef.current = null;
+          cleanupP2PSession(true);
+        }
+        if (activeOffline || offlineSessionRef.current) {
+          offlineRoomRef.current = null;
+          offlineSessionRef.current?.dispose();
+          offlineSessionRef.current = null;
+          setOfflineRoom(null);
+        }
+
+        if (targetTab) {
+          setActiveTab(targetTab);
+        }
+      } finally {
+        window.setTimeout(() => {
+          leavingGuardRef.current = false;
+        }, 120);
       }
     },
-    [cleanupP2PSession, offlineRoom, p2pRoom, serverRoom]
+    [cleanupP2PSession]
   );
 
   const openLeaveOrExecute = useCallback(
@@ -916,15 +1036,21 @@ export default function App() {
 
     // Confirmed EXIT APP — mark exiting flag first to prevent infinite back loops
     backStateRef.current.isExiting = true;
-    if (serverRoom) {
-      void socketClient.leaveRoom();
+    clearActiveRoomCode();
+    setHostLeftNotice(null);
+    const activeServer = serverRoomRef.current;
+    if (activeServer) {
+      serverRoomRef.current = null;
+      void socketClient.leaveRoom(activeServer.code, activeServer.sessionId);
       setServerRoom(null);
     }
     if (p2pTransportRef.current) {
       p2pTransportRef.current.send({ type: 'leave' });
     }
+    offlineRoomRef.current = null;
     offlineSessionRef.current?.dispose();
     offlineSessionRef.current = null;
+    p2pRoomRef.current = null;
     p2pHostEngineRef.current?.dispose();
     p2pHostEngineRef.current = null;
     p2pTransportRef.current?.close();
@@ -962,6 +1088,7 @@ export default function App() {
         setP2pSetupOpen(false);
         setP2pReconnectOpen(false);
         setPublicFounderOpen(false);
+        setHostLeftNotice(null);
       },
       leaveRoomNow: () => handleLeaveRoom(null),
       openExitDialog: (req) => {
@@ -1260,8 +1387,12 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    if (serverRoom) {
-      void socketClient.leaveRoom();
+    clearActiveRoomCode();
+    setHostLeftNotice(null);
+    const activeServer = serverRoomRef.current;
+    if (activeServer) {
+      serverRoomRef.current = null;
+      void socketClient.leaveRoom(activeServer.code, activeServer.sessionId);
       setServerRoom(null);
     }
     setAuthToken(null);
@@ -1537,9 +1668,19 @@ export default function App() {
           } else if (msg.type === 'error') {
             showToast(msg.message);
           } else if (msg.type === 'leave') {
-            setP2pState('disconnected');
-            setP2pDetail('The Host closed the direct P2P match.');
-            showToast('The Host closed the direct P2P match.', false);
+            const leftRoom = p2pRoomRef.current;
+            const gameId = leftRoom?.gameId ?? p2pSessionRef.current?.gameId ?? 'dotsandboxes';
+            const code = leftRoom?.code ?? p2pSessionRef.current?.roomCode ?? 'P2P';
+            const gameTitle = GAME_CATALOG.find((g) => g.id === gameId)?.title ?? gameId;
+            p2pRoomRef.current = null;
+            cleanupP2PSession(false);
+            setHostLeftNotice({
+              code,
+              gameId,
+              gameTitle,
+              message: 'The host has left the game.',
+            });
+            soundEngine.playBackNav();
           }
         },
       });
@@ -1570,7 +1711,7 @@ export default function App() {
         diagnostics: res.diagnostics,
       };
     },
-    [persistOfflineFinish, showToast]
+    [cleanupP2PSession, persistOfflineFinish, showToast]
   );
 
   const arenaP2PStatus: ArenaP2PStatus | null = useMemo(() => {
@@ -1834,8 +1975,18 @@ export default function App() {
     ? GAME_CATALOG.find((g) => g.id === setupGameId) ?? null
     : null;
 
+  const glassCracksEnabled = shouldEnableGlassCracks({
+    animationsEnabled: settings.animationsEnabled,
+    inActiveMatch: Boolean(displayedRoom),
+    isDotsFullscreenActive,
+    activeTab,
+    showIntro,
+    appearanceOpen,
+  });
+
   return (
     <div
+      data-glass-context={glassCracksEnabled ? 'external-ui' : 'gameplay'}
       className={`min-h-screen bg-paper-canvas paper-grain text-[#1E242B] relative ${
         displayedRoom
           ? 'pb-[calc(1rem+env(safe-area-inset-bottom))]'
@@ -1843,7 +1994,7 @@ export default function App() {
       }`}
     >
       <div aria-hidden="true" className="paper-canvas-backdrop" />
-      <GlobalGlassCrackOverlay enabled={settings.animationsEnabled} />
+      <GlobalGlassCrackOverlay enabled={glassCracksEnabled} />
       <LivingNotebookBackground
         animationsEnabled={settings.animationsEnabled}
         paused={!appActive || (showIntro && !displayedRoom) || isDotsFullscreenActive || isAnyModalOpen}
@@ -1852,7 +2003,13 @@ export default function App() {
       />
 
       {isDotsFullscreenActive && displayedRoom ? (
-        <div className="fixed inset-0 z-50 h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B]">
+        <div
+          data-gameplay-area="true"
+          data-glass-crack-ignore="true"
+          data-active-match="true"
+          data-game-id={displayedRoom.gameId}
+          className="fixed inset-0 z-50 h-[100dvh] w-[100dvw] overflow-hidden bg-[#FBF6EC] text-[#1E242B]"
+        >
           {toastError && (
             <div
               role="status"
@@ -2171,6 +2328,65 @@ export default function App() {
               <X className="w-4 h-4" />
             </button>
             <FounderProfileCard founder={publicFounder} />
+          </div>
+        </div>
+      )}
+
+      {hostLeftNotice && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-[6px]"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="host-left-title"
+          data-glass-surface="approved"
+        >
+          <div className="relative w-full max-w-md rounded-2xl border-2 border-[#3E352B] bg-[#FBF6EC] p-6 text-[#1E242B] shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[#BE123C]/40 bg-[#FCE7F3] text-[#BE123C]">
+              <Crown className="h-7 w-7" />
+            </div>
+            <h2
+              id="host-left-title"
+              className="text-center font-display text-2xl font-bold tracking-tight text-[#1E242B]"
+            >
+              {hostLeftNotice.message}
+            </h2>
+            <p className="mt-2 text-center text-sm text-[#4A5568]">
+              {hostLeftNotice.gameTitle}
+              {hostLeftNotice.code && /^\d{6}$/.test(hostLeftNotice.code)
+                ? ` · Room ${hostLeftNotice.code}`
+                : ''}{' '}
+              has ended because the host exited the session. No further actions can be taken in this room.
+            </p>
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                data-glass-surface="approved"
+                data-glass-profile="modal-button"
+                onClick={() => {
+                  soundEngine.playTabSwitch();
+                  setHostLeftNotice(null);
+                  setActiveTab('rooms');
+                }}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-[#1D63B8] bg-[#1D63B8] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#185299] cursor-pointer"
+              >
+                <Users className="h-4 w-4" />
+                Return to Lobby
+              </button>
+              <button
+                type="button"
+                data-glass-surface="approved"
+                data-glass-profile="modal-button"
+                onClick={() => {
+                  soundEngine.playBackNav();
+                  setHostLeftNotice(null);
+                  setActiveTab('dashboard');
+                }}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-[#3E352B]/30 bg-white/80 px-4 py-3 text-sm font-semibold text-[#1E242B] transition hover:bg-white cursor-pointer"
+              >
+                <Home className="h-4 w-4" />
+                Return Home
+              </button>
+            </div>
           </div>
         </div>
       )}

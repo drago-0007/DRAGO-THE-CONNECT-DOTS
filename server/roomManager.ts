@@ -15,6 +15,12 @@ import type {
   RoomViewState,
 } from '../shared/types.ts';
 import { GAME_CATALOG } from '../shared/types.ts';
+import type {
+  RoomClosedPayload,
+  RoomClosedReason,
+  RoomHostLeftPayload,
+  RoomPlayerLeftPayload,
+} from '../shared/multiplayerLifecycle.ts';
 import { sanitizePublicProfile, verifySessionToken } from './auth.ts';
 import { getOrCreatePlayer, recordCompletedMatch } from './db.ts';
 import {
@@ -91,12 +97,16 @@ type InternalGameState =
 
 interface InternalRoom {
   code: string;
+  sessionId: string;
+  matchEpoch: number;
   gameId: GameId;
-  status: 'waiting' | 'playing' | 'finished';
+  status: 'waiting' | 'playing' | 'finished' | 'host_left' | 'closed';
+  closedReason: RoomClosedReason | null;
   options: RoomOptions;
   maxPlayers: DotsPlayerCount;
   hostPlayerId: string;
   players: RoomPlayer[];
+  leftPlayerIds: Set<string>;
   rematchVotes: boolean[];
   seenActionIds: Set<string>;
   game: InternalGameState | null;
@@ -112,6 +122,13 @@ interface InternalRoom {
   };
 }
 
+interface ClosedRoomRecord {
+  reason: 'host_left' | 'room_closed' | 'expired';
+  sessionId: string;
+  gameId: GameId;
+  closedAt: number;
+}
+
 interface OnlineSession {
   player: PlayerProfile;
   socketIds: Set<string>;
@@ -125,6 +142,7 @@ export const FINISHED_ROOM_TTL_MS = 10 * 60_000;
 export const DISCONNECT_GRACE_MS = 2 * 60_000;
 export const QUEUE_TTL_MS = 2 * 60_000;
 export const CLEANUP_INTERVAL_MS = 60_000;
+const CLOSED_ROOM_TTL_MS = 30 * 60_000;
 const MAX_SEEN_ACTIONS_PER_ROOM = 500;
 
 export function generateRoomCode(existing: Set<string>): string {
@@ -142,6 +160,7 @@ function isValidGameId(value: unknown): value is GameId {
 export class RoomManager {
   private io: Server;
   private rooms = new Map<string, InternalRoom>();
+  private closedRooms = new Map<string, ClosedRoomRecord>();
   private online = new Map<string, OnlineSession>();
   private socketToPlayer = new Map<string, string>();
   private queue: Array<{ playerId: string; gameId: GameId | 'any'; joinedAt: number }> = [];
@@ -165,6 +184,7 @@ export class RoomManager {
       this.clearRoomTimers(room);
     }
     this.rooms.clear();
+    this.closedRooms.clear();
     this.online.clear();
     this.socketToPlayer.clear();
     this.queue = [];
@@ -194,17 +214,41 @@ export class RoomManager {
 
       if (isExpired) {
         this.clearRoomTimers(room);
+        room.matchEpoch++;
+        room.status = 'closed';
+        room.closedReason = 'expired';
+        this.closedRooms.set(code, {
+          reason: 'expired',
+          sessionId: room.sessionId,
+          gameId: room.gameId,
+          closedAt: now,
+        });
         for (const p of room.players) {
           const s = this.online.get(p.id);
           if (s && s.roomCode === code) {
             s.roomCode = null;
+            const closedPayload: RoomClosedPayload = {
+              code,
+              sessionId: room.sessionId,
+              gameId: room.gameId,
+              reason: 'expired',
+              message: 'Room expired due to inactivity.',
+            };
             for (const sid of s.socketIds) {
-              this.io.to(sid).emit('room:expired', { code, reason: 'Room expired due to inactivity.' });
+              this.io.to(sid).emit('room:expired', { code, sessionId: room.sessionId, reason: 'Room expired due to inactivity.' });
+              this.io.to(sid).emit('room:closed', closedPayload);
             }
           }
         }
         this.rooms.delete(code);
         removedRooms++;
+      }
+    }
+
+    // 1b. Sweep old closed room tombstones
+    for (const [code, record] of this.closedRooms) {
+      if (now - record.closedAt >= CLOSED_ROOM_TTL_MS) {
+        this.closedRooms.delete(code);
       }
     }
 
@@ -256,6 +300,10 @@ export class RoomManager {
       options: room.options,
       createdAt: room.createdAt,
     };
+  }
+
+  public getClosedRoomInfo(code: string): ClosedRoomRecord | null {
+    return this.closedRooms.get(code) ?? null;
   }
 
   public expireRoomForTest(code: string): void {
@@ -346,8 +394,10 @@ export class RoomManager {
     const gameViewerSeat: 0 | 1 | null = mySeat === 0 || mySeat === 1 ? mySeat : null;
     return {
       code: room.code,
+      sessionId: room.sessionId,
       gameId: room.gameId,
       status: room.status,
+      closedReason: room.closedReason,
       options: room.options,
       players: room.players,
       maxPlayers: room.maxPlayers,
@@ -749,11 +799,12 @@ export class RoomManager {
           session.disconnectedAt = null;
         }
 
-        // Restore room connection if player was in an active room
+        // Restore room connection ONLY if player was in an active (non-closed, non-abandoned) room
         let activeRoomView: RoomViewState | null = null;
         if (session.roomCode) {
           const room = this.rooms.get(session.roomCode);
-          if (room) {
+          const isRestorableStatus = room && (room.status === 'waiting' || room.status === 'playing');
+          if (room && isRestorableStatus && !room.leftPlayerIds.has(profile.id)) {
             const rp = room.players.find((p) => p.id === profile.id);
             if (rp) {
               rp.connected = true;
@@ -840,12 +891,16 @@ export class RoomManager {
 
       const room: InternalRoom = {
         code,
+        sessionId: crypto.randomUUID(),
+        matchEpoch: 1,
         gameId: payload.gameId,
         status: options.vsBot ? 'playing' : 'waiting',
+        closedReason: null,
         options,
         maxPlayers,
         hostPlayerId: session.player.id,
         players,
+        leftPlayerIds: new Set<string>(),
         rematchVotes: players.map(() => false),
         seenActionIds: new Set<string>(),
         game: options.vsBot ? this.initGameState(payload.gameId, options, players.length) : null,
@@ -880,18 +935,53 @@ export class RoomManager {
         return cb?.({ ok: false, error: 'Room code must be exactly 6 numeric digits (000000–999999).' });
       }
       const room = this.rooms.get(code);
-      if (!room) return cb?.({ ok: false, error: `Room "${code}" was not found or has expired.` });
+      if (!room) {
+        const closed = this.closedRooms.get(code);
+        if (closed) {
+          if (closed.reason === 'host_left') {
+            return cb?.({ ok: false, code: 'HOST_LEFT', error: 'The host has left the game.' });
+          }
+          if (closed.reason === 'expired') {
+            return cb?.({ ok: false, code: 'SESSION_EXPIRED', error: `Room "${code}" has expired. Ask the host to create a new room.` });
+          }
+          return cb?.({ ok: false, code: 'ROOM_CLOSED', error: `Room "${code}" has been closed.` });
+        }
+        return cb?.({ ok: false, code: 'ROOM_NOT_FOUND', error: `Room "${code}" was not found or has expired.` });
+      }
 
       const now = Date.now();
       if (room.status === 'waiting' && now >= room.expiresAt) {
         this.clearRoomTimers(room);
+        room.status = 'closed';
+        room.closedReason = 'expired';
+        this.closedRooms.set(code, {
+          reason: 'expired',
+          sessionId: room.sessionId,
+          gameId: room.gameId,
+          closedAt: now,
+        });
         this.rooms.delete(code);
         this.emitLobbyState();
-        return cb?.({ ok: false, error: `Room "${code}" has expired. Ask the host to create a new room.` });
+        return cb?.({ ok: false, code: 'SESSION_EXPIRED', error: `Room "${code}" has expired. Ask the host to create a new room.` });
+      }
+
+      if (room.status === 'host_left' || room.status === 'closed') {
+        return cb?.({
+          ok: false,
+          code: room.status === 'host_left' ? 'HOST_LEFT' : 'ROOM_CLOSED',
+          error: room.status === 'host_left' ? 'The host has left the game.' : 'This room has been closed.',
+        });
       }
 
       const existingPlayer = room.players.find((p) => p.id === playerId);
       if (existingPlayer) {
+        if (room.leftPlayerIds.has(playerId) && room.status !== 'waiting') {
+          return cb?.({
+            ok: false,
+            code: 'ALREADY_LEFT',
+            error: 'You already left this match.',
+          });
+        }
         existingPlayer.connected = true;
         existingPlayer.name = session.player.name;
         existingPlayer.avatarColor = session.player.avatarColor;
@@ -906,11 +996,11 @@ export class RoomManager {
       }
 
       if (room.status !== 'waiting') {
-        return cb?.({ ok: false, error: 'That match has already started or finished.' });
+        return cb?.({ ok: false, code: 'MATCH_STARTED', error: 'That match has already started or finished.' });
       }
 
       if (room.players.length >= room.maxPlayers) {
-        return cb?.({ ok: false, error: `Room is already full (${room.players.length}/${room.maxPlayers}).` });
+        return cb?.({ ok: false, code: 'ROOM_FULL', error: `Room is already full (${room.players.length}/${room.maxPlayers}).` });
       }
 
       if (session.roomCode && session.roomCode !== code) {
@@ -1018,10 +1108,21 @@ export class RoomManager {
 
     socket.on('room:leave', (payloadOrCb: unknown, maybeCb?: Function) => {
       const cb = typeof payloadOrCb === 'function' ? (payloadOrCb as Function) : maybeCb;
+      const body =
+        payloadOrCb && typeof payloadOrCb === 'object'
+          ? (payloadOrCb as { code?: string; sessionId?: string })
+          : undefined;
       const playerId = this.socketToPlayer.get(socket.id);
       if (!playerId) return cb?.({ ok: true });
       const session = this.online.get(playerId);
       if (session?.roomCode) {
+        const room = this.rooms.get(session.roomCode);
+        if (body?.code && body.code !== session.roomCode) {
+          return cb?.({ ok: true, ignored: true });
+        }
+        if (body?.sessionId && room && body.sessionId !== room.sessionId) {
+          return cb?.({ ok: true, ignored: true });
+        }
         this.handleLeaveRoom(playerId, session.roomCode);
       }
       cb?.({ ok: true });
@@ -1030,6 +1131,9 @@ export class RoomManager {
     socket.on('room:invite', (payload: { targetPlayerId: string; roomCode: string }, cb?: Function) => {
       const playerId = this.socketToPlayer.get(socket.id);
       if (!playerId) return cb?.({ ok: false, error: 'Not registered.' });
+      if (!this.checkRateLimit(playerId)) {
+        return cb?.({ ok: false, error: 'Rate limit exceeded. Wait a moment.' });
+      }
       const sender = this.online.get(playerId);
       const target = this.online.get(payload?.targetPlayerId);
       const code = String(payload?.roomCode || '').trim();
@@ -1037,6 +1141,9 @@ export class RoomManager {
 
       if (!sender || !target || !room) {
         return cb?.({ ok: false, error: 'Player or room unavailable.' });
+      }
+      if (!room.players.some((p) => p.id === playerId && !p.isBot)) {
+        return cb?.({ ok: false, error: 'Only players inside the room can send invites.' });
       }
       if (room.status !== 'waiting' || room.players.length >= room.maxPlayers) {
         return cb?.({ ok: false, error: 'Room is no longer accepting players.' });
@@ -1161,8 +1268,11 @@ export class RoomManager {
       const now = Date.now();
       const room: InternalRoom = {
         code,
+        sessionId: crypto.randomUUID(),
+        matchEpoch: 1,
         gameId: chosenGame,
         status: 'playing',
+        closedReason: null,
         options,
         maxPlayers: 2,
         hostPlayerId: oppSession.player.id,
@@ -1190,6 +1300,7 @@ export class RoomManager {
             founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
           },
         ],
+        leftPlayerIds: new Set<string>(),
         rematchVotes: [false, false],
         seenActionIds: new Set<string>(),
         game: this.initGameState(chosenGame, options, 2),
@@ -1226,7 +1337,10 @@ export class RoomManager {
 
     socket.on(
       'game:action',
-      (payload: { type: string; data?: Record<string, unknown>; actionId?: string }, cb?: Function) => {
+      (
+        payload: { type: string; data?: Record<string, unknown>; actionId?: string; sessionId?: string },
+        cb?: Function
+      ) => {
         const playerId = this.socketToPlayer.get(socket.id);
         if (!playerId) return cb?.({ ok: false, error: 'Not registered.' });
         if (!this.checkRateLimit(playerId)) {
@@ -1238,9 +1352,21 @@ export class RoomManager {
 
         const room = this.rooms.get(session.roomCode);
         if (!room || !room.game) return cb?.({ ok: false, error: 'Game has not started.' });
+        if (payload?.sessionId && payload.sessionId !== room.sessionId) {
+          return cb?.({ ok: false, code: 'STALE_SESSION', error: 'Action ignored for a previous match session.' });
+        }
+        if (room.status !== 'playing') {
+          return cb?.({
+            ok: false,
+            code: room.status === 'host_left' ? 'HOST_LEFT' : 'MATCH_INACTIVE',
+            error: room.status === 'host_left' ? 'The host has left the game.' : 'Match is not active.',
+          });
+        }
 
         const player = room.players.find((p) => p.id === playerId);
-        if (!player) return cb?.({ ok: false, error: 'Not seated in this room.' });
+        if (!player || room.leftPlayerIds.has(playerId)) {
+          return cb?.({ ok: false, error: 'Not seated in this room.' });
+        }
 
         const actionId =
           typeof payload?.actionId === 'string' && payload.actionId.length > 0 && payload.actionId.length <= 80
@@ -1270,13 +1396,17 @@ export class RoomManager {
       }
     );
 
-    socket.on('game:rematch', (_payload: unknown, cb?: Function) => {
+    socket.on('game:rematch', (payloadOrCb: unknown, maybeCb?: Function) => {
+      const cb = typeof payloadOrCb === 'function' ? (payloadOrCb as Function) : maybeCb;
       const playerId = this.socketToPlayer.get(socket.id);
       if (!playerId) return cb?.({ ok: false, error: 'Not registered.' });
       const session = this.online.get(playerId);
       if (!session?.roomCode) return cb?.({ ok: false, error: 'Not in a room.' });
       const room = this.rooms.get(session.roomCode);
       if (!room) return cb?.({ ok: false, error: 'Room missing.' });
+      if (room.status !== 'finished') {
+        return cb?.({ ok: false, error: 'Rematch is only available after the current match finishes.' });
+      }
       const player = room.players.find((p) => p.id === playerId);
       if (!player) return cb?.({ ok: false, error: 'Seat missing.' });
 
@@ -1292,7 +1422,11 @@ export class RoomManager {
       const allVoted =
         room.players.length >= 2 && room.players.every((p) => Boolean(room.rematchVotes[p.seat]));
       if (allVoted) {
+        this.clearRoomTimers(room);
+        room.sessionId = crypto.randomUUID();
+        room.matchEpoch++;
         room.status = 'playing';
+        room.closedReason = null;
         room.game = this.initGameState(room.gameId, room.options, room.players.length);
         room.rematchVotes = room.players.map(() => false);
         room.seenActionIds.clear();
@@ -1347,24 +1481,54 @@ export class RoomManager {
 
     const leaving = room.players.find((p) => p.id === playerId);
     if (!leaving) return;
-    room.lastActivityAt = Date.now();
+    const now = Date.now();
+    const wasHost = room.hostPlayerId === playerId;
+    room.lastActivityAt = now;
+    room.leftPlayerIds.add(playerId);
 
     // Waiting lobby: remove player cleanly, re-seat & migrate host if needed
     if (room.status === 'waiting') {
       room.players = room.players.filter((p) => p.id !== playerId);
       if (room.players.every((p) => p.isBot)) {
         this.clearRoomTimers(room);
+        room.matchEpoch++;
+        room.status = 'closed';
+        room.closedReason = 'room_closed';
+        this.closedRooms.set(code, {
+          reason: 'room_closed',
+          sessionId: room.sessionId,
+          gameId: room.gameId,
+          closedAt: now,
+        });
         this.rooms.delete(code);
       } else {
         room.players.sort((a, b) => a.seat - b.seat);
         room.players.forEach((p, idx) => {
           p.seat = idx as DotsPlayerSeat;
         });
-        if (room.hostPlayerId === playerId) {
+        if (wasHost) {
           const nextHost = room.players.find((p) => !p.isBot) ?? room.players[0];
           room.hostPlayerId = nextHost.id;
         }
         room.rematchVotes = room.players.map(() => false);
+        const playerLeftPayload: RoomPlayerLeftPayload = {
+          code,
+          sessionId: room.sessionId,
+          gameId: room.gameId,
+          playerId,
+          playerName: leaving.name,
+          seat: leaving.seat,
+          wasHost,
+          matchContinues: true,
+        };
+        for (const p of room.players) {
+          if (p.isBot) continue;
+          const ps = this.online.get(p.id);
+          if (!ps) continue;
+          for (const sid of ps.socketIds) {
+            this.io.to(sid).emit('room:player_left', playerLeftPayload);
+          }
+        }
         this.broadcastRoomState(room);
       }
       this.emitLobbyState();
@@ -1373,7 +1537,50 @@ export class RoomManager {
 
     const remainingHumans = room.players.filter((p) => p.id !== playerId && !p.isBot);
 
-    // 3–4P active Dots & Boxes with 2+ remaining humans: keep match alive, mark leaver disconnected & skip their turn
+    // HOST INTENTIONALLY LEAVES AN ACTIVE MATCH (including 4-player Dots & Boxes!)
+    // Immediately terminate room, block further actions, clear timers, detach all players, and notify guests.
+    if (wasHost && room.status === 'playing') {
+      this.clearRoomTimers(room);
+      room.matchEpoch++;
+      room.status = 'host_left';
+      room.closedReason = 'host_left';
+      leaving.connected = false;
+
+      this.closedRooms.set(code, {
+        reason: 'host_left',
+        sessionId: room.sessionId,
+        gameId: room.gameId,
+        closedAt: now,
+      });
+
+      const hostLeftPayload: RoomHostLeftPayload = {
+        code,
+        sessionId: room.sessionId,
+        gameId: room.gameId,
+        reason: 'host_left',
+        message: 'The host has left the game.',
+      };
+
+      for (const p of remainingHumans) {
+        const ps = this.online.get(p.id);
+        if (ps && ps.roomCode === code) {
+          ps.roomCode = null;
+        }
+        if (!ps) continue;
+        const view = this.buildRoomView(room, p.id);
+        for (const sid of ps.socketIds) {
+          this.io.to(sid).emit('room:host_left', hostLeftPayload);
+          this.io.to(sid).emit('room:state', view);
+        }
+      }
+
+      this.rooms.delete(code);
+      this.emitLobbyState();
+      return;
+    }
+
+    // 3–4P active Dots & Boxes when a NON-HOST guest leaves with 2+ remaining humans:
+    // keep match alive, prevent leaver from restoring/rejoining, skip leaver's turn cleanly.
     if (room.status === 'playing' && room.gameId === 'dotsandboxes' && remainingHumans.length >= 2) {
       leaving.connected = false;
       if (room.game?.gameId === 'dotsandboxes' && room.game.data.turnSeat === leaving.seat) {
@@ -1381,17 +1588,34 @@ export class RoomManager {
         let nextSeat = ((leaving.seat + 1) % count) as DotsPlayerSeat;
         for (let i = 0; i < count; i++) {
           const cand = room.players.find((p) => p.seat === nextSeat);
-          if (cand && cand.connected) break;
+          if (cand && cand.connected && !room.leftPlayerIds.has(cand.id)) break;
           nextSeat = ((nextSeat + 1) % count) as DotsPlayerSeat;
         }
         room.game.data = { ...room.game.data, turnSeat: nextSeat };
+      }
+      const playerLeftPayload: RoomPlayerLeftPayload = {
+        code,
+        sessionId: room.sessionId,
+        gameId: room.gameId,
+        playerId,
+        playerName: leaving.name,
+        seat: leaving.seat,
+        wasHost: false,
+        matchContinues: true,
+      };
+      for (const p of remainingHumans) {
+        const ps = this.online.get(p.id);
+        if (!ps) continue;
+        for (const sid of ps.socketIds) {
+          this.io.to(sid).emit('room:player_left', playerLeftPayload);
+        }
       }
       this.broadcastRoomState(room);
       this.emitLobbyState();
       return;
     }
 
-    // 2P (or final remaining human in 3–4P): award win to remaining human
+    // 2P guest leave (or final remaining human in 3–4P): award win to remaining human
     const remainingHuman = remainingHumans[0];
     if (room.status === 'playing' && remainingHuman && !room.recordedMatch) {
       const remSeat = remainingHuman.seat;
@@ -1403,15 +1627,42 @@ export class RoomManager {
 
     if (room.players.every((p) => p.isBot)) {
       this.clearRoomTimers(room);
+      room.matchEpoch++;
+      room.status = 'closed';
+      room.closedReason = 'room_closed';
+      this.closedRooms.set(code, {
+        reason: 'room_closed',
+        sessionId: room.sessionId,
+        gameId: room.gameId,
+        closedAt: now,
+      });
       this.rooms.delete(code);
     } else {
       this.clearRoomTimers(room);
-      if (room.hostPlayerId === playerId) {
+      if (wasHost) {
         const nextHost = room.players.find((p) => !p.isBot) ?? room.players[0];
         if (nextHost) room.hostPlayerId = nextHost.id;
       }
       if (room.status === 'playing') {
         room.status = 'finished';
+      }
+      const playerLeftPayload: RoomPlayerLeftPayload = {
+        code,
+        sessionId: room.sessionId,
+        gameId: room.gameId,
+        playerId,
+        playerName: leaving.name,
+        seat: leaving.seat,
+        wasHost,
+        matchContinues: false,
+      };
+      for (const p of room.players) {
+        if (p.isBot) continue;
+        const ps = this.online.get(p.id);
+        if (!ps) continue;
+        for (const sid of ps.socketIds) {
+          this.io.to(sid).emit('room:player_left', playerLeftPayload);
+        }
       }
       this.broadcastRoomState(room);
     }
@@ -1507,8 +1758,15 @@ export class RoomManager {
           `Memory Challenge: ${res.state.scores[0]}–${res.state.scores[1]} pairs.`
         );
       } else if (res.needsResolve) {
+        const expectedEpoch = room.matchEpoch;
+        const expectedSessionId = room.sessionId;
         room.timers.memory = setTimeout(() => {
-          if (room.game?.gameId === 'memory') {
+          if (
+            room.status === 'playing' &&
+            room.matchEpoch === expectedEpoch &&
+            room.sessionId === expectedSessionId &&
+            room.game?.gameId === 'memory'
+          ) {
             room.game.data = resolveMemoryMismatch(room.game.data);
             this.broadcastRoomState(room);
             this.scheduleBotTurnIfNeeded(room);
@@ -1582,8 +1840,15 @@ export class RoomManager {
             `Kollywood Movie Battle: ${res.state.scores[0]}–${res.state.scores[1]}`
           );
         } else if (res.roundResolved) {
+          const expectedEpoch = room.matchEpoch;
+          const expectedSessionId = room.sessionId;
           room.timers.movie = setTimeout(() => {
-            if (room.game?.gameId === 'movies') {
+            if (
+              room.status === 'playing' &&
+              room.matchEpoch === expectedEpoch &&
+              room.sessionId === expectedSessionId &&
+              room.game?.gameId === 'movies'
+            ) {
               room.game.data = advanceMovieRound(room.game.data);
               this.broadcastRoomState(room);
             }
@@ -1604,8 +1869,15 @@ export class RoomManager {
             `Kollywood Movie Battle: ${res.state.scores[0]}–${res.state.scores[1]}`
           );
         } else if (res.skipped) {
+          const expectedEpoch = room.matchEpoch;
+          const expectedSessionId = room.sessionId;
           room.timers.movie = setTimeout(() => {
-            if (room.game?.gameId === 'movies') {
+            if (
+              room.status === 'playing' &&
+              room.matchEpoch === expectedEpoch &&
+              room.sessionId === expectedSessionId &&
+              room.game?.gameId === 'movies'
+            ) {
               room.game.data = advanceMovieRound(room.game.data);
               this.broadcastRoomState(room);
             }

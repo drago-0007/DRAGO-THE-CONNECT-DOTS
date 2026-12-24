@@ -27,6 +27,8 @@ const GlassGameCard = memo(function GlassGameCard({
 }: Omit<GlassGameCardProps, 'animationsEnabled'>) {
   return (
     <article
+      data-glass-surface="approved"
+      data-glass-profile="game-card"
       onClick={() => {
         soundEngine.playCardSelect();
         onSelectGame(game.id);
@@ -56,6 +58,8 @@ const GlassGameCard = memo(function GlassGameCard({
       <div className="pt-2 sm:pt-3 mt-2 sm:mt-3 border-t border-[#1E242B]/12">
         <button
           type="button"
+          data-glass-surface="approved"
+          data-glass-profile="cta-button"
           onClick={(e) => {
             e.stopPropagation();
             soundEngine.playCardSelect();
@@ -125,6 +129,8 @@ export const DashboardView = memo(function DashboardView({
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="cta-button"
                 onClick={() => {
                   soundEngine.playCardSelect();
                   onSelectGame('dotsandboxes');
@@ -137,6 +143,8 @@ export const DashboardView = memo(function DashboardView({
 
               <button
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="cta-button"
                 onClick={() => {
                   soundEngine.playPortalOpen();
                   onOpenP2P('dotsandboxes');
@@ -181,7 +189,7 @@ export const DashboardView = memo(function DashboardView({
               color="#BE123C"
               className="absolute w-72 h-72 opacity-25"
             />
-            <NotebookHeroIllustration className="relative z-10 w-full max-w-sm drop-shadow-[0_6px_12px_rgba(30,36,43,0.1)]" />
+            <NotebookHeroIllustration className="relative z-10 w-full max-w-sm" />
           </div>
         </div>
       </section>
@@ -276,6 +284,8 @@ export const DashboardView = memo(function DashboardView({
           <span className="text-[#5B6472]" aria-hidden="true">·</span>
           <button
             type="button"
+            data-glass-surface="approved"
+            data-glass-profile="chip"
             onClick={onOpenAbout}
             className="font-semibold text-[#1E242B] hover:text-[#1D63B8] underline underline-offset-4 cursor-pointer"
           >

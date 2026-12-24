@@ -69,6 +69,8 @@ export function AboutView({ publicFounder = null, onReplayIntro }: AboutViewProp
                 href="https://www.instagram.com/itzzzz_me_drago_game_lover_7"
                 target="_blank"
                 rel="noopener noreferrer"
+                data-glass-surface="approved"
+                data-glass-profile="cta-button"
                 className="paper-btn inline-flex items-center gap-2 px-4 py-2.5 bg-[#FFFDF9]/26 hover:bg-[#FCE7F3]/50 text-[#1D63B8] hover:text-[#BE123C] text-sm font-bold min-h-[44px]"
               >
                 <span>Instagram: @itzzzz_me_drago_game_lover_7</span>
@@ -89,6 +91,8 @@ export function AboutView({ publicFounder = null, onReplayIntro }: AboutViewProp
               </div>
               <button
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="cta-button"
                 onClick={onReplayIntro}
                 className="paper-btn self-start inline-flex items-center gap-2 px-4 py-2.5 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-sm font-semibold cursor-pointer min-h-[44px]"
               >

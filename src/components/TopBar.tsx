@@ -39,7 +39,10 @@ export const TopBar = memo(function TopBar({
 }: TopBarProps) {
   return (
     <>
-      <header className="topbar-glass sticky top-0 z-40 bg-[#FFFDF9]/26 backdrop-blur-[5px] border-b border-white/45 shadow-[0_2px_14px_rgba(30,36,43,0.06)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <header
+        data-glass-crack-ignore={inActiveMatch ? 'true' : undefined}
+        className="topbar-glass sticky top-0 z-40 bg-[#FFFDF9]/26 backdrop-blur-[5px] border-b border-white/45 shadow-[0_2px_14px_rgba(30,36,43,0.06)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+      >
         <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
@@ -60,6 +63,8 @@ export const TopBar = memo(function TopBar({
                 <button
                   key={item.id}
                   type="button"
+                  data-glass-surface={inActiveMatch ? undefined : 'approved'}
+                  data-glass-profile={inActiveMatch ? undefined : 'nav-button'}
                   onClick={() => onSelectTab(item.id)}
                   className={`relative px-2.5 lg:px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer min-h-[40px] ${
                     active
@@ -112,6 +117,8 @@ export const TopBar = memo(function TopBar({
             ) : null}
             <button
               type="button"
+              data-glass-surface={inActiveMatch ? undefined : 'approved'}
+              data-glass-profile={inActiveMatch ? undefined : 'cta-button'}
               onClick={onQuickMatch}
               className="paper-btn inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 bg-[#1D63B8] hover:bg-[#175197] text-[#FFFDF9] text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] sm:min-h-[42px]"
             >
@@ -134,6 +141,8 @@ export const TopBar = memo(function TopBar({
               <button
                 key={item.id}
                 type="button"
+                data-glass-surface="approved"
+                data-glass-profile="compact-control"
                 onClick={() => onSelectTab(item.id)}
                 className={`flex-1 flex flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 rounded-lg text-[10px] font-semibold min-h-[44px] min-w-0 whitespace-nowrap cursor-pointer ${
                   active

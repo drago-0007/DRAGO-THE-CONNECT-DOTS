@@ -54,7 +54,12 @@ export function MovieBattleGame({ room, state, onAction }: MovieBattleGameProps)
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="movies"
+      className="space-y-4 sm:space-y-5"
+    >
       <div className="paper-card bg-notebook-sheet p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div className="pl-2 sm:pl-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-[#1E242B]/15">
           <div className="flex items-center gap-3 sm:gap-4">

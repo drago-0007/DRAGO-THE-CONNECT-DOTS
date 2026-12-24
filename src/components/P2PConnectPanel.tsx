@@ -750,6 +750,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
                     <img
                       src={offerQrUrl}
                       alt="P2P Host Invite QR Code"
+                      decoding="async"
                       className="h-48 w-48 object-contain sm:h-60 sm:w-60"
                     />
                   </div>
@@ -935,6 +936,7 @@ export const P2PConnectPanel: React.FC<P2PConnectPanelProps> = ({
                   <img
                     src={replyQrUrl}
                     alt="P2P Guest Reply QR Code"
+                    decoding="async"
                     className="h-48 w-48 object-contain sm:h-60 sm:w-60"
                   />
                 </div>

@@ -84,6 +84,9 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
   if (needsHandoffShield) {
     return (
       <div
+        data-gameplay-area="true"
+        data-glass-crack-ignore="true"
+        data-game-id="sixdigit"
         style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
         className="max-w-md mx-auto rounded-2xl border border-slate-700/80 shadow-2xl p-6 sm:p-8 text-center space-y-5 text-slate-100"
       >
@@ -118,7 +121,12 @@ export function SixDigitGame({ room, state, onAction }: SixDigitGameProps) {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="sixdigit"
+      className="space-y-4 sm:space-y-5"
+    >
       {state.phase === 'setup' && (
         <div className="paper-card bg-notebook-sheet p-4 sm:p-8 max-w-xl mx-auto text-center space-y-4 sm:space-y-5 overflow-hidden">
           <div className="w-12 h-12 mx-auto rounded-xl bg-[#FEF3C7] border-2 border-[#1E242B] flex items-center justify-center text-[#B4690E]">

@@ -88,7 +88,12 @@ export function BingoGame({ room, state, onAction }: BingoGameProps) {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+    <div
+      data-gameplay-area="true"
+      data-glass-crack-ignore="true"
+      data-game-id="bingo"
+      className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start"
+    >
       <div className="lg:col-span-7 paper-card p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

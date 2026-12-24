@@ -111,7 +111,6 @@ export const ArticulatedDragon = memo(function ArticulatedDragon({
   const wingGradL = `${filterPrefix}-wl`;
   const wingGradR = `${filterPrefix}-wr`;
   const bodyGrad = `${filterPrefix}-body`;
-  const eyeFilter = `${filterPrefix}-eye`;
   const breathGrad = `${filterPrefix}-breath`;
 
   return (
@@ -145,15 +144,6 @@ export const ArticulatedDragon = memo(function ArticulatedDragon({
           <stop offset="68%" stopColor="#DC2626" stopOpacity="0.45" />
           <stop offset="100%" stopColor="#450A0A" stopOpacity="0" />
         </radialGradient>
-        {enableGlow && (
-          <filter id={eyeFilter} x="-90%" y="-90%" width="280%" height="280%">
-            <feGaussianBlur stdDeviation="3.4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        )}
       </defs>
 
       <g transform={`translate(0 ${bodyBob}) rotate(${bodyPitch})`}>
@@ -356,13 +346,25 @@ export const ArticulatedDragon = memo(function ArticulatedDragon({
             {/* Brow ridge */}
             <path d="M-20 -4 L-6 2 L0 -2 L6 2 L20 -4" stroke={goldAccent} strokeOpacity="0.6" strokeWidth="1.4" strokeLinecap="round" />
 
-            {/* Blinking Crimson-Gold Dragon Eyes */}
-            <g filter={enableGlow ? `url(#${eyeFilter})` : undefined} opacity={safeGlow}>
+            {/* Blinking Crimson-Gold Dragon Eyes (layered halos avoid SVG Gaussian blur stalls) */}
+            <g opacity={safeGlow}>
               <g transform={`translate(-10 -2) scale(1 ${eyeScaleY})`}>
+                {enableGlow && (
+                  <ellipse cx="0" cy="-0.5" rx="11" ry="6.5" fill="#EF4444" fillOpacity="0.28" />
+                )}
+                {enableGlow && (
+                  <path d="M-7 -2 Q0 -5.5 7 1 Q0 4.5 -7 -2 Z" fill="#EF4444" fillOpacity="0.38" stroke="#EF4444" strokeOpacity="0.34" strokeWidth="4.2" strokeLinejoin="round" />
+                )}
                 <path d="M-7 -2 Q0 -5.5 7 1 Q0 4.5 -7 -2 Z" fill="#EF4444" />
                 <ellipse cx="0.5" cy="0" rx="1.6" ry="3.2" fill="#FEF08A" />
               </g>
               <g transform={`translate(10 -2) scale(1 ${eyeScaleY})`}>
+                {enableGlow && (
+                  <ellipse cx="0" cy="-0.5" rx="11" ry="6.5" fill="#EF4444" fillOpacity="0.28" />
+                )}
+                {enableGlow && (
+                  <path d="M7 -2 Q0 -5.5 -7 1 Q0 4.5 7 -2 Z" fill="#EF4444" fillOpacity="0.38" stroke="#EF4444" strokeOpacity="0.34" strokeWidth="4.2" strokeLinejoin="round" />
+                )}
                 <path d="M7 -2 Q0 -5.5 -7 1 Q0 4.5 7 -2 Z" fill="#EF4444" />
                 <ellipse cx="-0.5" cy="0" rx="1.6" ry="3.2" fill="#FEF08A" />
               </g>
@@ -502,12 +504,6 @@ export const DragonSprite = memo(function DragonSprite({
       fill="none"
       aria-hidden="true"
     >
-      <defs>
-        <filter id="dc-dragon-aura" x="-40%" y="-40%" width="180%" height="180%">
-          <feDropShadow dx="0" dy="0" stdDeviation="3.2" floodColor={accent} floodOpacity="0.7" />
-        </filter>
-      </defs>
-
       <g className="dragon-wing-flap" style={{ transformOrigin: '62px 46px' }}>
         <path
           d="M62 46 C46 18, 24 8, 6 16 C18 28, 18 36, 10 44 C26 40, 38 44, 44 54 C50 48, 56 48, 62 50 Z"
@@ -539,7 +535,10 @@ export const DragonSprite = memo(function DragonSprite({
       <ellipse cx="75" cy="60" rx="17" ry="18" fill={color} stroke="#111827" strokeWidth="1.8" />
       <ellipse cx="75" cy="62" rx="9" ry="11" fill="#7F1D1D" fillOpacity="0.6" />
 
-      <g filter={variant === 'victory-entrance' ? 'url(#dc-dragon-aura)' : undefined}>
+      <g>
+        {variant === 'victory-entrance' && (
+          <ellipse cx="75" cy="39" rx="18" ry="15" fill={accent} fillOpacity="0.24" />
+        )}
         <path d="M62 34 L54 20 L67 28 Z M88 34 L96 20 L83 28 Z" fill="#F59E0B" stroke="#111827" strokeWidth="1.2" />
         <ellipse cx="75" cy="39" rx="14" ry="11" fill={color} stroke="#111827" strokeWidth="1.8" />
         <g className="drago-eye-blink">

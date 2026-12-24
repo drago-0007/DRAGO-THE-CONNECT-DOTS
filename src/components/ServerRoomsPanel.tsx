@@ -494,6 +494,7 @@ export function ServerRoomsPanel({
               <img
                 src={qrDataUrl}
                 alt={`Room ${activeRoom.code} QR code`}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-36 h-36 rounded-xl border border-white/20 bg-white p-1"
               />

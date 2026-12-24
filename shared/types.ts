@@ -321,7 +321,7 @@ export interface RoomSummary {
   hostFounderBadge?: string | null;
   playerCount: number;
   maxPlayers?: number;
-  status: 'waiting' | 'playing' | 'finished';
+  status: 'waiting' | 'playing' | 'finished' | 'host_left' | 'closed';
   options: RoomOptions;
   createdAt: number;
 }
@@ -537,8 +537,10 @@ export type GameViewState =
 
 export interface RoomViewState {
   code: string;
+  sessionId?: string;
   gameId: GameId;
-  status: 'waiting' | 'playing' | 'finished';
+  status: 'waiting' | 'playing' | 'finished' | 'host_left' | 'closed';
+  closedReason?: 'host_left' | 'room_closed' | 'expired' | 'player_left' | null;
   options: RoomOptions;
   players: RoomPlayer[];
   maxPlayers?: number;

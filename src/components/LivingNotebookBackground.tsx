@@ -44,40 +44,52 @@ const SPARKLES = [
 ];
 
 const FANTASY_EMBERS = [
-  { id: 'e1', left: '12%', delay: '0s', duration: '14s', color: '#F59E0B', size: '5px' },
-  { id: 'e2', left: '28%', delay: '-4s', duration: '16s', color: '#7C3AED', size: '4px' },
-  { id: 'e3', left: '46%', delay: '-8s', duration: '13s', color: '#BE123C', size: '5px' },
-  { id: 'e4', left: '64%', delay: '-2s', duration: '15s', color: '#1D63B8', size: '4px' },
-  { id: 'e5', left: '82%', delay: '-6s', duration: '17s', color: '#EF4444', size: '5px' },
-  { id: 'e6', left: '20%', delay: '-10s', duration: '14s', color: '#F59E0B', size: '4px' },
-  { id: 'e7', left: '54%', delay: '-3s', duration: '18s', color: '#DC2626', size: '4px' },
-  { id: 'e8', left: '74%', delay: '-9s', duration: '16s', color: '#7C3AED', size: '5px' },
-  { id: 'e9', left: '36%', delay: '-7s', duration: '15s', color: '#1E7F6B', size: '4px' },
-  { id: 'e10', left: '92%', delay: '-5s', duration: '13s', color: '#F59E0B', size: '4px' },
-];
+  { id: 'e1', style: { left: '12%', width: '13px', height: '13px', marginLeft: '-4px', marginBottom: '-4px', background: 'radial-gradient(circle, #F59E0B 0%, rgba(245,158,11,0.52) 38%, transparent 72%)', animationDelay: '0s', animationDuration: '14s' } },
+  { id: 'e2', style: { left: '28%', width: '11px', height: '11px', marginLeft: '-3.5px', marginBottom: '-3.5px', background: 'radial-gradient(circle, #7C3AED 0%, rgba(124,58,237,0.52) 38%, transparent 72%)', animationDelay: '-4s', animationDuration: '16s' } },
+  { id: 'e3', style: { left: '46%', width: '13px', height: '13px', marginLeft: '-4px', marginBottom: '-4px', background: 'radial-gradient(circle, #BE123C 0%, rgba(190,18,60,0.52) 38%, transparent 72%)', animationDelay: '-8s', animationDuration: '13s' } },
+  { id: 'e4', style: { left: '64%', width: '11px', height: '11px', marginLeft: '-3.5px', marginBottom: '-3.5px', background: 'radial-gradient(circle, #1D63B8 0%, rgba(29,99,184,0.52) 38%, transparent 72%)', animationDelay: '-2s', animationDuration: '15s' } },
+  { id: 'e5', style: { left: '82%', width: '13px', height: '13px', marginLeft: '-4px', marginBottom: '-4px', background: 'radial-gradient(circle, #EF4444 0%, rgba(239,68,68,0.52) 38%, transparent 72%)', animationDelay: '-6s', animationDuration: '17s' } },
+  { id: 'e6', style: { left: '20%', width: '11px', height: '11px', marginLeft: '-3.5px', marginBottom: '-3.5px', background: 'radial-gradient(circle, #F59E0B 0%, rgba(245,158,11,0.52) 38%, transparent 72%)', animationDelay: '-10s', animationDuration: '14s' } },
+  { id: 'e7', style: { left: '54%', width: '11px', height: '11px', marginLeft: '-3.5px', marginBottom: '-3.5px', background: 'radial-gradient(circle, #DC2626 0%, rgba(220,38,38,0.52) 38%, transparent 72%)', animationDelay: '-3s', animationDuration: '18s' } },
+  { id: 'e8', style: { left: '74%', width: '13px', height: '13px', marginLeft: '-4px', marginBottom: '-4px', background: 'radial-gradient(circle, #7C3AED 0%, rgba(124,58,237,0.52) 38%, transparent 72%)', animationDelay: '-9s', animationDuration: '16s' } },
+  { id: 'e9', style: { left: '36%', width: '11px', height: '11px', marginLeft: '-3.5px', marginBottom: '-3.5px', background: 'radial-gradient(circle, #1E7F6B 0%, rgba(30,127,107,0.52) 38%, transparent 72%)', animationDelay: '-7s', animationDuration: '15s' } },
+  { id: 'e10', style: { left: '92%', width: '11px', height: '11px', marginLeft: '-3.5px', marginBottom: '-3.5px', background: 'radial-gradient(circle, #F59E0B 0%, rgba(245,158,11,0.52) 38%, transparent 72%)', animationDelay: '-5s', animationDuration: '13s' } },
+] as const;
+
+const FIREFLY_GLOW_BG =
+  'radial-gradient(circle, #FEF08A 0%, rgba(250,204,21,0.68) 34%, rgba(250,204,21,0) 72%)';
 
 const FIREFLIES = [
-  { id: 'f1', top: '26%', left: '18%', delay: '0s', duration: '7.5s' },
-  { id: 'f2', top: '44%', left: '76%', delay: '-2.2s', duration: '8.4s' },
-  { id: 'f3', top: '68%', left: '42%', delay: '-4.1s', duration: '6.9s' },
-  { id: 'f4', top: '34%', left: '62%', delay: '-1.4s', duration: '9.1s' },
-  { id: 'f5', top: '76%', left: '22%', delay: '-3.3s', duration: '7.8s' },
-  { id: 'f6', top: '58%', left: '88%', delay: '-5.0s', duration: '8.8s' },
-  { id: 'f7', top: '16%', left: '46%', delay: '-2.8s', duration: '7.2s' },
-  { id: 'f8', top: '82%', left: '68%', delay: '-1.1s', duration: '8.0s' },
-  { id: 'f9', top: '52%', left: '30%', delay: '-4.6s', duration: '9.4s' },
-  { id: 'f10', top: '22%', left: '84%', delay: '-3.7s', duration: '7.6s' },
-  { id: 'f11', top: '72%', left: '12%', delay: '-0.9s', duration: '8.5s' },
-  { id: 'f12', top: '38%', left: '50%', delay: '-5.4s', duration: '7.1s' },
-];
+  { id: 'f1', style: { top: '26%', left: '18%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '0s', animationDuration: '7.5s' } },
+  { id: 'f2', style: { top: '44%', left: '76%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-2.2s', animationDuration: '8.4s' } },
+  { id: 'f3', style: { top: '68%', left: '42%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-4.1s', animationDuration: '6.9s' } },
+  { id: 'f4', style: { top: '34%', left: '62%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-1.4s', animationDuration: '9.1s' } },
+  { id: 'f5', style: { top: '76%', left: '22%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-3.3s', animationDuration: '7.8s' } },
+  { id: 'f6', style: { top: '58%', left: '88%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-5.0s', animationDuration: '8.8s' } },
+  { id: 'f7', style: { top: '16%', left: '46%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-2.8s', animationDuration: '7.2s' } },
+  { id: 'f8', style: { top: '82%', left: '68%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-1.1s', animationDuration: '8.0s' } },
+  { id: 'f9', style: { top: '52%', left: '30%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-4.6s', animationDuration: '9.4s' } },
+  { id: 'f10', style: { top: '22%', left: '84%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-3.7s', animationDuration: '7.6s' } },
+  { id: 'f11', style: { top: '72%', left: '12%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-0.9s', animationDuration: '8.5s' } },
+  { id: 'f12', style: { top: '38%', left: '50%', marginTop: '-4px', marginLeft: '-4px', background: FIREFLY_GLOW_BG, animationDelay: '-5.4s', animationDuration: '7.1s' } },
+] as const;
+
+const FOG_BG =
+  'linear-gradient(90deg, transparent 0%, rgba(255,253,249,0.42) 30%, rgba(186,230,253,0.22) 60%, transparent 100%)';
+
+const FOG_LAYERS = [
+  { id: 'fog-0', style: { bottom: '0%', animationDelay: '0s', background: FOG_BG } },
+  { id: 'fog-1', style: { bottom: '24%', animationDelay: '-6s', background: FOG_BG } },
+  { id: 'fog-2', style: { bottom: '48%', animationDelay: '-12s', background: FOG_BG } },
+] as const;
 
 const CRYSTALS = [
-  { id: 'c1', top: '36%', left: '3%', color: '#7C3AED', delay: '0s' },
-  { id: 'c2', top: '16%', right: '7%', color: '#1D63B8', delay: '-2.2s' },
-  { id: 'c3', bottom: '28%', right: '4%', color: '#BE123C', delay: '-3.8s' },
-  { id: 'c4', top: '66%', left: '5%', color: '#1E7F6B', delay: '-1.5s' },
-  { id: 'c5', top: '12%', left: '42%', color: '#D97706', delay: '-4.2s' },
-];
+  { id: 'c1', color: '#7C3AED', style: { top: '36%', left: '3%', animationDelay: '0s' } },
+  { id: 'c2', color: '#1D63B8', style: { top: '16%', right: '7%', animationDelay: '-2.2s' } },
+  { id: 'c3', color: '#BE123C', style: { bottom: '28%', right: '4%', animationDelay: '-3.8s' } },
+  { id: 'c4', color: '#1E7F6B', style: { top: '66%', left: '5%', animationDelay: '-1.5s' } },
+  { id: 'c5', color: '#D97706', style: { top: '12%', left: '42%', animationDelay: '-4.2s' } },
+] as const;
 
 function getSkyGradient(skyTheme: SkyMoodTheme): { gradient: string; isMoonlight: boolean } {
   const resolved: Exclude<SkyMoodTheme, 'auto'> =
@@ -227,7 +239,7 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
       {budget.showSecondaryLayers && (
         <svg
           viewBox="0 0 220 140"
-          className="living-float-gentle absolute bottom-[6%] left-[2%] sm:left-[4%] w-40 sm:w-52 opacity-55"
+          className="living-float-gentle fx-layer-contain absolute bottom-[6%] left-[2%] sm:left-[4%] w-40 sm:w-52 opacity-55"
           style={{ animationDelay: '-3.2s' }}
           fill="none"
         >
@@ -267,16 +279,11 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
       )}
 
       {/* Slowly drifting mist / fog ribbons */}
-      {Array.from({ length: budget.maxFogLayers }).map((_, idx) => (
+      {FOG_LAYERS.slice(0, budget.maxFogLayers).map((fog) => (
         <div
-          key={`fog-${idx}`}
-          className="fantasy-fog-drift absolute inset-x-[-10%] h-24 rounded-full"
-          style={{
-            bottom: `${idx * 24}%`,
-            animationDelay: `${-idx * 6}s`,
-            background:
-              'linear-gradient(90deg, transparent 0%, rgba(255,253,249,0.42) 30%, rgba(186,230,253,0.22) 60%, transparent 100%)',
-          }}
+          key={fog.id}
+          className="fantasy-fog-drift fx-layer-contain absolute inset-x-[-10%] h-24 rounded-full"
+          style={fog.style}
         />
       ))}
 
@@ -307,61 +314,46 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         </>
       )}
 
-      {/* Gentle rising fantasy embers */}
+      {/* Gentle rising fantasy embers (radial-gradient halos replace per-frame box-shadow blurs) */}
       {FANTASY_EMBERS.slice(0, budget.maxEmbers).map((ember) => (
         <span
           key={ember.id}
-          className="fantasy-ember absolute bottom-0 rounded-full"
-          style={{
-            left: ember.left,
-            width: ember.size,
-            height: ember.size,
-            backgroundColor: ember.color,
-            boxShadow: `0 0 8px ${ember.color}`,
-            animationDelay: ember.delay,
-            animationDuration: ember.duration,
-          }}
+          className="fantasy-ember fx-layer-contain absolute bottom-0 rounded-full"
+          style={ember.style}
         />
       ))}
 
-      {/* Floating magical fireflies */}
+      {/* Floating magical fireflies (radial-gradient halos replace per-frame box-shadow blurs) */}
       {FIREFLIES.slice(0, budget.maxFireflies).map((ff) => (
         <span
           key={ff.id}
-          className="fantasy-firefly absolute w-1.5 h-1.5 rounded-full bg-[#FEF08A]"
-          style={{
-            top: ff.top,
-            left: ff.left,
-            boxShadow: '0 0 10px rgba(250,204,21,0.9)',
-            animationDelay: ff.delay,
-            animationDuration: ff.duration,
-          }}
+          className="fantasy-firefly fx-layer-contain absolute w-3.5 h-3.5 rounded-full"
+          style={ff.style}
         />
       ))}
 
-      {/* Floating magical crystals */}
+      {/* Floating magical crystals (vector halo polygon replaces continuous drop-shadow filter) */}
       {CRYSTALS.slice(0, budget.maxCrystals).map((cr) => (
         <svg
           key={cr.id}
           viewBox="0 0 40 60"
-          className="fantasy-crystal-float absolute w-6 sm:w-8 opacity-65"
-          style={{
-            top: cr.top,
-            left: cr.left,
-            right: cr.right,
-            bottom: cr.bottom,
-            animationDelay: cr.delay,
-          }}
+          className="fantasy-crystal-float fx-layer-contain absolute w-6 sm:w-8 opacity-65"
+          style={cr.style}
           fill="none"
         >
           <polygon
+            points="20,0 37,22 28,58 12,58 3,22"
+            fill={cr.color}
+            fillOpacity="0.12"
+          />
+          <polygon
             points="20,4 33,22 26,56 14,56 7,22"
             fill={cr.color}
-            fillOpacity="0.22"
+            fillOpacity="0.24"
             stroke={cr.color}
             strokeWidth="1.6"
           />
-          <line x1="20" y1="4" x2="20" y2="56" stroke="#FFFDF9" strokeOpacity="0.6" strokeWidth="1.2" />
+          <line x1="20" y1="4" x2="20" y2="56" stroke="#FFFDF9" strokeOpacity="0.65" strokeWidth="1.2" />
         </svg>
       ))}
 
@@ -415,12 +407,17 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         />
       </svg>
 
-      {/* Miniature floating animated waterfall #1 (upper-left cascade) */}
+      {/* Miniature floating animated waterfall #1 (upper-left cascade — GPU-composited clip flow) */}
       <svg
         viewBox="0 0 76 86"
-        className="living-float-gentle absolute top-[14%] left-[2%] sm:left-[4%] w-16 sm:w-20 opacity-75"
+        className="living-float-gentle fx-layer-contain absolute top-[14%] left-[2%] sm:left-[4%] w-16 sm:w-20 opacity-75"
         fill="none"
       >
+        <defs>
+          <clipPath id="dc-wf-clip-1">
+            <path d="M24 25 Q22 48 20 68 L52 68 Q50 48 48 26 Z" />
+          </clipPath>
+        </defs>
         <path
           d="M14 24 Q28 14 48 18 Q60 20 62 27 Q44 30 14 26 Z"
           fill="#F1E8D5"
@@ -430,44 +427,13 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           strokeLinejoin="round"
         />
         <path d="M24 25 Q22 48 20 68 L52 68 Q50 48 48 26 Z" fill="#BAE6FD" fillOpacity="0.65" />
-        <line
-          x1="28"
-          y1="26"
-          x2="26"
-          y2="66"
-          stroke="#1D63B8"
-          strokeOpacity="0.55"
-          strokeWidth="1.8"
-          strokeDasharray="6 6"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-        />
-        <line
-          x1="36"
-          y1="26"
-          x2="36"
-          y2="67"
-          stroke="#FFFDF9"
-          strokeOpacity="0.9"
-          strokeWidth="1.8"
-          strokeDasharray="7 5"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-          style={{ animationDelay: '-0.45s' }}
-        />
-        <line
-          x1="44"
-          y1="26"
-          x2="46"
-          y2="66"
-          stroke="#1D63B8"
-          strokeOpacity="0.48"
-          strokeWidth="1.6"
-          strokeDasharray="5 7"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-          style={{ animationDelay: '-0.85s' }}
-        />
+        <g clipPath="url(#dc-wf-clip-1)">
+          <g className="living-waterfall-stream">
+            <line x1="27" y1="0" x2="27" y2="96" stroke="#1D63B8" strokeOpacity="0.55" strokeWidth="1.8" strokeDasharray="6 6" strokeLinecap="round" />
+            <line x1="36" y1="0" x2="36" y2="96" stroke="#FFFDF9" strokeOpacity="0.9" strokeWidth="1.8" strokeDasharray="7 5" strokeLinecap="round" />
+            <line x1="45" y1="0" x2="45" y2="96" stroke="#1D63B8" strokeOpacity="0.48" strokeWidth="1.6" strokeDasharray="5 7" strokeLinecap="round" />
+          </g>
+        </g>
         <ellipse
           cx="36"
           cy="71"
@@ -493,13 +459,18 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         <circle cx="49" cy="66" r="2.6" fill="#EFF6FF" fillOpacity="0.8" className="living-mist" style={{ animationDelay: '-0.9s' }} />
       </svg>
 
-      {/* Miniature floating animated waterfall #2 (lower-right cascade) */}
+      {/* Miniature floating animated waterfall #2 (lower-right cascade — GPU-composited clip flow) */}
       <svg
         viewBox="0 0 76 86"
-        className="living-float-gentle absolute bottom-[17%] right-[2%] sm:right-[5%] w-16 sm:w-20 opacity-75"
+        className="living-float-gentle fx-layer-contain absolute bottom-[17%] right-[2%] sm:right-[5%] w-16 sm:w-20 opacity-75"
         style={{ animationDelay: '-2.5s' }}
         fill="none"
       >
+        <defs>
+          <clipPath id="dc-wf-clip-2">
+            <path d="M25 26 Q23 48 21 67 L51 67 Q49 48 47 26 Z" />
+          </clipPath>
+        </defs>
         <path
           d="M16 24 Q34 15 58 21 Q64 25 60 28 Q38 30 16 26 Z"
           fill="#ECFDF5"
@@ -509,31 +480,12 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
           strokeLinejoin="round"
         />
         <path d="M25 26 Q23 48 21 67 L51 67 Q49 48 47 26 Z" fill="#BAE6FD" fillOpacity="0.62" />
-        <line
-          x1="30"
-          y1="26"
-          x2="28"
-          y2="65"
-          stroke="#1D63B8"
-          strokeOpacity="0.52"
-          strokeWidth="1.7"
-          strokeDasharray="6 6"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-        />
-        <line
-          x1="37"
-          y1="26"
-          x2="37"
-          y2="66"
-          stroke="#FFFDF9"
-          strokeOpacity="0.92"
-          strokeWidth="1.7"
-          strokeDasharray="6 6"
-          strokeLinecap="round"
-          className="living-waterfall-stream"
-          style={{ animationDelay: '-0.6s' }}
-        />
+        <g clipPath="url(#dc-wf-clip-2)">
+          <g className="living-waterfall-stream" style={{ animationDelay: '-0.6s' }}>
+            <line x1="29" y1="0" x2="29" y2="96" stroke="#1D63B8" strokeOpacity="0.52" strokeWidth="1.7" strokeDasharray="6 6" strokeLinecap="round" />
+            <line x1="37" y1="0" x2="37" y2="96" stroke="#FFFDF9" strokeOpacity="0.92" strokeWidth="1.7" strokeDasharray="6 6" strokeLinecap="round" />
+          </g>
+        </g>
         <ellipse
           cx="36"
           cy="70"
@@ -546,14 +498,19 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
         />
       </svg>
 
-      {/* Miniature floating animated waterfall #3 (center-left subtle behind glass cards) */}
+      {/* Miniature floating animated waterfall #3 (center-left subtle behind glass cards — GPU-composited clip flow) */}
       {budget.showSecondaryLayers && (
         <svg
           viewBox="0 0 64 76"
-          className="living-float-gentle absolute top-[50%] left-[24%] w-14 sm:w-16 opacity-55"
+          className="living-float-gentle fx-layer-contain absolute top-[50%] left-[24%] w-14 sm:w-16 opacity-55"
           style={{ animationDelay: '-4.2s' }}
           fill="none"
         >
+          <defs>
+            <clipPath id="dc-wf-clip-3">
+              <path d="M22 23 Q20 42 19 59 L43 59 Q42 42 40 23 Z" />
+            </clipPath>
+          </defs>
           <path
             d="M14 20 Q30 13 48 19 Q50 24 44 25 Q28 26 14 22 Z"
             fill="#FEF3C7"
@@ -562,18 +519,12 @@ export const LivingNotebookBackground = memo(function LivingNotebookBackground({
             strokeWidth="1.4"
           />
           <path d="M22 23 Q20 42 19 59 L43 59 Q42 42 40 23 Z" fill="#BAE6FD" fillOpacity="0.6" />
-          <line
-            x1="27"
-            y1="23"
-            x2="25"
-            y2="58"
-            stroke="#1D63B8"
-            strokeOpacity="0.5"
-            strokeWidth="1.5"
-            strokeDasharray="6 6"
-            strokeLinecap="round"
-            className="living-waterfall-stream"
-          />
+          <g clipPath="url(#dc-wf-clip-3)">
+            <g className="living-waterfall-stream" style={{ animationDelay: '-0.3s' }}>
+              <line x1="26" y1="0" x2="26" y2="84" stroke="#1D63B8" strokeOpacity="0.5" strokeWidth="1.5" strokeDasharray="6 6" strokeLinecap="round" />
+              <line x1="34" y1="0" x2="34" y2="84" stroke="#FFFDF9" strokeOpacity="0.82" strokeWidth="1.5" strokeDasharray="6 6" strokeLinecap="round" />
+            </g>
+          </g>
           <ellipse
             cx="31"
             cy="62"

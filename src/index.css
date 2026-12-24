@@ -368,10 +368,19 @@
 
 @keyframes living-waterfall-flow {
   0% {
-    stroke-dashoffset: 0;
+    transform: translate3d(0, -12px, 0);
   }
   100% {
-    stroke-dashoffset: -24;
+    transform: translate3d(0, 0px, 0);
+  }
+}
+
+@keyframes card-sketch-breathe {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
@@ -670,28 +679,37 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.fx-layer-contain {
+  contain: layout style paint;
+}
+
 .living-drift-slow {
+  backface-visibility: hidden;
   animation: living-drift-slow 16s ease-in-out infinite;
 }
 
 .living-drift-reverse {
+  backface-visibility: hidden;
   animation: living-drift-reverse 19s ease-in-out infinite;
 }
 
 .living-float-gentle {
+  backface-visibility: hidden;
   animation: living-float-gentle 7.5s ease-in-out infinite;
 }
 
 .living-float-bob {
+  backface-visibility: hidden;
   animation: living-float-bob 8.2s ease-in-out infinite;
 }
 
 .living-float-spin {
+  backface-visibility: hidden;
   animation: living-float-spin 11s ease-in-out infinite;
 }
 
 .living-waterfall-stream {
-  animation: living-waterfall-flow 1.3s linear infinite;
+  animation: living-waterfall-flow 0.65s linear infinite;
 }
 
 .living-ripple {
@@ -707,6 +725,7 @@
 }
 
 .living-butterfly-path {
+  backface-visibility: hidden;
   animation: living-butterfly-path 9.5s ease-in-out infinite;
 }
 
@@ -717,14 +736,18 @@
 }
 
 .living-bird-glide {
+  backface-visibility: hidden;
   animation: living-bird-glide 8.8s ease-in-out infinite;
 }
 
 .living-plane-glide {
+  backface-visibility: hidden;
   animation: living-plane-glide 10.5s ease-in-out infinite;
 }
 
 .living-leaf-fall {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
   animation: living-leaf-fall 19s linear infinite;
 }
 
@@ -874,19 +897,13 @@ body.game-fullscreen-lock {
     }
   }
 
-/* Exclusive DEMON CASTLE FOUNDER Gold & Royal Purple Glassmorphism Badge */
+/* Exclusive DEMON CASTLE FOUNDER Gold & Royal Purple Glassmorphism Badge (compositor-only opacity pulse) */
 @keyframes founder-aura {
   0%, 100% {
-    box-shadow:
-      0 0 10px rgba(245, 158, 11, 0.24),
-      0 0 18px rgba(109, 40, 217, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    opacity: 0;
   }
   50% {
-    box-shadow:
-      0 0 16px rgba(245, 158, 11, 0.42),
-      0 0 24px rgba(124, 58, 237, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    opacity: 1;
   }
 }
 
@@ -918,8 +935,26 @@ body.game-fullscreen-lock {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-shadow: 0 1px 0 rgba(255, 253, 249, 0.72);
-  animation: founder-aura 4.2s ease-in-out infinite;
+  box-shadow:
+    0 0 10px rgba(245, 158, 11, 0.24),
+    0 0 18px rgba(109, 40, 217, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
   white-space: nowrap;
+}
+
+.founder-badge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 16px rgba(245, 158, 11, 0.42),
+    0 0 24px rgba(124, 58, 237, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  opacity: 0;
+  will-change: opacity;
+  animation: founder-aura 4.2s ease-in-out infinite;
 }
 
 .founder-badge-crown {
@@ -976,11 +1011,25 @@ body.game-fullscreen-lock {
   .glass-game-card {
     background-color: rgba(255, 253, 249, 0.36);
     border-color: rgba(255, 255, 255, 0.62);
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
   }
 
   .glass-game-card::before {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  /* Stop 8× simultaneous infinite SVG stroke-dashoffset repaints while scrolling on Android WebView */
+  .card-sketch-stroke {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+    animation: card-sketch-breathe 3.8s ease-in-out infinite;
+  }
+
+  /* Preserve bright crystal visuals without continuous SVG filter drop-shadow pass on touch GPUs */
+  .fantasy-crystal-float {
+    filter: none;
   }
 
   .founder-badge {
@@ -1145,12 +1194,10 @@ body.game-fullscreen-lock {
 }
 
 .fantasy-ember {
-  will-change: transform, opacity;
   animation: fantasy-ember-rise 12s linear infinite;
 }
 
 .fantasy-orb {
-  will-change: transform, opacity;
   animation: fantasy-orb-pulse 8.5s ease-in-out infinite;
 }
 
@@ -1173,15 +1220,15 @@ body.game-fullscreen-lock {
 @keyframes founder-symbol-spark {
   0% {
     transform: scale(0.86);
-    filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.4));
+    opacity: 0.6;
   }
   45% {
     transform: scale(1.06);
-    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.95)) drop-shadow(0 0 18px rgba(109, 40, 217, 0.72));
+    opacity: 1;
   }
   100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.65));
+    opacity: 1;
   }
 }
 
@@ -1387,13 +1434,13 @@ body.game-fullscreen-lock {
 }
 
 @keyframes fantasy-btn-glow-pulse {
-  0%, 100% { box-shadow: 0 3px 0 rgba(30, 36, 43, 0.16), 0 0 0 rgba(190, 18, 60, 0); }
-  50% { box-shadow: 0 4px 14px rgba(190, 18, 60, 0.24), 0 0 12px rgba(29, 99, 184, 0.22); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.96; }
+  50% { transform: translate3d(0, -1px, 0) scale(1.015); opacity: 1; }
 }
 
 @keyframes fantasy-rainbow-shimmer {
-  0%, 100% { filter: hue-rotate(0deg) brightness(1); }
-  50% { filter: hue-rotate(36deg) brightness(1.08); }
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
 }
 
 @keyframes fantasy-transition-fade {
@@ -1460,11 +1507,10 @@ body.game-fullscreen-lock {
 
 .fantasy-firefly {
   animation: fantasy-firefly-wander 7.5s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .fantasy-crystal-float {
-  filter: drop-shadow(0 0 8px rgba(124, 58, 237, 0.38));
+  backface-visibility: hidden;
   animation: fantasy-crystal-float 5.2s ease-in-out infinite;
 }
 
@@ -1556,8 +1602,8 @@ body.game-fullscreen-lock {
   .backdrop-blur-\[5px\],
   .backdrop-blur-\[6px\],
   .backdrop-blur-md {
-    backdrop-filter: blur(2px) !important;
-    -webkit-backdrop-filter: blur(2px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }
 
@@ -1630,6 +1676,14 @@ body.game-fullscreen-lock {
   .tier-border-founder-flame,
   .tier-border-vip-royal,
   .tier-badge-vip,
+  .tier-badge-vip::after,
+  .founder-badge::after,
+  .tier-frame-founder-dragon::after,
+  .tier-frame-founder-gold::after,
+  .tier-frame-founder-ember::after,
+  .tier-frame-vip-royal::after,
+  .tier-border-founder-flame::after,
+  .tier-border-vip-royal::after,
   .tier-entrance-cinematic,
   .tier-intro-lightning,
   .tier-intro-fire,
@@ -1743,43 +1797,81 @@ body.game-fullscreen-lock {
   text-shadow: 0 0 8px rgba(99, 102, 241, 0.35);
 }
 
-/* Avatar Frames */
+/* Avatar Frames (compositor-only opacity pulse via ::after — zero per-frame box-shadow rasterization) */
 @keyframes tier-frame-founder-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 2px #09090B, 0 0 12px rgba(220, 38, 38, 0.55);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 0 0 2px #F59E0B, 0 0 20px rgba(220, 38, 38, 0.85);
+    opacity: 1;
   }
 }
 
 @keyframes tier-frame-vip-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 2px #7C3AED, 0 0 10px rgba(245, 158, 11, 0.45);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 0 0 2px #FBBF24, 0 0 16px rgba(147, 51, 234, 0.72);
+    opacity: 1;
   }
+}
+
+.tier-frame-founder-dragon,
+.tier-frame-founder-gold,
+.tier-frame-founder-ember,
+.tier-frame-vip-royal,
+.tier-border-founder-flame,
+.tier-border-vip-royal,
+.tier-badge-vip {
+  position: relative;
+}
+
+.tier-frame-founder-dragon::after,
+.tier-frame-founder-gold::after,
+.tier-frame-founder-ember::after,
+.tier-border-founder-flame::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px #F59E0B, 0 0 20px rgba(220, 38, 38, 0.85);
+  opacity: 0;
+  will-change: opacity;
+  animation: tier-frame-founder-pulse 2.8s ease-in-out infinite;
+}
+
+.tier-frame-vip-royal::after,
+.tier-border-vip-royal::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px #FBBF24, 0 0 16px rgba(147, 51, 234, 0.72);
+  opacity: 0;
+  will-change: opacity;
+  animation: tier-frame-vip-pulse 3.2s ease-in-out infinite;
 }
 
 .tier-frame-founder-dragon {
   border: 2.5px solid #DC2626 !important;
-  animation: tier-frame-founder-pulse 2.8s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #09090B, 0 0 12px rgba(220, 38, 38, 0.55);
 }
 
 .tier-frame-founder-gold {
   border: 2.5px solid #F59E0B !important;
-  animation: tier-frame-founder-pulse 3.1s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #09090B, 0 0 12px rgba(220, 38, 38, 0.55);
 }
 
 .tier-frame-founder-ember {
   border: 2.5px solid #991B1B !important;
-  animation: tier-frame-founder-pulse 2.4s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #09090B, 0 0 12px rgba(220, 38, 38, 0.55);
 }
 
 .tier-frame-vip-royal {
   border: 2.5px solid #D97706 !important;
-  animation: tier-frame-vip-pulse 3.2s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #7C3AED, 0 0 10px rgba(245, 158, 11, 0.45);
 }
 
 .tier-frame-vip-amethyst {
@@ -1799,21 +1891,19 @@ body.game-fullscreen-lock {
 /* Profile Card Animated Borders */
 .tier-border-founder-flame {
   box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.5), 0 12px 34px rgba(220, 38, 38, 0.34);
-  animation: tier-frame-founder-pulse 3.4s ease-in-out infinite;
 }
 
 .tier-border-vip-royal {
   box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.48), 0 10px 26px rgba(124, 58, 237, 0.28);
-  animation: tier-frame-vip-pulse 3.8s ease-in-out infinite;
 }
 
 /* Tier Badges */
 @keyframes tier-badge-vip-glow {
   0%, 100% {
-    box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.55), 0 2px 8px rgba(124, 58, 237, 0.3);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.9), 0 2px 14px rgba(217, 119, 6, 0.55);
+    opacity: 1;
   }
 }
 
@@ -1821,6 +1911,18 @@ body.game-fullscreen-lock {
   background: linear-gradient(120deg, #4C1D95 0%, #7C3AED 55%, #B45309 100%);
   color: #FEF3C7;
   border: 1px solid rgba(253, 224, 71, 0.72);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.55), 0 2px 8px rgba(124, 58, 237, 0.3);
+}
+
+.tier-badge-vip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.9), 0 2px 14px rgba(217, 119, 6, 0.55);
+  opacity: 0;
+  will-change: opacity;
   animation: tier-badge-vip-glow 3s ease-in-out infinite;
 }
 

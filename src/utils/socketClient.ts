@@ -8,6 +8,13 @@ import type {
   RoomViewState,
   TierAppearanceConfig,
 } from '../../shared/types.ts';
+import {
+  transitionLifecycle,
+  type MultiplayerLifecycleState,
+  type RoomClosedPayload,
+  type RoomHostLeftPayload,
+  type RoomPlayerLeftPayload,
+} from '../../shared/multiplayerLifecycle.ts';
 import { getServerBaseUrl } from './networkConfig.ts';
 
 export type SocketConnectionState =
@@ -34,12 +41,16 @@ export interface SocketRegisterIdentity {
 
 export type SocketAck<T = object> =
   | ({ ok: true } & T)
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };
 
 export interface SocketClientCallbacks {
   onConnectionState?: (state: SocketConnectionState, detail?: string | null) => void;
+  onLifecycleState?: (state: MultiplayerLifecycleState, detail?: string | null) => void;
   onRoomState?: (room: RoomViewState) => void;
-  onRoomExpired?: (payload: { code: string; reason: string }) => void;
+  onHostLeft?: (payload: RoomHostLeftPayload) => void;
+  onPlayerLeft?: (payload: RoomPlayerLeftPayload) => void;
+  onRoomClosed?: (payload: RoomClosedPayload) => void;
+  onRoomExpired?: (payload: { code: string; sessionId?: string; reason: string }) => void;
   onLobbyRooms?: (rooms: RoomSummary[]) => void;
   onLobbyOnline?: (players: OnlinePlayerSummary[]) => void;
   onMatched?: (payload: { code: string; gameId: GameId }) => void;
@@ -49,12 +60,12 @@ export interface SocketClientCallbacks {
 export const ACTIVE_ROOM_SESSION_KEY = 'drago_active_room_v1';
 const ACTIVE_ROOM_MAX_AGE_MS = 15 * 60_000;
 
-export function saveActiveRoomCode(code: string): void {
+export function saveActiveRoomCode(code: string, sessionId?: string): void {
   if (typeof sessionStorage === 'undefined' || !/^\d{6}$/.test(code)) return;
   try {
     sessionStorage.setItem(
       ACTIVE_ROOM_SESSION_KEY,
-      JSON.stringify({ code, savedAt: Date.now() })
+      JSON.stringify({ code, sessionId: sessionId ?? null, savedAt: Date.now() })
     );
   } catch {
     // Ignore storage quota or sandbox errors
@@ -124,6 +135,12 @@ export class DragoSocketClient {
   private lastIdentity: SocketRegisterIdentity | null = null;
   private connState: SocketConnectionState = 'idle';
   private connDetail: string | null = null;
+  private lifecycleState: MultiplayerLifecycleState = 'IDLE';
+  private activeRoomCode: string | null = null;
+  private activeSessionId: string | null = null;
+  private suppressedSessionIds = new Set<string>();
+  private suppressedRoomCodes = new Set<string>();
+  private leavingInFlight = false;
   private connectFailures = 0;
   private pendingRegister: {
     key: string;
@@ -138,6 +155,26 @@ export class DragoSocketClient {
     return { state: this.connState, detail: this.connDetail };
   }
 
+  public getLifecycleState(): MultiplayerLifecycleState {
+    return this.lifecycleState;
+  }
+
+  public getActiveSessionId(): string | null {
+    return this.activeSessionId;
+  }
+
+  public getPendingRejoinCode(): string | null {
+    const code = loadActiveRoomCode();
+    if (!code || this.suppressedRoomCodes.has(code)) return null;
+    return code;
+  }
+
+  public isRoomSuppressed(code?: string | null, sessionId?: string | null): boolean {
+    if (sessionId && this.suppressedSessionIds.has(sessionId)) return true;
+    if (code && this.suppressedRoomCodes.has(code)) return true;
+    return false;
+  }
+
   public isConnected(): boolean {
     return Boolean(this.socket?.connected);
   }
@@ -146,10 +183,83 @@ export class DragoSocketClient {
     return getServerBaseUrl();
   }
 
+  private setLifecycle(next: MultiplayerLifecycleState, detail: string | null = null) {
+    const resolved = transitionLifecycle(this.lifecycleState, next);
+    if (resolved !== this.lifecycleState || detail !== null) {
+      this.lifecycleState = resolved;
+      this.callbacks.onLifecycleState?.(this.lifecycleState, detail);
+    }
+  }
+
   private setState(state: SocketConnectionState, detail: string | null = null) {
     this.connState = state;
     this.connDetail = detail;
     this.callbacks.onConnectionState?.(state, detail);
+    if (state === 'connecting') this.setLifecycle('CONNECTING', detail);
+    else if (state === 'reconnecting') this.setLifecycle('RECONNECTING', detail);
+    else if (state === 'disconnected' || state === 'offline') this.setLifecycle('DISCONNECTED', detail);
+    else if (state === 'failed') this.setLifecycle('ERROR', detail);
+    else if (state === 'connected' && !this.activeRoomCode) this.setLifecycle('CONNECTED', detail);
+    else if (state === 'idle' && !this.activeRoomCode) this.setLifecycle('IDLE', detail);
+  }
+
+  private suppressRoom(code?: string | null, sessionId?: string | null) {
+    if (sessionId) {
+      this.suppressedSessionIds.add(sessionId);
+      if (this.suppressedSessionIds.size > 40) {
+        const oldest = this.suppressedSessionIds.values().next().value;
+        if (oldest) this.suppressedSessionIds.delete(oldest);
+      }
+    }
+    if (code) {
+      this.suppressedRoomCodes.add(code);
+      if (this.suppressedRoomCodes.size > 40) {
+        const oldest = this.suppressedRoomCodes.values().next().value;
+        if (oldest) this.suppressedRoomCodes.delete(oldest);
+      }
+    }
+  }
+
+  private trackIncomingRoom(room: RoomViewState): boolean {
+    if (!room?.code) return false;
+    // Ignore stale events for rooms the user intentionally left or that already closed
+    if (this.isRoomSuppressed(room.code, room.sessionId)) {
+      return false;
+    }
+
+    if (room.status === 'host_left') {
+      this.suppressRoom(room.code, room.sessionId);
+      this.activeRoomCode = null;
+      this.activeSessionId = null;
+      clearActiveRoomCode();
+      this.setLifecycle('HOST_LEFT', 'The host has left the game.');
+      return true;
+    }
+
+    if (room.status === 'closed') {
+      this.suppressRoom(room.code, room.sessionId);
+      this.activeRoomCode = null;
+      this.activeSessionId = null;
+      clearActiveRoomCode();
+      this.setLifecycle('ROOM_CLOSED', 'This room has been closed.');
+      return true;
+    }
+
+    this.activeRoomCode = room.code;
+    this.activeSessionId = room.sessionId ?? this.activeSessionId;
+
+    if (room.status === 'waiting') {
+      if (/^\d{6}$/.test(room.code)) saveActiveRoomCode(room.code, room.sessionId);
+      this.setLifecycle('WAITING_FOR_PLAYERS');
+    } else if (room.status === 'playing') {
+      if (/^\d{6}$/.test(room.code)) saveActiveRoomCode(room.code, room.sessionId);
+      this.setLifecycle('IN_GAME');
+    } else if (room.status === 'finished') {
+      // Finished rooms should never auto-reopen on next launch
+      clearActiveRoomCode();
+    }
+
+    return true;
   }
 
   public ensureConnected(): Socket | null {
@@ -235,14 +345,55 @@ export class DragoSocketClient {
     });
 
     socket.on('room:state', (room: RoomViewState) => {
-      if (room?.code && /^\d{6}$/.test(room.code)) {
-        saveActiveRoomCode(room.code);
-      }
+      if (!this.trackIncomingRoom(room)) return;
       this.callbacks.onRoomState?.(room);
     });
 
-    socket.on('room:expired', (payload: { code: string; reason: string }) => {
+    socket.on('room:host_left', (payload: RoomHostLeftPayload) => {
+      if (this.activeSessionId && payload.sessionId && payload.sessionId !== this.activeSessionId) {
+        if (this.activeRoomCode && payload.code !== this.activeRoomCode) return;
+      }
+      this.suppressRoom(payload.code, payload.sessionId);
+      this.activeRoomCode = null;
+      this.activeSessionId = null;
       clearActiveRoomCode();
+      this.setLifecycle('HOST_LEFT', payload.message || 'The host has left the game.');
+      this.callbacks.onHostLeft?.(payload);
+    });
+
+    socket.on('room:player_left', (payload: RoomPlayerLeftPayload) => {
+      if (this.activeSessionId && payload.sessionId && payload.sessionId !== this.activeSessionId) {
+        return;
+      }
+      if (!payload.matchContinues) {
+        this.setLifecycle('PLAYER_LEFT', `${payload.playerName} left the game.`);
+      }
+      this.callbacks.onPlayerLeft?.(payload);
+    });
+
+    socket.on('room:closed', (payload: RoomClosedPayload) => {
+      if (this.activeSessionId && payload.sessionId && payload.sessionId !== this.activeSessionId) {
+        if (this.activeRoomCode && payload.code !== this.activeRoomCode) return;
+      }
+      this.suppressRoom(payload.code, payload.sessionId);
+      this.activeRoomCode = null;
+      this.activeSessionId = null;
+      clearActiveRoomCode();
+      this.setLifecycle(
+        payload.reason === 'expired' ? 'SESSION_EXPIRED' : 'ROOM_CLOSED',
+        payload.message
+      );
+      this.callbacks.onRoomClosed?.(payload);
+    });
+
+    socket.on('room:expired', (payload: { code: string; sessionId?: string; reason: string }) => {
+      this.suppressRoom(payload.code, payload.sessionId);
+      if (!this.activeRoomCode || this.activeRoomCode === payload.code) {
+        this.activeRoomCode = null;
+        this.activeSessionId = null;
+      }
+      clearActiveRoomCode();
+      this.setLifecycle('SESSION_EXPIRED', payload.reason);
       this.callbacks.onRoomExpired?.(payload);
     });
 
@@ -256,8 +407,11 @@ export class DragoSocketClient {
 
     socket.on('matchmaking:matched', (payload: { code: string; gameId: GameId }) => {
       if (payload?.code && /^\d{6}$/.test(payload.code)) {
+        this.suppressedRoomCodes.delete(payload.code);
+        this.activeRoomCode = payload.code;
         saveActiveRoomCode(payload.code);
       }
+      this.setLifecycle('IN_GAME');
       this.callbacks.onMatched?.(payload);
     });
 
@@ -353,23 +507,20 @@ export class DragoSocketClient {
         identity
       );
       if (res.ok) {
-        if (res.activeRoom) {
-          saveActiveRoomCode(res.activeRoom.code);
-          this.callbacks.onRoomState?.(res.activeRoom);
+        const room = res.activeRoom;
+        if (
+          room &&
+          (room.status === 'waiting' || room.status === 'playing') &&
+          !this.isRoomSuppressed(room.code, room.sessionId)
+        ) {
+          if (this.trackIncomingRoom(room)) {
+            this.callbacks.onRoomState?.(room);
+          }
         } else {
-          // Attempt graceful resume from temporary session pointer after app reopen/network switch
-          const savedCode = loadActiveRoomCode();
-          if (savedCode) {
-            const rejoin = await this.joinRoom(savedCode);
-            if (loadActiveRoomCode() !== savedCode) {
-              // User left or switched room while auto-rejoin was in flight
-              return res;
-            }
-            if (!rejoin.ok) {
-              clearActiveRoomCode();
-            } else if (rejoin.room) {
-              this.callbacks.onRoomState?.(rejoin.room);
-            }
+          // Do NOT blindly auto-rejoin old/abandoned room codes from sessionStorage.
+          // If the server says this player has no active room, clear the stale local pointer.
+          if (!room) {
+            clearActiveRoomCode();
           }
         }
       }
@@ -390,13 +541,24 @@ export class DragoSocketClient {
     gameId: GameId,
     options: RoomOptions = {}
   ): Promise<SocketAck<{ code: string; room?: RoomViewState }>> {
+    this.setLifecycle('CREATING_ROOM');
     const res = await this.emitWithAck<{ code?: string; room?: RoomViewState }>('room:create', {
       gameId,
       options,
     });
-    if (!res.ok) return res;
+    if (!res.ok) {
+      this.setLifecycle('ERROR', res.error);
+      return res;
+    }
     const code = res.room?.code ?? res.code ?? '';
-    if (code) saveActiveRoomCode(code);
+    if (code) {
+      this.suppressedRoomCodes.delete(code);
+      if (res.room?.sessionId) this.suppressedSessionIds.delete(res.room.sessionId);
+      this.activeRoomCode = code;
+      this.activeSessionId = res.room?.sessionId ?? null;
+      saveActiveRoomCode(code, res.room?.sessionId);
+    }
+    this.setLifecycle(res.room?.status === 'playing' ? 'IN_GAME' : 'WAITING_FOR_PLAYERS');
     return { ...res, code };
   }
 
@@ -405,12 +567,34 @@ export class DragoSocketClient {
     if (!/^\d{6}$/.test(code)) {
       return { ok: false, error: 'Enter a valid 6-digit numeric room code.' };
     }
+    this.setLifecycle('CONNECTING');
     const res = await this.emitWithAck<{ code?: string; room?: RoomViewState }>('room:join', {
       code,
     });
-    if (!res.ok) return res;
+    if (!res.ok) {
+      if (res.code === 'HOST_LEFT') {
+        this.suppressRoom(code);
+        this.setLifecycle('HOST_LEFT', res.error);
+      } else if (res.code === 'SESSION_EXPIRED') {
+        this.suppressRoom(code);
+        this.setLifecycle('SESSION_EXPIRED', res.error);
+      } else if (res.code === 'ROOM_CLOSED') {
+        this.suppressRoom(code);
+        this.setLifecycle('ROOM_CLOSED', res.error);
+      } else {
+        this.setLifecycle('CONNECTED', res.error);
+      }
+      return res;
+    }
     const resolvedCode = res.room?.code ?? res.code ?? code;
-    if (resolvedCode) saveActiveRoomCode(resolvedCode);
+    if (resolvedCode) {
+      this.suppressedRoomCodes.delete(resolvedCode);
+      if (res.room?.sessionId) this.suppressedSessionIds.delete(res.room.sessionId);
+      this.activeRoomCode = resolvedCode;
+      this.activeSessionId = res.room?.sessionId ?? null;
+      saveActiveRoomCode(resolvedCode, res.room?.sessionId);
+    }
+    this.setLifecycle(res.room?.status === 'playing' ? 'IN_GAME' : 'WAITING_FOR_PLAYERS');
     return { ...res, code: resolvedCode };
   }
 
@@ -424,22 +608,48 @@ export class DragoSocketClient {
     return this.emitWithAck('room:start');
   }
 
-  public async leaveRoom(): Promise<SocketAck> {
+  public async leaveRoom(expectedCode?: string | null, expectedSessionId?: string | null): Promise<SocketAck> {
+    const codeToLeave = expectedCode ?? this.activeRoomCode;
+    const sessionToLeave = expectedSessionId ?? this.activeSessionId;
+
+    // Immediately suppress so delayed room:state events can never reopen this match
+    this.suppressRoom(codeToLeave, sessionToLeave);
+    this.activeRoomCode = null;
+    this.activeSessionId = null;
     clearActiveRoomCode();
+    this.setLifecycle(this.socket?.connected ? 'CONNECTED' : 'IDLE');
+
+    // Idempotent guard against rapid double-taps on Leave Game
+    if (this.leavingInFlight) {
+      return { ok: true };
+    }
     if (!this.socket?.connected) {
       return { ok: true };
     }
-    return this.emitWithAck('room:leave', undefined, 5000);
+    this.leavingInFlight = true;
+    try {
+      const payload =
+        codeToLeave || sessionToLeave
+          ? { code: codeToLeave ?? undefined, sessionId: sessionToLeave ?? undefined }
+          : undefined;
+      return await this.emitWithAck('room:leave', payload, 5000);
+    } finally {
+      this.leavingInFlight = false;
+    }
   }
 
   public async joinMatchmaking(
     gameId: GameId,
     options: RoomOptions = {}
   ): Promise<SocketAck<{ matched?: boolean; code?: string }>> {
+    this.setLifecycle('WAITING_FOR_PLAYERS');
     return this.emitWithAck('matchmaking:join', { gameId, options });
   }
 
   public async leaveMatchmaking(): Promise<SocketAck> {
+    if (!this.activeRoomCode) {
+      this.setLifecycle(this.socket?.connected ? 'CONNECTED' : 'IDLE');
+    }
     if (!this.socket?.connected) {
       return { ok: true };
     }
@@ -460,6 +670,7 @@ export class DragoSocketClient {
         type,
         data,
         actionId: actionId || generateActionId(),
+        sessionId: this.activeSessionId ?? undefined,
       },
       8000
     );
@@ -475,6 +686,8 @@ export class DragoSocketClient {
 
   public dispose() {
     this.pendingRegister = null;
+    this.activeRoomCode = null;
+    this.activeSessionId = null;
     if (this.socket) {
       this.socket.io.removeAllListeners();
       this.socket.removeAllListeners();
