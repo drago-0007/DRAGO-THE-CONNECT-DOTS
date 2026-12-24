@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import type {
   GameId,
   OnlinePlayerSummary,
+  RoomAvatarUpdatedPayload,
   RoomInvitePayload,
   RoomOptions,
   RoomSummary,
@@ -47,6 +48,7 @@ export interface SocketClientCallbacks {
   onConnectionState?: (state: SocketConnectionState, detail?: string | null) => void;
   onLifecycleState?: (state: MultiplayerLifecycleState, detail?: string | null) => void;
   onRoomState?: (room: RoomViewState) => void;
+  onAvatarUpdated?: (payload: RoomAvatarUpdatedPayload) => void;
   onHostLeft?: (payload: RoomHostLeftPayload) => void;
   onPlayerLeft?: (payload: RoomPlayerLeftPayload) => void;
   onRoomClosed?: (payload: RoomClosedPayload) => void;
@@ -166,6 +168,8 @@ export class DragoSocketClient {
   private lifecycleState: MultiplayerLifecycleState = 'IDLE';
   private activeRoomCode: string | null = null;
   private activeSessionId: string | null = null;
+  private lastRoomSeq = 0;
+  private lastRttMs: number | null = null;
   private suppressedSessionIds = new Set<string>();
   private suppressedRoomCodes = new Set<string>();
   private leavingInFlight = false;
@@ -227,6 +231,7 @@ export class DragoSocketClient {
     lastError: string | null;
     lastDisconnectReason: string | null;
     lastConnectedAt: number | null;
+    rttMs: number | null;
   } {
     const engine = this.socket?.io?.engine as { transport?: { name?: string } } | undefined;
     return {
@@ -239,6 +244,7 @@ export class DragoSocketClient {
       lastError: this.lastError,
       lastDisconnectReason: this.lastDisconnectReason,
       lastConnectedAt: this.lastConnectedAt,
+      rttMs: this.lastRttMs,
     };
   }
 
@@ -302,6 +308,15 @@ export class DragoSocketClient {
       clearActiveRoomCode();
       this.setLifecycle('ROOM_CLOSED', 'This room has been closed.');
       return true;
+    }
+
+    if (room.code !== this.activeRoomCode || (room.sessionId && room.sessionId !== this.activeSessionId)) {
+      this.lastRoomSeq = 0;
+    } else if (typeof room.seq === 'number' && room.seq > 0) {
+      if (room.seq < this.lastRoomSeq) {
+        return false;
+      }
+      this.lastRoomSeq = room.seq;
     }
 
     this.activeRoomCode = room.code;
@@ -457,6 +472,11 @@ export class DragoSocketClient {
     socket.on('room:state', (room: RoomViewState) => {
       if (!this.trackIncomingRoom(room)) return;
       this.callbacks.onRoomState?.(room);
+    });
+
+    socket.on('room:avatar_updated', (payload: RoomAvatarUpdatedPayload) => {
+      if (!payload || !payload.playerId) return;
+      this.callbacks.onAvatarUpdated?.(payload);
     });
 
     socket.on('room:host_left', (payload: RoomHostLeftPayload) => {
@@ -621,7 +641,12 @@ export class DragoSocketClient {
     identity: SocketRegisterIdentity
   ): Promise<SocketAck<{ profile?: unknown; activeRoom?: RoomViewState | null }>> {
     this.lastIdentity = { ...identity };
-    const key = `${identity.playerId}|${identity.name}|${identity.avatarColor}|${identity.authToken ?? ''}`;
+    const avatarRaw = identity.avatarUrl ?? '';
+    const avatarKey =
+      avatarRaw.length > 64
+        ? `len:${avatarRaw.length}:${avatarRaw.slice(-16)}`
+        : avatarRaw;
+    const key = `${identity.playerId}|${identity.name}|${identity.avatarColor}|${avatarKey}|${identity.authToken ?? ''}`;
     if (this.pendingRegister && this.pendingRegister.key === key) {
       return this.pendingRegister.promise;
     }
@@ -805,6 +830,41 @@ export class DragoSocketClient {
     return this.emitWithAck('game:rematch', undefined, 6000);
   }
 
+  public async updateAvatar(
+    avatarInput: string | null
+  ): Promise<SocketAck<{ avatarUrl: string | null; avatarVersion: number }>> {
+    if (this.lastIdentity) {
+      this.lastIdentity = { ...this.lastIdentity, avatarUrl: avatarInput };
+    }
+    if (!this.socket?.connected) {
+      return { ok: false, error: 'Not connected to multiplayer server.' };
+    }
+    const payload =
+      typeof avatarInput === 'string' && avatarInput.startsWith('data:')
+        ? { avatarData: avatarInput }
+        : { avatarUrl: avatarInput };
+    const res = await this.emitWithAck<{ avatarUrl: string | null; avatarVersion: number }>(
+      'profile:avatar',
+      payload,
+      10_000
+    );
+    if (res.ok && this.lastIdentity) {
+      this.lastIdentity = { ...this.lastIdentity, avatarUrl: res.avatarUrl };
+    }
+    return res;
+  }
+
+  public async pingRtt(timeoutMs = 5000): Promise<number | null> {
+    if (!this.socket?.connected) return null;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const res = await this.emitWithAck<{ t: number | null; st: number }>('ping:rtt', Date.now(), timeoutMs);
+    if (!res.ok) return null;
+    const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const rtt = Math.max(0, Math.round((t1 - t0) * 10) / 10);
+    this.lastRttMs = rtt;
+    return rtt;
+  }
+
   public async sendInvite(targetPlayerId: string, roomCode: string): Promise<SocketAck> {
     return this.emitWithAck('room:invite', { targetPlayerId, roomCode });
   }
@@ -813,6 +873,8 @@ export class DragoSocketClient {
     this.pendingRegister = null;
     this.activeRoomCode = null;
     this.activeSessionId = null;
+    this.lastRoomSeq = 0;
+    this.lastRttMs = null;
     this.usingFallbackUrl = false;
     this.fallbackAttempted = false;
     this.teardownSocket();

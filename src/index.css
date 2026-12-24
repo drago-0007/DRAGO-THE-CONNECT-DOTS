@@ -1376,6 +1376,123 @@ body.game-fullscreen-lock {
   }
 }
 
+/* ==================== Counter ID Black-Flame Rotating Border (GPU Transform Only) ==================== */
+@keyframes counter-flame-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.counter-flame-rect {
+  position: relative;
+  border-radius: 1.25rem;
+  padding: 2px;
+  overflow: hidden;
+  contain: layout style paint;
+  background: #0a0a0d;
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(153, 27, 27, 0.35);
+}
+
+.counter-flame-rect::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  height: 240%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    #060608 0deg,
+    #180608 42deg,
+    #7f1d1d 78deg,
+    #dc2626 98deg,
+    #d8cbb0 108deg,
+    #991b1b 126deg,
+    #0b0b0f 168deg,
+    #060608 210deg,
+    #450a0a 255deg,
+    #dc2626 286deg,
+    #7f1d1d 312deg,
+    #060608 360deg
+  );
+  will-change: transform;
+  animation: counter-flame-spin 6.5s linear infinite;
+}
+
+.counter-flame-rect-inner {
+  position: relative;
+  z-index: 1;
+  border-radius: calc(1.25rem - 2px);
+  background: linear-gradient(155deg, #0b0b0f 0%, #141318 52%, #1a0b0e 100%);
+  overflow: hidden;
+}
+
+.counter-flame-circle {
+  position: relative;
+  border-radius: 9999px;
+  padding: 3px;
+  overflow: hidden;
+  contain: layout style paint;
+  background: #070709;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+
+.counter-flame-circle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 190%;
+  height: 190%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    #060608 0deg,
+    #7f1d1d 60deg,
+    #dc2626 96deg,
+    #efe6d2 114deg,
+    #991b1b 142deg,
+    #060608 205deg,
+    #450a0a 265deg,
+    #ef4444 300deg,
+    #060608 360deg
+  );
+  will-change: transform;
+  animation: counter-flame-spin 4.2s linear infinite;
+}
+
+.counter-flame-circle-inner {
+  position: relative;
+  z-index: 1;
+  border-radius: 9999px;
+  background: #0c0c10;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.counter-flame-paused::before,
+.reduced-motion .counter-flame-rect::before,
+.reduced-motion .counter-flame-circle::before {
+  animation: none !important;
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .counter-flame-rect::before,
+  .counter-flame-circle::before {
+    animation: none !important;
+    will-change: auto;
+  }
+}
+
 /* ============================================================================
    Living Fantasy World, Dragon System, Metallic DRAGO Emblem & VFX Animations
    (Compositor-only: transform, opacity, filter — mobile GPU friendly)

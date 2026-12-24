@@ -638,7 +638,7 @@ export function useGlassCrack(enabled = true) {
       const seed = (seqRef.current * 2654435761) ^ Date.now() ^ Math.round(e.clientX * 13 + e.clientY * 29);
       const next = createGlassCrack(e.clientX, e.clientY, rect, seed);
       setCrack(next);
-      soundEngine.playCrystalTinkle();
+      soundEngine.playGlassCrack();
       clearTimer();
       timerRef.current = window.setTimeout(() => {
         setCrack((cur) => (cur && cur.key === next.key ? null : cur));
@@ -1060,7 +1060,7 @@ export const GlobalGlassCrackOverlay = memo(function GlobalGlassCrackOverlay({
       host.appendChild(slot.canvas);
       activeSlots.push(slot);
 
-      soundEngine.playCrystalTinkle();
+      soundEngine.playGlassCrack();
       // Frame-0 synchronous paint: zero delay before the initial impact & cleavage stubs appear!
       renderLocalFracture(
         slot.ctx,

@@ -109,6 +109,8 @@ export function ServerRoomsPanel({
   const [serverMsg, setServerMsg] = useState<string | null>(null);
   const [healthResult, setHealthResult] = useState<string | null>(null);
   const [healthBusy, setHealthBusy] = useState(false);
+  const [pingBusy, setPingBusy] = useState(false);
+  const [pingRttMs, setPingRttMs] = useState<number | null>(null);
 
   const didAutoConnectRef = useRef(false);
   useEffect(() => {
@@ -211,7 +213,7 @@ export function ServerRoomsPanel({
         soundEngine.playError();
         setError(res.error);
       } else {
-        soundEngine.playSuccess();
+        soundEngine.playRoomJoin();
         setJoinCode('');
       }
     } finally {
@@ -310,6 +312,21 @@ export function ServerRoomsPanel({
       soundEngine.playError();
     } finally {
       setHealthBusy(false);
+    }
+  };
+
+  const handlePingRtt = async () => {
+    setPingBusy(true);
+    try {
+      const rtt = await socketClient.pingRtt(4000);
+      if (typeof rtt === 'number') {
+        setPingRttMs(rtt);
+        soundEngine.playOptionSelect();
+      } else {
+        soundEngine.playError();
+      }
+    } finally {
+      setPingBusy(false);
     }
   };
 
@@ -941,6 +958,15 @@ export function ServerRoomsPanel({
                 {healthBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
                 <span>Test Health</span>
               </button>
+              <button
+                type="button"
+                disabled={pingBusy || connectionState !== 'connected'}
+                onClick={() => void handlePingRtt()}
+                className="min-h-[40px] px-3.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 text-emerald-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                {pingBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+                <span>Ping</span>
+              </button>
             </div>
             {serverMsg && (
               <div className="text-[11px] text-amber-200 font-semibold">{serverMsg}</div>
@@ -952,10 +978,12 @@ export function ServerRoomsPanel({
             )}
             {(() => {
               const diag = socketClient.getDiagnostics();
+              const liveRtt = pingRttMs ?? diag.rttMs;
               return (
                 <div className="text-[11px] text-slate-300 font-mono bg-black/35 border border-white/10 rounded-lg px-2.5 py-2 flex flex-wrap gap-x-3 gap-y-1">
                   <span>State: {diag.state}</span>
                   <span>Transport: {diag.transport || '—'}</span>
+                  <span>RTT: {liveRtt !== null && liveRtt !== undefined ? `${liveRtt} ms` : '—'}</span>
                   <span>Retries: {diag.failures}</span>
                   {diag.socketId && <span>Socket: {diag.socketId.slice(0, 8)}</span>}
                   {diag.lastError && <span className="text-rose-300">Err: {diag.lastError}</span>}

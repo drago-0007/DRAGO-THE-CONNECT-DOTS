@@ -244,7 +244,7 @@ function playRoomFinishCue(room: RoomViewState): void {
   } else if (room.mySeat !== null && winnerSeat === room.mySeat) {
     soundEngine.playVictory();
   } else {
-    soundEngine.playSoftFail();
+    soundEngine.playLose();
   }
 }
 
@@ -731,7 +731,12 @@ export default function App() {
   useEffect(() => {
     socketClient.setCallbacks({
       onConnectionState: (state, detail) => {
-        setSocketState(state);
+        setSocketState((prev) => {
+          if (state === 'connected' && prev !== 'connected') {
+            soundEngine.playPlayerConnect();
+          }
+          return state;
+        });
         setSocketDetail(detail ?? null);
       },
       onRoomState: (nextRoom) => {
@@ -771,6 +776,32 @@ export default function App() {
           }
           serverRoomRef.current = nextRoom;
           return nextRoom;
+        });
+      },
+      onAvatarUpdated: (payload) => {
+        setServerRoom((prev) => {
+          if (!prev || prev.code !== payload.code) return prev;
+          let changed = false;
+          const nextPlayers = prev.players.map((p) => {
+            if (p.id !== payload.playerId) return p;
+            if (p.avatarUrl === payload.avatarUrl && p.avatarVersion === payload.avatarVersion) return p;
+            changed = true;
+            return { ...p, avatarUrl: payload.avatarUrl, avatarVersion: payload.avatarVersion };
+          });
+          if (!changed) return prev;
+          const updated = { ...prev, players: nextPlayers };
+          serverRoomRef.current = updated;
+          return updated;
+        });
+        setOnlinePlayers((prev) => {
+          let changed = false;
+          const next = prev.map((p) => {
+            if (p.id !== payload.playerId) return p;
+            if (p.avatarUrl === payload.avatarUrl && p.avatarVersion === payload.avatarVersion) return p;
+            changed = true;
+            return { ...p, avatarUrl: payload.avatarUrl, avatarVersion: payload.avatarVersion };
+          });
+          return changed ? next : prev;
         });
       },
       onHostLeft: (payload) => {
@@ -1354,20 +1385,67 @@ export default function App() {
     }
     if (!authToken) {
       if (patch.avatarUrl !== undefined || patch.profileAccentColor !== undefined) {
-        setProfileMedia(
-          saveProfileMedia({
-            avatarUrl: patch.avatarUrl,
-            profileAccentColor: patch.profileAccentColor ?? undefined,
-          })
-        );
+        const savedMedia = saveProfileMedia({
+          avatarUrl: patch.avatarUrl,
+          profileAccentColor: patch.profileAccentColor ?? undefined,
+        });
+        setProfileMedia(savedMedia);
+        if (patch.avatarUrl !== undefined && socketClient.isConnected()) {
+          void socketClient.updateAvatar(patch.avatarUrl ?? null).then((ack) => {
+            if (ack.ok && ack.avatarUrl) {
+              setProfile((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      avatarUrl: ack.avatarUrl,
+                      avatarVersion: ack.avatarVersion,
+                    }
+                  : prev
+              );
+            }
+          });
+        }
         return { ok: true as const };
       }
       return { ok: false as const, error: 'Sign in first to update account settings.' };
     }
+    let nextPatch: AccountProfilePatch = patch;
+    if (typeof patch.avatarUrl === 'string' && patch.avatarUrl.startsWith('data:')) {
+      const uploadRes = await authFetchJson<{
+        ok?: boolean;
+        avatarUrl?: string | null;
+        avatarVersion?: number;
+        account?: PlayerProfile;
+      }>('/api/profile/avatar', {
+        method: 'POST',
+        bearerToken: authToken,
+        body: { avatarData: patch.avatarUrl },
+      });
+      if (!uploadRes.ok) {
+        return { ok: false as const, error: uploadRes.error };
+      }
+      const { avatarUrl: _ignoredDataUrl, ...restPatch } = patch;
+      if (Object.keys(restPatch).length === 0 && uploadRes.data.account) {
+        const updated = uploadRes.data.account;
+        setAuthAccount(updated);
+        setProfile(updated);
+        setPlayerName(updated.name);
+        clearLegacyPlayerName();
+        offlineSessionRef.current?.updatePlayerIdentity({
+          name: updated.name,
+          avatarUrl: updated.avatarUrl ?? null,
+          isFounder: Boolean(updated.isFounder),
+          founderBadge: updated.isFounder ? updated.founderBadge ?? null : null,
+        });
+        void refreshFounderMeta();
+        return { ok: true as const };
+      }
+      nextPatch = { ...restPatch, avatarUrl: uploadRes.data.avatarUrl ?? null };
+    }
     const res = await authFetchJson<{ account?: PlayerProfile }>('/api/account/profile', {
       method: 'PATCH',
       bearerToken: authToken,
-      body: patch,
+      body: nextPatch,
     });
     if (!res.ok) {
       return { ok: false as const, error: res.error };
@@ -2182,6 +2260,8 @@ export default function App() {
                   publicFounder={publicFounder}
                   founderBootstrap={founderBootstrap}
                   tierAppearance={sanitizedAppearance}
+                  isOnline={socketState === 'connected'}
+                  animationsEnabled={settings.animationsEnabled}
                   onUpdateName={handleUpdateName}
                   onUpdateAccountProfile={handleUpdateAccountProfile}
                   onLogin={handleLogin}

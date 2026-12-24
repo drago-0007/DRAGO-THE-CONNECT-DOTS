@@ -8,6 +8,7 @@ import {
   hashPassword,
   isFounderEmailMatch,
   normalizeEmail,
+  parseSafeAvatarDataUrl,
   sanitizeAvatarUrl,
   sanitizeInstagramHandle,
   sanitizeInstagramUrl,
@@ -87,6 +88,8 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_matches_created_at ON matches (created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_matches_player1 ON matches (player1_id)`,
   `CREATE INDEX IF NOT EXISTS idx_matches_player2 ON matches (player2_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_matches_game_created ON matches (game_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_players_leaderboard ON players (matches_played, wins DESC)`,
   `CREATE TABLE IF NOT EXISTS friendships (
     id TEXT PRIMARY KEY,
     player_id TEXT NOT NULL,
@@ -115,6 +118,8 @@ const PLAYER_COLUMN_ADDITIONS: Array<[string, string]> = [
   ['username', 'TEXT'],
   ['display_name', 'TEXT'],
   ['avatar_url', 'TEXT'],
+  ['avatar_data', 'TEXT'],
+  ['avatar_version', 'INTEGER NOT NULL DEFAULT 0'],
   ['verified_email', 'TEXT'],
   ['password_hash', 'TEXT'],
   ['auth_provider', `TEXT NOT NULL DEFAULT 'guest'`],
@@ -305,6 +310,7 @@ const PLAYER_SELECT_FIELDS = `
   username,
   display_name as displayName,
   avatar_url as avatarUrl,
+  COALESCE(avatar_version, 0) as avatarVersion,
   verified_email as verifiedEmail,
   auth_provider as authProvider,
   is_guest as isGuestInt,
@@ -340,6 +346,7 @@ function normalizePlayerRow(row: RawPlayerRow): PlayerProfile {
     username: row.username ? String(row.username) : null,
     displayName: row.displayName ? String(row.displayName) : String(row.name),
     avatarUrl: row.avatarUrl ? String(row.avatarUrl) : null,
+    avatarVersion: Number(row.avatarVersion || 0),
     verifiedEmail: row.verifiedEmail ? String(row.verifiedEmail) : null,
     authProvider: (row.authProvider as PlayerProfile['authProvider']) ?? 'guest',
     isGuest: row.isGuestInt === undefined || row.isGuestInt === null ? true : Boolean(row.isGuestInt),
@@ -663,6 +670,10 @@ export async function updateAuthenticatedAccountProfile(
       : existing.avatarColor;
   const nextAvatarUrl =
     patch.avatarUrl !== undefined ? sanitizeAvatarUrl(patch.avatarUrl) : existing.avatarUrl ?? null;
+  const avatarChanged = patch.avatarUrl !== undefined && nextAvatarUrl !== (existing.avatarUrl ?? null);
+  const nextAvatarVersion = avatarChanged
+    ? Number(existing.avatarVersion || 0) + 1
+    : Number(existing.avatarVersion || 0);
 
   const nextIgHandle =
     patch.instagramUsername !== undefined
@@ -683,7 +694,8 @@ export async function updateAuthenticatedAccountProfile(
 
   await runWrite(
     `UPDATE players
-     SET name = ?, display_name = ?, avatar_color = ?, avatar_url = ?,
+     SET name = ?, display_name = ?, avatar_color = ?, avatar_url = ?, avatar_version = ?,
+         avatar_data = CASE WHEN ? = 1 THEN NULL ELSE avatar_data END,
          instagram_username = ?, instagram_url = ?, instagram_visible = ?, updated_at = ?
      WHERE id = ?`,
     [
@@ -691,6 +703,8 @@ export async function updateAuthenticatedAccountProfile(
       nextDisplay,
       nextColor,
       nextAvatarUrl,
+      nextAvatarVersion,
+      avatarChanged && (!nextAvatarUrl || !nextAvatarUrl.startsWith('/api/avatars/')) ? 1 : 0,
       nextIgHandle,
       nextIgUrl,
       nextIgVisible ? 1 : 0,
@@ -699,7 +713,116 @@ export async function updateAuthenticatedAccountProfile(
     ]
   );
 
+  if (avatarChanged && (!nextAvatarUrl || !nextAvatarUrl.startsWith('/api/avatars/'))) {
+    avatarCache.delete(existing.id);
+  }
+
   return getPlayerById(existing.id);
+}
+
+interface CachedAvatarEntry {
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  buffer: Buffer;
+  version: number;
+  cachedAt: number;
+}
+
+const AVATAR_CACHE_MAX_ENTRIES = 120;
+const AVATAR_CACHE_TTL_MS = 5 * 60_000;
+const avatarCache = new Map<string, CachedAvatarEntry>();
+
+function cacheAvatarEntry(playerId: string, entry: CachedAvatarEntry): void {
+  avatarCache.set(playerId, entry);
+  if (avatarCache.size > AVATAR_CACHE_MAX_ENTRIES) {
+    const oldest = avatarCache.keys().next().value;
+    if (oldest) avatarCache.delete(oldest);
+  }
+}
+
+export async function setPlayerAvatarFromInput(
+  playerId: string,
+  rawAvatar: unknown
+): Promise<{ ok: true; playerId: string; avatarUrl: string | null; avatarVersion: number } | { ok: false; error: string }> {
+  const existing = await getPlayerById(playerId);
+  if (!existing) {
+    return { ok: false, error: 'Player not found.' };
+  }
+  const nextVersion = Number(existing.avatarVersion || 0) + 1;
+  const now = Date.now();
+
+  if (rawAvatar === null || rawAvatar === '') {
+    await runWrite(
+      `UPDATE players SET avatar_url = NULL, avatar_data = NULL, avatar_version = ?, updated_at = ? WHERE id = ?`,
+      [nextVersion, now, existing.id]
+    );
+    avatarCache.delete(existing.id);
+    return { ok: true, playerId: existing.id, avatarUrl: null, avatarVersion: nextVersion };
+  }
+
+  if (typeof rawAvatar === 'string' && rawAvatar.trim().startsWith('data:')) {
+    const parsed = parseSafeAvatarDataUrl(rawAvatar);
+    if (!parsed) {
+      return { ok: false, error: 'Invalid avatar image. Use compressed JPEG, PNG, or WebP under 40 KB.' };
+    }
+    const avatarUrl = `/api/avatars/${encodeURIComponent(existing.id)}?v=${nextVersion}`;
+    await runWrite(
+      `UPDATE players SET avatar_url = ?, avatar_data = ?, avatar_version = ?, updated_at = ? WHERE id = ?`,
+      [avatarUrl, parsed.dataUrl, nextVersion, now, existing.id]
+    );
+    cacheAvatarEntry(existing.id, {
+      mimeType: parsed.mimeType,
+      buffer: parsed.buffer,
+      version: nextVersion,
+      cachedAt: now,
+    });
+    return { ok: true, playerId: existing.id, avatarUrl, avatarVersion: nextVersion };
+  }
+
+  const safeUrl = sanitizeAvatarUrl(rawAvatar);
+  if (!safeUrl) {
+    return { ok: false, error: 'Unsupported avatar format. Choose a preset, gallery photo, or HTTPS image URL.' };
+  }
+  // If client sends back its own existing internal URL without changing bytes, keep current avatar_data
+  if (safeUrl.startsWith(`/api/avatars/${encodeURIComponent(existing.id)}`)) {
+    return {
+      ok: true,
+      playerId: existing.id,
+      avatarUrl: existing.avatarUrl ?? safeUrl,
+      avatarVersion: Number(existing.avatarVersion || 0),
+    };
+  }
+  await runWrite(
+    `UPDATE players SET avatar_url = ?, avatar_data = NULL, avatar_version = ?, updated_at = ? WHERE id = ?`,
+    [safeUrl, nextVersion, now, existing.id]
+  );
+  avatarCache.delete(existing.id);
+  return { ok: true, playerId: existing.id, avatarUrl: safeUrl, avatarVersion: nextVersion };
+}
+
+export async function getPlayerAvatarBinary(
+  playerId: string
+): Promise<{ mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; buffer: Buffer; version: number } | null> {
+  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(playerId)) return null;
+  const cached = avatarCache.get(playerId);
+  if (cached && Date.now() - cached.cachedAt < AVATAR_CACHE_TTL_MS) {
+    return { mimeType: cached.mimeType, buffer: cached.buffer, version: cached.version };
+  }
+  const row = await queryOne<{ id: string; avatarData: string | null; avatarVersion: number | null }>(
+    `SELECT id, avatar_data as avatarData, COALESCE(avatar_version, 0) as avatarVersion
+     FROM players WHERE id = ? OR user_id = ? LIMIT 1`,
+    [playerId, playerId]
+  );
+  if (!row || !row.avatarData) return null;
+  const parsed = parseSafeAvatarDataUrl(row.avatarData);
+  if (!parsed) return null;
+  const entry: CachedAvatarEntry = {
+    mimeType: parsed.mimeType,
+    buffer: parsed.buffer,
+    version: Number(row.avatarVersion || 0),
+    cachedAt: Date.now(),
+  };
+  cacheAvatarEntry(String(row.id), entry);
+  return { mimeType: entry.mimeType, buffer: entry.buffer, version: entry.version };
 }
 
 export async function getPublicFounderProfile(): Promise<PublicFounderProfile | null> {

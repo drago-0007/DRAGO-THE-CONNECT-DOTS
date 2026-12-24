@@ -94,6 +94,7 @@ describe('Master Audit Verification — Founder Identity, Cleanup, Diagnostics &
       'lastConnectedAt',
       'lastDisconnectReason',
       'lastError',
+      'rttMs',
       'serverUrl',
       'socketId',
       'state',

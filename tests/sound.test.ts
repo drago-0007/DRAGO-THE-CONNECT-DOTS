@@ -19,6 +19,7 @@ function createMockAudioContext() {
     exponentialRampToValueAtTime() {},
   });
 
+  const compressorParams: Record<string, number> = {};
   const ctx = {
     state: 'running',
     currentTime: 0,
@@ -31,12 +32,21 @@ function createMockAudioContext() {
       return node;
     },
     createDynamicsCompressor() {
+      const makeCompParam = (key: string, initial: number) => ({
+        value: initial,
+        setValueAtTime(v: number) {
+          this.value = v;
+          compressorParams[key] = v;
+        },
+        linearRampToValueAtTime() {},
+        exponentialRampToValueAtTime() {},
+      });
       return {
-        threshold: makeParam(-14),
-        knee: makeParam(18),
-        ratio: makeParam(6),
-        attack: makeParam(0.004),
-        release: makeParam(0.12),
+        threshold: makeCompParam('threshold', -14),
+        knee: makeCompParam('knee', 18),
+        ratio: makeCompParam('ratio', 6),
+        attack: makeCompParam('attack', 0.004),
+        release: makeCompParam('release', 0.12),
         connect() {},
       };
     },
@@ -84,7 +94,7 @@ function createMockAudioContext() {
 
   return {
     ctx: ctx as unknown as AudioContext,
-    stats: () => ({ oscCount, bufferSourceCount, bufferCreateCount, gainNodes }),
+    stats: () => ({ oscCount, bufferSourceCount, bufferCreateCount, gainNodes, compressorParams }),
   };
 }
 
@@ -161,9 +171,12 @@ describe('Interactive Sound-Effect System', () => {
 
     expect(engine.getEffectiveSfxGain()).toBeCloseTo(0.4, 5);
     const gains = mock.stats().gainNodes;
-    // gains[0] = sfxGain, gains[1] = masterGain
+    // gains[0] = sfxGain, gains[1] = masterGain (no hidden 0.85 cap)
     expect(gains[0].gain.value).toBeCloseTo(0.8, 5);
-    expect(gains[1].gain.value).toBeCloseTo(0.5 * 0.85, 5);
+    expect(gains[1].gain.value).toBeCloseTo(0.5, 5);
+    // Compressor tuned as a safety peak limiter (does not squash normal cues)
+    expect(mock.stats().compressorParams.threshold).toBe(-3);
+    expect(mock.stats().compressorParams.ratio).toBe(14);
 
     // Rapid digit click within 28ms cooldown should play only once
     engine.playDigitClick();
@@ -252,5 +265,44 @@ describe('Interactive Sound-Effect System', () => {
     expect(html).toContain('Interactive Sound Effects');
     expect(html).toContain('Graphite Pencil Stroke Audio');
     expect(html).toContain('Test Sound');
+  });
+
+  it('plays mild short glass_crack with cooldown and new multiplayer/outcome cues', () => {
+    const mock = createMockAudioContext();
+    let now = 10_000;
+    const engine = new SoundEngine({
+      createContext: () => mock.ctx,
+      nowMs: () => now,
+      isHidden: () => false,
+    });
+    engine.unlock();
+
+    engine.playGlassCrack();
+    const afterFirstOsc = mock.stats().oscCount;
+    const afterFirstBuf = mock.stats().bufferSourceCount;
+    expect(afterFirstOsc).toBe(2);
+    expect(afterFirstBuf).toBe(1);
+
+    // Rapid second tap inside 120ms cooldown must be deduplicated
+    now += 40;
+    engine.playGlassCrack();
+    expect(mock.stats().oscCount).toBe(afterFirstOsc);
+    expect(mock.stats().bufferSourceCount).toBe(afterFirstBuf);
+
+    // After cooldown expires, plays again
+    now += 150;
+    engine.playGlassCrack();
+    expect(mock.stats().oscCount).toBe(afterFirstOsc + 2);
+
+    // New cues
+    now += 1000;
+    engine.playPlayerConnect();
+    now += 1000;
+    engine.playRoomJoin();
+    now += 1000;
+    engine.playTurnChange();
+    now += 1000;
+    engine.playLose();
+    expect(mock.stats().oscCount).toBe(afterFirstOsc + 2 + 2 + 3 + 1 + 3);
   });
 });

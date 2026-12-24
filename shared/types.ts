@@ -194,6 +194,7 @@ export interface PlayerProfile {
   username?: string | null;
   displayName?: string | null;
   avatarUrl?: string | null;
+  avatarVersion?: number;
   authProvider?: AccountAuthProvider;
   isGuest?: boolean;
   verifiedEmail?: string | null;
@@ -300,6 +301,7 @@ export interface RoomPlayer {
   name: string;
   avatarColor: string;
   avatarUrl?: string | null;
+  avatarVersion?: number;
   profileAccentColor?: string | null;
   isBot: boolean;
   connected: boolean;
@@ -331,9 +333,17 @@ export interface OnlinePlayerSummary {
   name: string;
   avatarColor: string;
   avatarUrl?: string | null;
+  avatarVersion?: number;
   inRoomCode: string | null;
   isFounder?: boolean;
   founderBadge?: string | null;
+}
+
+export interface RoomAvatarUpdatedPayload {
+  code: string;
+  playerId: string;
+  avatarUrl: string | null;
+  avatarVersion: number;
 }
 
 export interface RoomInvitePayload {
@@ -538,6 +548,7 @@ export type GameViewState =
 export interface RoomViewState {
   code: string;
   sessionId?: string;
+  seq?: number;
   gameId: GameId;
   status: 'waiting' | 'playing' | 'finished' | 'host_left' | 'closed';
   closedReason?: 'host_left' | 'room_closed' | 'expired' | 'player_left' | null;

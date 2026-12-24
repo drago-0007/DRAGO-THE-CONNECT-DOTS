@@ -185,6 +185,56 @@ export const ALLOWED_AVATAR_PRESETS = new Set([
   'preset:forest-mage',
 ]);
 
+export const MAX_AVATAR_DATA_URL_LENGTH = 56_000;
+export const MAX_AVATAR_BINARY_BYTES = 40_000;
+const SAFE_INTERNAL_AVATAR_RE = /^\/api\/avatars\/[a-zA-Z0-9_-]{6,64}(\?v=\d+)?$/;
+const SAFE_DATA_IMAGE_RE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
+
+export interface ParsedAvatarImage {
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  dataUrl: string;
+  byteLength: number;
+  buffer: Buffer;
+}
+
+export function parseSafeAvatarDataUrl(raw: unknown): ParsedAvatarImage | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_AVATAR_DATA_URL_LENGTH) return null;
+  const match = SAFE_DATA_IMAGE_RE.exec(trimmed);
+  if (!match) return null;
+  const mimeType = match[1] as 'image/jpeg' | 'image/png' | 'image/webp';
+  const base64 = match[2];
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(base64, 'base64');
+  } catch {
+    return null;
+  }
+  if (buffer.length === 0 || buffer.length > MAX_AVATAR_BINARY_BYTES) return null;
+  // Verify magic bytes match claimed raster MIME type (blocks disguised HTML/SVG payloads)
+  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng =
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47;
+  const isWebp =
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP';
+  if ((mimeType === 'image/jpeg' && !isJpeg) || (mimeType === 'image/png' && !isPng) || (mimeType === 'image/webp' && !isWebp)) {
+    return null;
+  }
+  return {
+    mimeType,
+    dataUrl: `data:${mimeType};base64,${buffer.toString('base64')}`,
+    byteLength: buffer.length,
+    buffer,
+  };
+}
+
 export function sanitizeAvatarUrl(raw: unknown): string | null {
   if (raw === null || raw === '') return null;
   if (typeof raw !== 'string') return null;
@@ -192,6 +242,9 @@ export function sanitizeAvatarUrl(raw: unknown): string | null {
   if (!trimmed) return null;
   if (trimmed.startsWith(PRESET_AVATAR_PREFIX)) {
     return ALLOWED_AVATAR_PRESETS.has(trimmed) ? trimmed : null;
+  }
+  if (SAFE_INTERNAL_AVATAR_RE.test(trimmed)) {
+    return trimmed;
   }
   try {
     const parsed = new URL(trimmed);

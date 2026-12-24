@@ -20,6 +20,7 @@ import {
   claimFounderAccount,
   getLeaderboard,
   getOrCreatePlayer,
+  getPlayerAvatarBinary,
   getPlayerById,
   getPublicFounderProfile,
   getRecentMatches,
@@ -28,6 +29,7 @@ import {
   isFounderAccountClaimed,
   pingDb,
   registerStandardAccount,
+  setPlayerAvatarFromInput,
   updateAuthenticatedAccountProfile,
 } from './server/db.ts';
 import { RoomManager } from './server/roomManager.ts';
@@ -128,6 +130,8 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
   const io = new Server(httpServer, {
     transports: ['websocket', 'polling'],
     allowEIO3: false,
+    perMessageDeflate: false,
+    httpCompression: false,
     pingInterval: 20_000,
     pingTimeout: 25_000,
     cors: {
@@ -344,6 +348,62 @@ export async function createServerBundle(options?: { skipFrontend?: boolean }) {
 
   app.patch('/api/account/profile', handleAccountProfileUpdate);
   app.post('/api/account/profile', handleAccountProfileUpdate);
+
+  app.post('/api/profile/avatar', authRateLimit, async (req, res) => {
+    const body = req.body ?? {};
+    try {
+      const account = await getBearerAccount(req);
+      if (!account) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      const result = await setPlayerAvatarFromInput(account.id, body.avatarData ?? body.avatarUrl ?? null);
+      if (!result.ok) {
+        return res.status(400).json({ error: result.error });
+      }
+      const updated = await getPlayerById(account.id);
+      if (updated) {
+        roomManager.syncAuthenticatedPlayer(updated);
+      }
+      return res.json({
+        ok: true,
+        avatarUrl: result.avatarUrl,
+        avatarVersion: result.avatarVersion,
+        account: updated,
+      });
+    } catch (err) {
+      console.error('Error in POST /api/profile/avatar:', err);
+      return res.status(500).json({ error: 'Failed to save avatar.' });
+    }
+  });
+
+  app.get('/api/avatars/:playerId', async (req, res) => {
+    const playerId = String(req.params.playerId || '').trim();
+    if (!/^[a-zA-Z0-9_-]{6,64}$/.test(playerId)) {
+      return res.status(400).json({ error: 'Invalid player id.' });
+    }
+    try {
+      const avatar = await getPlayerAvatarBinary(playerId);
+      if (!avatar) {
+        return res.status(404).end();
+      }
+      const etag = `"${playerId}-v${avatar.version}"`;
+      if (req.headers['if-none-match'] === etag) {
+        return res.status(304).end();
+      }
+      const hasVersionQuery = typeof req.query.v === 'string' && req.query.v === String(avatar.version);
+      res.setHeader('Content-Type', avatar.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('ETag', etag);
+      res.setHeader(
+        'Cache-Control',
+        hasVersionQuery ? 'public, max-age=31536000, immutable' : 'public, max-age=300'
+      );
+      return res.send(avatar.buffer);
+    } catch (err) {
+      console.error('Error in GET /api/avatars/:playerId:', err);
+      return res.status(500).end();
+    }
+  });
 
   // Explicit guardrails rejecting role/badge assignment endpoints
   app.all('/api/account/role', (_req, res) => {

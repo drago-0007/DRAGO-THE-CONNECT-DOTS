@@ -38,6 +38,7 @@ import { FounderProfileCard } from './FounderProfileCard.tsx';
 import { AVATAR_PRESET_OPTIONS, PlayerAvatar } from './PlayerAvatar.tsx';
 import { TierChatChip } from './TierIdentityBadges.tsx';
 import { TierShowcaseCard } from './TierShowcaseOverlay.tsx';
+import { CounterIdCard } from './CounterIdCard.tsx';
 import { resolveEffectiveTier } from '../utils/tierIdentity.ts';
 
 export interface AccountProfilePatch {
@@ -76,6 +77,8 @@ interface ProfileViewProps {
   onOpenVault?: () => void;
   tierAppearance?: TierAppearanceConfig;
   onOpenAppearance?: () => void;
+  isOnline?: boolean;
+  animationsEnabled?: boolean;
 }
 
 export function ProfileView({
@@ -94,6 +97,8 @@ export function ProfileView({
   onOpenVault,
   tierAppearance,
   onOpenAppearance,
+  isOnline = false,
+  animationsEnabled = true,
 }: ProfileViewProps) {
   const [nameInput, setNameInput] = useState(profile?.name || '');
   const [avatarUrlInput, setAvatarUrlInput] = useState(
@@ -180,7 +185,7 @@ export function ProfileView({
     });
   };
 
-  const handleSaveLocalMedia = () => {
+  const handleSaveLocalMedia = async () => {
     const safeAccent = normalizeHex(accentColorInput, '#1D63B8');
     setAccentColorInput(safeAccent);
     const saved = saveProfileMedia({
@@ -188,15 +193,23 @@ export function ProfileView({
       profileAccentColor: safeAccent,
     });
     if (onUpdateAccountProfile) {
-      void onUpdateAccountProfile({
+      const res = await onUpdateAccountProfile({
         avatarUrl: saved.avatarUrl,
         profileAccentColor: saved.profileAccentColor,
       });
+      if (!mountedRef.current) return;
+      if (!res.ok) {
+        soundEngine.playSoftFail();
+        setMediaNotice({ type: 'err', text: res.error });
+        return;
+      }
     }
     soundEngine.playSuccess();
     setMediaNotice({
       type: 'ok',
-      text: 'Profile photo and accent colour saved locally and ready for P2P matches.',
+      text: isOnline
+        ? 'Profile photo and accent colour saved and synced to live multiplayer.'
+        : 'Profile photo and accent colour saved on this device (syncs automatically when online).',
     });
   };
 
@@ -493,6 +506,17 @@ export function ProfileView({
             </div>
           </div>
 
+          <CounterIdCard
+            profile={{
+              ...profile,
+              avatarUrl: avatarUrlInput || profile.avatarUrl,
+              profileAccentColor: accentColorInput || profile.profileAccentColor,
+            }}
+            isOnline={isOnline}
+            isVerifiedAccount={isAuthenticated && !isLocalOnlyAccount}
+            animationsEnabled={animationsEnabled}
+          />
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             <div className="paper-card-soft p-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Wins</div>
@@ -582,7 +606,7 @@ export function ProfileView({
               <span>Profile Photo &amp; Accent Colour</span>
             </h2>
             <p className="text-xs text-[#4F5965]">
-              Choose a photo from your gallery (auto-compressed &amp; saved on this device) and pick your profile accent colour. Your display name stays separate from verified Founder/VIP badges.
+              Choose a photo from your gallery (auto-compressed &amp; synced securely across live rooms and P2P matches) and pick your profile accent colour. Your display name stays separate from verified Founder/VIP badges.
             </p>
           </div>
         </div>
@@ -705,12 +729,12 @@ export function ProfileView({
             </span>
           ) : (
             <span className="text-xs text-[#5B6472]">
-              Only safe public profile info (photo thumbnail, accent colour, badge) is shared in P2P matches.
+              Only safe public profile info (compressed photo, accent colour, badge) is synced across live rooms and P2P matches.
             </span>
           )}
           <button
             type="button"
-            onClick={handleSaveLocalMedia}
+            onClick={() => void handleSaveLocalMedia()}
             className="paper-btn inline-flex items-center gap-1.5 px-4 py-2 bg-[#6D28D9] hover:bg-[#5B21B6] text-[#FFFDF9] text-xs font-bold cursor-pointer min-h-[42px]"
           >
             <Check className="w-4 h-4" />

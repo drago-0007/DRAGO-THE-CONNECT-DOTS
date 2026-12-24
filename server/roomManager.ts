@@ -8,6 +8,7 @@ import type {
   GameViewState,
   OnlinePlayerSummary,
   PlayerProfile,
+  RoomAvatarUpdatedPayload,
   RoomInvitePayload,
   RoomOptions,
   RoomPlayer,
@@ -22,7 +23,7 @@ import type {
   RoomPlayerLeftPayload,
 } from '../shared/multiplayerLifecycle.ts';
 import { sanitizePublicProfile, verifySessionToken } from './auth.ts';
-import { getOrCreatePlayer, recordCompletedMatch } from './db.ts';
+import { getOrCreatePlayer, recordCompletedMatch, setPlayerAvatarFromInput } from './db.ts';
 import {
   callNextBingoNumber,
   createBingoState,
@@ -98,6 +99,7 @@ type InternalGameState =
 interface InternalRoom {
   code: string;
   sessionId: string;
+  seq: number;
   matchEpoch: number;
   gameId: GameId;
   status: 'waiting' | 'playing' | 'finished' | 'host_left' | 'closed';
@@ -166,6 +168,7 @@ export class RoomManager {
   private queue: Array<{ playerId: string; gameId: GameId | 'any'; joinedAt: number }> = [];
   private actionTimestamps = new Map<string, number[]>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
+  private lobbyEmitTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(io: Server) {
     this.io = io;
@@ -179,6 +182,10 @@ export class RoomManager {
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = null;
+    }
+    if (this.lobbyEmitTimer) {
+      clearTimeout(this.lobbyEmitTimer);
+      this.lobbyEmitTimer = null;
     }
     for (const room of this.rooms.values()) {
       this.clearRoomTimers(room);
@@ -395,6 +402,7 @@ export class RoomManager {
     return {
       code: room.code,
       sessionId: room.sessionId,
+      seq: room.seq,
       gameId: room.gameId,
       status: room.status,
       closedReason: room.closedReason,
@@ -410,6 +418,7 @@ export class RoomManager {
   }
 
   private broadcastRoomState(room: InternalRoom): void {
+    room.seq += 1;
     for (const p of room.players) {
       if (p.isBot) continue;
       const session = this.online.get(p.id);
@@ -421,9 +430,25 @@ export class RoomManager {
     }
   }
 
+  private emitRoomAvatarUpdated(room: InternalRoom, payload: RoomAvatarUpdatedPayload): void {
+    for (const p of room.players) {
+      if (p.isBot) continue;
+      const session = this.online.get(p.id);
+      if (!session) continue;
+      for (const sid of session.socketIds) {
+        this.io.to(sid).emit('room:avatar_updated', payload);
+      }
+    }
+  }
+
   private emitLobbyState(): void {
-    this.io.emit('lobby:rooms', this.getOpenRooms());
-    this.io.emit('lobby:online', this.getOnlinePlayers());
+    if (this.lobbyEmitTimer) return;
+    this.lobbyEmitTimer = setTimeout(() => {
+      this.lobbyEmitTimer = null;
+      this.io.emit('lobby:rooms', this.getOpenRooms());
+      this.io.emit('lobby:online', this.getOnlinePlayers());
+    }, 100);
+    this.lobbyEmitTimer.unref?.();
   }
 
   public getOpenRooms(): RoomSummary[] {
@@ -458,6 +483,7 @@ export class RoomManager {
           name: session.player.name,
           avatarColor: session.player.avatarColor,
           avatarUrl: session.player.avatarUrl ?? null,
+          avatarVersion: Number(session.player.avatarVersion || 0),
           inRoomCode: session.roomCode,
           isFounder: Boolean(session.player.isFounder),
           founderBadge: session.player.isFounder ? session.player.founderBadge ?? null : null,
@@ -491,8 +517,15 @@ export class RoomManager {
           rp.name = profile.name;
           rp.avatarColor = profile.avatarColor;
           rp.avatarUrl = profile.avatarUrl ?? null;
+          rp.avatarVersion = Number(profile.avatarVersion || 0);
           rp.isFounder = Boolean(profile.isFounder);
           rp.founderBadge = profile.isFounder ? profile.founderBadge ?? null : null;
+          this.emitRoomAvatarUpdated(room, {
+            code: room.code,
+            playerId: profile.id,
+            avatarUrl: profile.avatarUrl ?? null,
+            avatarVersion: Number(profile.avatarVersion || 0),
+          });
           this.broadcastRoomState(room);
         }
       }
@@ -741,10 +774,76 @@ export class RoomManager {
   }
 
   public registerSocket(socket: Socket): void {
+    socket.on('ping:rtt', (clientTs: unknown, cb?: Function) => {
+      cb?.({ ok: true, t: typeof clientTs === 'number' ? clientTs : null, st: Date.now() });
+    });
+
+    socket.on(
+      'profile:avatar',
+      async (payload: { avatarUrl?: string | null; avatarData?: string | null }, cb?: Function) => {
+        const playerId = this.socketToPlayer.get(socket.id);
+        if (!playerId) return cb?.({ ok: false, error: 'Register profile first.' });
+        if (!this.checkRateLimit(playerId)) {
+          return cb?.({ ok: false, error: 'Rate limit exceeded. Wait a moment.' });
+        }
+        const session = this.online.get(playerId);
+        if (!session) return cb?.({ ok: false, error: 'Session not found.' });
+
+        const rawAvatar =
+          payload && 'avatarData' in payload && payload.avatarData !== undefined
+            ? payload.avatarData
+            : payload?.avatarUrl ?? null;
+        try {
+          const saved = await setPlayerAvatarFromInput(playerId, rawAvatar);
+          if (!saved.ok) {
+            return cb?.({ ok: false, error: saved.error });
+          }
+          session.player = {
+            ...session.player,
+            avatarUrl: saved.avatarUrl,
+            avatarVersion: saved.avatarVersion,
+          };
+          if (session.roomCode) {
+            const room = this.rooms.get(session.roomCode);
+            if (room) {
+              const rp = room.players.find((p) => p.id === playerId);
+              if (rp) {
+                rp.avatarUrl = saved.avatarUrl;
+                rp.avatarVersion = saved.avatarVersion;
+                room.lastActivityAt = Date.now();
+                this.emitRoomAvatarUpdated(room, {
+                  code: room.code,
+                  playerId,
+                  avatarUrl: saved.avatarUrl,
+                  avatarVersion: saved.avatarVersion,
+                });
+                this.broadcastRoomState(room);
+              }
+            }
+          }
+          this.emitLobbyState();
+          return cb?.({
+            ok: true,
+            avatarUrl: saved.avatarUrl,
+            avatarVersion: saved.avatarVersion,
+          });
+        } catch (err) {
+          console.error('Failed to update player avatar:', err);
+          return cb?.({ ok: false, error: 'Failed to save avatar.' });
+        }
+      }
+    );
+
     socket.on(
       'auth:register',
       async (
-        payload: { playerId?: string; name?: string; avatarColor?: string; authToken?: string },
+        payload: {
+          playerId?: string;
+          name?: string;
+          avatarColor?: string;
+          avatarUrl?: string | null;
+          authToken?: string;
+        },
         cb?: Function
       ) => {
         const rawToken =
@@ -767,6 +866,25 @@ export class RoomManager {
                 ? payload.playerId
                 : `plr-${crypto.randomUUID()}`;
             profile = await getOrCreatePlayer(playerId, payload?.name, payload?.avatarColor);
+            // Persist guest avatar safely (never sends raw base64 in room broadcasts)
+            if (payload && 'avatarUrl' in payload && payload.avatarUrl !== undefined) {
+              const shouldUpdate =
+                payload.avatarUrl === null
+                  ? profile.avatarUrl !== null
+                  : typeof payload.avatarUrl === 'string' &&
+                    payload.avatarUrl.trim() !== '' &&
+                    (payload.avatarUrl.startsWith('data:') || payload.avatarUrl !== profile.avatarUrl);
+              if (shouldUpdate) {
+                const avatarSaved = await setPlayerAvatarFromInput(profile.id, payload.avatarUrl);
+                if (avatarSaved.ok) {
+                  profile = {
+                    ...profile,
+                    avatarUrl: avatarSaved.avatarUrl,
+                    avatarVersion: avatarSaved.avatarVersion,
+                  };
+                }
+              }
+            }
           }
         } catch (err) {
           if (err instanceof Error && err.message === 'AUTH_REQUIRED') {
@@ -811,6 +929,7 @@ export class RoomManager {
               rp.name = profile.name;
               rp.avatarColor = profile.avatarColor;
               rp.avatarUrl = profile.avatarUrl ?? null;
+              rp.avatarVersion = Number(profile.avatarVersion || 0);
               rp.isFounder = Boolean(profile.isFounder);
               rp.founderBadge = profile.isFounder ? profile.founderBadge ?? null : null;
               room.lastActivityAt = Date.now();
@@ -867,6 +986,7 @@ export class RoomManager {
           name: session.player.name,
           avatarColor: session.player.avatarColor,
           avatarUrl: session.player.avatarUrl ?? null,
+          avatarVersion: Number(session.player.avatarVersion || 0),
           isBot: false,
           connected: true,
           ready: true,
@@ -892,6 +1012,7 @@ export class RoomManager {
       const room: InternalRoom = {
         code,
         sessionId: crypto.randomUUID(),
+        seq: 0,
         matchEpoch: 1,
         gameId: payload.gameId,
         status: options.vsBot ? 'playing' : 'waiting',
@@ -986,6 +1107,7 @@ export class RoomManager {
         existingPlayer.name = session.player.name;
         existingPlayer.avatarColor = session.player.avatarColor;
         existingPlayer.avatarUrl = session.player.avatarUrl ?? null;
+        existingPlayer.avatarVersion = Number(session.player.avatarVersion || 0);
         existingPlayer.isFounder = Boolean(session.player.isFounder);
         existingPlayer.founderBadge = session.player.isFounder ? session.player.founderBadge ?? null : null;
         session.roomCode = code;
@@ -1019,6 +1141,7 @@ export class RoomManager {
         name: session.player.name,
         avatarColor: session.player.avatarColor,
         avatarUrl: session.player.avatarUrl ?? null,
+        avatarVersion: Number(session.player.avatarVersion || 0),
         isBot: false,
         connected: true,
         ready: false,
@@ -1269,6 +1392,7 @@ export class RoomManager {
       const room: InternalRoom = {
         code,
         sessionId: crypto.randomUUID(),
+        seq: 0,
         matchEpoch: 1,
         gameId: chosenGame,
         status: 'playing',
@@ -1282,6 +1406,7 @@ export class RoomManager {
             name: oppSession.player.name,
             avatarColor: oppSession.player.avatarColor,
             avatarUrl: oppSession.player.avatarUrl ?? null,
+            avatarVersion: Number(oppSession.player.avatarVersion || 0),
             isBot: false,
             connected: true,
             seat: 0,
@@ -1293,6 +1418,7 @@ export class RoomManager {
             name: session.player.name,
             avatarColor: session.player.avatarColor,
             avatarUrl: session.player.avatarUrl ?? null,
+            avatarVersion: Number(session.player.avatarVersion || 0),
             isBot: false,
             connected: true,
             seat: 1,

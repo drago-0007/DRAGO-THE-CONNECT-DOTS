@@ -59,7 +59,12 @@ export type SoundCue =
   | 'intro_awaken'
   | 'intro_dot_pulse'
   | 'intro_logo_reveal'
-  | 'crystal_tinkle';
+  | 'crystal_tinkle'
+  | 'glass_crack'
+  | 'player_connect'
+  | 'room_join'
+  | 'turn_change'
+  | 'lose';
 
 const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   ui_click: 35,
@@ -121,6 +126,11 @@ const CUE_COOLDOWN_MS: Record<SoundCue, number> = {
   intro_dot_pulse: 160,
   intro_logo_reveal: 1200,
   crystal_tinkle: 280,
+  glass_crack: 120,
+  player_connect: 800,
+  room_join: 260,
+  turn_change: 140,
+  lose: 420,
 };
 
 const MAX_ACTIVE_VOICES = 12;
@@ -314,9 +324,9 @@ export class SoundEngine {
 
   private syncBusGains(): void {
     if (!this.ctx || !this.masterGain || !this.sfxGain) return;
-    const master = this.settings.soundEnabled ? clamp01(this.settings.soundVolume, 0.6) * 0.85 : 0;
+    const master = this.settings.soundEnabled ? clamp01(this.settings.soundVolume, 0.6) : 0;
     const sfx = clamp01(this.settings.sfxVolume, 0.85);
-    const music = this.settings.musicEnabled ? clamp01(this.settings.musicVolume, 0.35) * 0.45 : 0;
+    const music = this.settings.musicEnabled ? clamp01(this.settings.musicVolume, 0.35) * 0.65 : 0;
     try {
       this.masterGain.gain.setValueAtTime(master, this.ctx.currentTime);
       this.sfxGain.gain.setValueAtTime(sfx, this.ctx.currentTime);
@@ -485,11 +495,12 @@ export class SoundEngine {
     if (typeof ctx.createDynamicsCompressor === 'function') {
       try {
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.setValueAtTime(-14, ctx.currentTime);
-        comp.knee.setValueAtTime(18, ctx.currentTime);
-        comp.ratio.setValueAtTime(6, ctx.currentTime);
-        comp.attack.setValueAtTime(0.004, ctx.currentTime);
-        comp.release.setValueAtTime(0.12, ctx.currentTime);
+        // True safety peak limiter so normal UI/game cues remain crisp and loud without clipping
+        comp.threshold.setValueAtTime(-3, ctx.currentTime);
+        comp.knee.setValueAtTime(4, ctx.currentTime);
+        comp.ratio.setValueAtTime(14, ctx.currentTime);
+        comp.attack.setValueAtTime(0.002, ctx.currentTime);
+        comp.release.setValueAtTime(0.08, ctx.currentTime);
         comp.connect(ctx.destination);
         destinationNode = comp;
       } catch {
@@ -646,14 +657,14 @@ export class SoundEngine {
   public playUiClick(): void {
     const audio = this.getOutputContext('ui_click');
     if (!audio) return;
-    // Soft glass tap
+    // Crisp glass tap
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 920,
       freqEnd: 640,
-      duration: 0.042,
-      peak: 0.11,
-      attack: 0.004,
+      duration: 0.044,
+      peak: 0.24,
+      attack: 0.003,
     });
   }
 
@@ -665,9 +676,9 @@ export class SoundEngine {
       type: 'triangle',
       freqStart: 680,
       freqEnd: 940,
-      duration: 0.048,
-      peak: 0.1,
-      attack: 0.004,
+      duration: 0.05,
+      peak: 0.22,
+      attack: 0.003,
     });
   }
 
@@ -678,9 +689,9 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 640,
       freqEnd: 980,
-      duration: 0.06,
-      peak: 0.11,
-      attack: 0.005,
+      duration: 0.062,
+      peak: 0.24,
+      attack: 0.004,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
@@ -688,7 +699,7 @@ export class SoundEngine {
       freqEnd: 1320,
       delay: 0.025,
       duration: 0.055,
-      peak: 0.055,
+      peak: 0.12,
       attack: 0.004,
     });
   }
@@ -701,14 +712,14 @@ export class SoundEngine {
       freqEnd: 1800,
       q: 1.2,
       duration: 0.12,
-      peak: 0.09,
+      peak: 0.19,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
       freqStart: 440,
       freqEnd: 659.25,
       duration: 0.13,
-      peak: 0.13,
+      peak: 0.28,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
@@ -716,7 +727,7 @@ export class SoundEngine {
       freqEnd: 880,
       delay: 0.06,
       duration: 0.14,
-      peak: 0.11,
+      peak: 0.24,
     });
   }
 
@@ -728,8 +739,8 @@ export class SoundEngine {
       freqStart: 560,
       freqEnd: 370,
       duration: 0.08,
-      peak: 0.1,
-      attack: 0.005,
+      peak: 0.22,
+      attack: 0.004,
     });
   }
 
@@ -740,9 +751,9 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 540,
       freqEnd: 740,
-      duration: 0.05,
-      peak: 0.095,
-      attack: 0.005,
+      duration: 0.052,
+      peak: 0.21,
+      attack: 0.004,
     });
   }
 
@@ -754,14 +765,14 @@ export class SoundEngine {
       freqEnd: 1600,
       q: 1.3,
       duration: 0.09,
-      peak: 0.07,
+      peak: 0.15,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 520,
       freqEnd: 780,
-      duration: 0.08,
-      peak: 0.1,
+      duration: 0.082,
+      peak: 0.22,
     });
   }
 
@@ -773,7 +784,7 @@ export class SoundEngine {
       freqStart: 640,
       freqEnd: 430,
       duration: 0.075,
-      peak: 0.09,
+      peak: 0.2,
     });
   }
 
@@ -787,8 +798,8 @@ export class SoundEngine {
       type: 'sine',
       freqStart: enabled ? 520 : 660,
       freqEnd: enabled ? 860 : 440,
-      duration: 0.065,
-      peak: 0.11,
+      duration: 0.068,
+      peak: 0.24,
     });
   }
 
@@ -799,14 +810,14 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 659.25,
       duration: 0.11,
-      peak: 0.12,
+      peak: 0.26,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 987.77,
       delay: 0.07,
       duration: 0.16,
-      peak: 0.12,
+      peak: 0.26,
     });
   }
 
@@ -817,8 +828,69 @@ export class SoundEngine {
       type: 'triangle',
       freqStart: 587.33,
       freqEnd: 880,
+      duration: 0.092,
+      peak: 0.26,
+    });
+  }
+
+  public playPlayerConnect(): void {
+    const audio = this.getOutputContext('player_connect');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 523.25,
       duration: 0.09,
-      peak: 0.12,
+      peak: 0.22,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 783.99,
+      delay: 0.055,
+      duration: 0.15,
+      peak: 0.24,
+    });
+  }
+
+  public playRoomJoin(): void {
+    const audio = this.getOutputContext('room_join');
+    if (!audio) return;
+    [493.88, 659.25, 987.77].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        delay: idx * 0.05,
+        duration: 0.16,
+        peak: 0.25,
+      });
+    });
+  }
+
+  public playTurnChange(): void {
+    const audio = this.getOutputContext('turn_change');
+    if (!audio) return;
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 620,
+      freqEnd: 820,
+      duration: 0.075,
+      peak: 0.2,
+      attack: 0.004,
+    });
+  }
+
+  public playLose(): void {
+    const audio = this.getOutputContext('lose');
+    if (!audio) return;
+    [392, 349.23, 293.66].forEach((freq, idx) => {
+      this.playTone(audio.ctx, audio.out, {
+        type: 'triangle',
+        freqStart: freq,
+        freqEnd: freq * 0.96,
+        delay: idx * 0.09,
+        duration: 0.24,
+        peak: 0.24,
+        attack: 0.008,
+      });
     });
   }
 
@@ -831,9 +903,9 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 780,
       freqEnd: 520,
-      duration: 0.052,
-      peak: 0.12,
-      attack: 0.004,
+      duration: 0.054,
+      peak: 0.26,
+      attack: 0.003,
     });
   }
 
@@ -844,8 +916,8 @@ export class SoundEngine {
       type: 'triangle',
       freqStart: 1040,
       freqEnd: 840,
-      duration: 0.032,
-      peak: 0.08,
+      duration: 0.034,
+      peak: 0.19,
       attack: 0.003,
     });
   }
@@ -858,7 +930,7 @@ export class SoundEngine {
       freqEnd: 2250,
       q: 1.6,
       duration: 0.13,
-      peak: 0.22,
+      peak: 0.36,
     });
   }
 
@@ -871,7 +943,7 @@ export class SoundEngine {
       freqEnd: 2100 + clamped * 550,
       q: 1.35,
       duration: 0.13 + clamped * 0.14,
-      peak: 0.16 * clamped,
+      peak: 0.28 * clamped,
     });
     this.playFilteredNoise(audio.ctx, audio.out, this.pencilBuffer, {
       freqStart: 1650 + clamped * 320,
@@ -879,7 +951,7 @@ export class SoundEngine {
       q: 1.6,
       delay: 0.11,
       duration: 0.14,
-      peak: 0.11 * clamped,
+      peak: 0.2 * clamped,
     });
   }
 
@@ -891,7 +963,7 @@ export class SoundEngine {
       freqStart: 587.33,
       freqEnd: 620,
       duration: 0.11,
-      peak: 0.15,
+      peak: 0.3,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
@@ -899,7 +971,7 @@ export class SoundEngine {
       freqEnd: 920,
       delay: 0.05,
       duration: 0.16,
-      peak: 0.15,
+      peak: 0.3,
     });
   }
 
@@ -911,15 +983,15 @@ export class SoundEngine {
       freqEnd: 2400,
       q: 1.1,
       duration: 0.085,
-      peak: 0.1,
+      peak: 0.21,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 600,
       freqEnd: 780,
       delay: 0.015,
-      duration: 0.05,
-      peak: 0.08,
+      duration: 0.052,
+      peak: 0.18,
     });
   }
 
@@ -930,8 +1002,8 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 460,
       freqEnd: 920,
-      duration: 0.08,
-      peak: 0.14,
+      duration: 0.082,
+      peak: 0.28,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
@@ -939,7 +1011,7 @@ export class SoundEngine {
       freqEnd: 1174.66,
       delay: 0.045,
       duration: 0.11,
-      peak: 0.12,
+      peak: 0.25,
     });
   }
 
@@ -950,9 +1022,9 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 380,
       freqEnd: 760,
-      duration: 0.065,
-      peak: 0.11,
-      attack: 0.005,
+      duration: 0.068,
+      peak: 0.24,
+      attack: 0.004,
     });
   }
 
@@ -963,15 +1035,15 @@ export class SoundEngine {
       freqStart: 700,
       freqEnd: 1450,
       q: 1.5,
-      duration: 0.075,
-      peak: 0.09,
+      duration: 0.078,
+      peak: 0.19,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 340,
       freqEnd: 480,
-      duration: 0.055,
-      peak: 0.075,
+      duration: 0.056,
+      peak: 0.16,
     });
   }
 
@@ -985,7 +1057,7 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.055,
         duration: 0.18,
-        peak: 0.14,
+        peak: 0.28,
       });
     });
   }
@@ -998,14 +1070,14 @@ export class SoundEngine {
       freqEnd: 2100,
       q: 1.0,
       duration: 0.13,
-      peak: 0.13,
+      peak: 0.25,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'triangle',
       freqStart: 360,
       freqEnd: 640,
       duration: 0.12,
-      peak: 0.1,
+      peak: 0.21,
     });
   }
 
@@ -1018,8 +1090,8 @@ export class SoundEngine {
         type: 'triangle',
         freqStart: freq,
         delay: idx * 0.055,
-        duration: 0.18,
-        peak: 0.14,
+        duration: 0.19,
+        peak: 0.29,
       });
     });
   }
@@ -1033,7 +1105,7 @@ export class SoundEngine {
       freqStart: 330,
       freqEnd: 245,
       duration: 0.12,
-      peak: 0.11,
+      peak: 0.24,
       attack: 0.008,
     });
     this.playTone(audio.ctx, audio.out, {
@@ -1042,7 +1114,7 @@ export class SoundEngine {
       freqEnd: 210,
       delay: 0.06,
       duration: 0.14,
-      peak: 0.1,
+      peak: 0.22,
       attack: 0.008,
     });
   }
@@ -1054,14 +1126,14 @@ export class SoundEngine {
       type: 'sine',
       freqStart: 440,
       duration: 0.12,
-      peak: 0.12,
+      peak: 0.25,
     });
     this.playTone(audio.ctx, audio.out, {
       type: 'sine',
       freqStart: 523.25,
       delay: 0.08,
       duration: 0.16,
-      peak: 0.11,
+      peak: 0.24,
     });
   }
 
@@ -1075,7 +1147,7 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.06,
         duration: 0.2,
-        peak: 0.13,
+        peak: 0.27,
       });
     });
   }
@@ -1088,7 +1160,7 @@ export class SoundEngine {
       freqStart: 720,
       freqEnd: 460,
       duration: 0.075,
-      peak: 0.13,
+      peak: 0.27,
       attack: 0.004,
     });
     this.playTone(audio.ctx, audio.out, {
@@ -1096,7 +1168,7 @@ export class SoundEngine {
       freqStart: 960,
       delay: 0.025,
       duration: 0.06,
-      peak: 0.07,
+      peak: 0.16,
       attack: 0.003,
     });
   }
@@ -1111,7 +1183,7 @@ export class SoundEngine {
         freqStart: freq,
         delay: idx * 0.045,
         duration: 0.18,
-        peak: 0.13,
+        peak: 0.27,
       });
     });
   }
@@ -1125,8 +1197,8 @@ export class SoundEngine {
         type: 'triangle',
         freqStart: freq,
         delay: i * 0.065,
-        duration: 0.3,
-        peak: 0.15,
+        duration: 0.32,
+        peak: 0.31,
       });
     });
   }
@@ -1283,7 +1355,7 @@ export class SoundEngine {
       freqStart: 2349.32,
       freqEnd: 2489.02,
       duration: 0.17,
-      peak: 0.042,
+      peak: 0.1,
       attack: 0.004,
     });
     this.playTone(audio.ctx, audio.out, {
@@ -1292,8 +1364,38 @@ export class SoundEngine {
       freqEnd: 3322.44,
       delay: 0.024,
       duration: 0.14,
-      peak: 0.024,
+      peak: 0.065,
       attack: 0.005,
+    });
+  }
+
+  public playGlassCrack(): void {
+    const audio = this.getOutputContext('glass_crack');
+    if (!audio) return;
+    // Mild, short (~100ms) realistic hairline fracture tick + delicate high harmonic glint
+    this.playFilteredNoise(audio.ctx, audio.out, this.swooshBuffer, {
+      freqStart: 3600,
+      freqEnd: 5800,
+      q: 3.1,
+      duration: 0.055,
+      peak: 0.18,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 2637.02,
+      freqEnd: 2489.02,
+      duration: 0.095,
+      peak: 0.11,
+      attack: 0.002,
+    });
+    this.playTone(audio.ctx, audio.out, {
+      type: 'sine',
+      freqStart: 4186.01,
+      freqEnd: 3951.07,
+      delay: 0.016,
+      duration: 0.075,
+      peak: 0.07,
+      attack: 0.002,
     });
   }
 

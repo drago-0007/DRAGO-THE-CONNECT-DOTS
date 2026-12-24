@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { BookOpen, Crown, Flame, Gem, Leaf, Pencil, Shield, Sparkles, Star, User } from 'lucide-react';
 import { isValidAvatarDataUrl } from '../utils/profileMedia.ts';
+import { apiUrl } from '../utils/networkConfig.ts';
 import { getAvatarFrameClass } from '../utils/tierIdentity.ts';
 import { FantasyCharacter } from './FantasyCharacters.tsx';
 
@@ -87,17 +89,29 @@ export function PlayerAvatar({
         ? { boxShadow: `0 0 14px ${accentHex}55` }
         : undefined;
 
-  const canRenderImg =
-    Boolean(avatarUrl) &&
-    (avatarUrl!.startsWith('https://') || isValidAvatarDataUrl(avatarUrl));
+  const [imgFailed, setImgFailed] = useState(false);
 
-  if (canRenderImg && avatarUrl) {
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarUrl]);
+
+  const isInternalAvatar =
+    typeof avatarUrl === 'string' &&
+    /^\/api\/avatars\/[a-zA-Z0-9_-]{6,64}(\?v=\d+)?$/.test(avatarUrl);
+  const resolvedImgSrc = isInternalAvatar ? apiUrl(avatarUrl!) : avatarUrl;
+  const canRenderImg =
+    !imgFailed &&
+    Boolean(resolvedImgSrc) &&
+    (isInternalAvatar || avatarUrl!.startsWith('https://') || isValidAvatarDataUrl(avatarUrl));
+
+  if (canRenderImg && resolvedImgSrc) {
     return (
       <img
-        src={avatarUrl}
+        src={resolvedImgSrc}
         alt={`${name} avatar`}
         decoding="async"
         loading="lazy"
+        onError={() => setImgFailed(true)}
         style={accentStyle}
         className={`${sizeBox} ${borderClass} object-cover shrink-0 bg-[#FFFDF9] ${className}`}
       />
